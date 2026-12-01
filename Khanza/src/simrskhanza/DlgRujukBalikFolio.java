@@ -768,14 +768,22 @@ final class DlgRujukBalikFolio extends JPanel {
         Surat surat = tersimpan;
         String namaDokter = dpjp.getText();
         JDialog induk = (JDialog) SwingUtilities.getWindowAncestor(this);
+        boolean rujukPenuh = !upload && induk instanceof DlgRujukBalik
+                && ((DlgRujukBalik) induk).rujukPenuhTerpilih();
+        String namaPoli = rujukPenuh ? ((DlgRujukBalik) induk).namaPoliTujuan() : "";
+        String report = rujukPenuh ? "./report/rptSuratRujukanPenuhFolio.jasper"
+                : "./report/rptSuratRujukBalik.jasper";
         aturProsesFolio(induk, true);
         new SwingWorker<JasperPrint, Void>() {
             @Override protected JasperPrint doInBackground() throws Exception {
                 try (Connection koneksi = koneksiDB.condbTransaksi()) {
                     BerkasRujukBalikFolio.periksaRevisi(koneksi, noRawat, surat.revisi);
                 }
-                JasperPrint hasil = JasperFillManager.fillReport("./report/rptSuratRujukBalik.jasper",
-                        parameterCetak(surat, namaDokter), new JREmptyDataSource(1));
+                Map<String, Object> parameter = parameterCetak(surat, namaDokter);
+                if (rujukPenuh) {
+                    parameter.put("poliTujuan", namaPoli.isBlank() ? "-" : namaPoli);
+                }
+                JasperPrint hasil = JasperFillManager.fillReport(report, parameter, new JREmptyDataSource(1));
                 if (upload) {
                     BerkasRujukBalikFolio.unggah(noRawat, surat.revisi, BerkasRujukBalikFolio.renderPng(hasil));
                 }
@@ -790,7 +798,7 @@ final class DlgRujukBalikFolio extends JPanel {
                                 "Seluruh halaman Surat Rujuk Balik tersimpan sebagai PNG di Berkas Lain-lain (138).");
                     } else {
                         JasperViewer viewer = new JasperViewer(hasil, false);
-                        viewer.setTitle("Surat Rujuk Balik Folio");
+                        viewer.setTitle(rujukPenuh ? "Surat Rujukan Folio" : "Surat Rujuk Balik Folio");
                         viewer.setLocationRelativeTo(DlgRujukBalikFolio.this);
                         viewer.setVisible(true);
                     }

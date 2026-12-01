@@ -127,6 +127,7 @@ public final class DlgRujukBalik extends JDialog {
     private boolean sedangCekFktp;
     private String pesanFktp = "";
     private String kodePpkManual = "", namaPpkManual = "";
+    private String kodePoliManual = "", namaPoliManual = "";
     private String pelayananManual = RAWAT_JALAN;
     private Tipe tipeDitampilkan = Tipe.RUJUK_BALIK;
     private Date tanggalDraf;
@@ -321,6 +322,14 @@ public final class DlgRujukBalik extends JDialog {
         return (Tipe) tipeRujukan.getSelectedItem();
     }
 
+    boolean rujukPenuhTerpilih() {
+        return tipeTerpilih() == Tipe.PENUH;
+    }
+
+    String namaPoliTujuan() {
+        return poli.nama.getText();
+    }
+
     private void gantiTipeRujukan() {
         Tipe tipe = tipeTerpilih();
         if (tipe == null || tipe == tipeDitampilkan) {
@@ -347,6 +356,7 @@ public final class DlgRujukBalik extends JDialog {
         } else {
             ppk.isi(kodePpkManual, namaPpkManual);
         }
+        poli.isi(kodePoliManual, namaPoliManual);
         refreshTanggalDanPpkTerbit();
         tampilkanIsianPelayanan();
         tampilkanStatus();
@@ -358,7 +368,7 @@ public final class DlgRujukBalik extends JDialog {
         try {
             muatTanggalDanPpkTerbit();
         } catch (SQLException e) {
-            JOptionPane.showMessageDialog(this, "Tanggal dan PPK dari rujukan yang sudah terbit gagal dimuat. Buka kembali form untuk mencoba lagi.");
+            JOptionPane.showMessageDialog(this, "Data tujuan dari rujukan yang sudah terbit gagal dimuat. Buka kembali form untuk mencoba lagi.");
         }
     }
 
@@ -369,9 +379,13 @@ public final class DlgRujukBalik extends JDialog {
         }
         // Jangan pakai isian draf untuk rujukan yang sudah terbit.
         ppk.isi("", "");
+        if (rujukPenuhTerpilih()) {
+            poli.isi("", "");
+        }
         try (Connection koneksi = koneksiDB.condbTransaksi();
                 PreparedStatement ps = koneksi.prepareStatement(
-                        "select tglRujukan,ppkDirujuk,nm_ppkDirujuk from bridging_rujukan_bpjs "
+                        "select tglRujukan,ppkDirujuk,nm_ppkDirujuk,poliRujukan,nama_poliRujukan "
+                        + "from bridging_rujukan_bpjs "
                         + "where no_sep=? and no_rujukan=?")) {
             ps.setString(1, sep.nomor);
             ps.setString(2, nomor.get(0));
@@ -391,6 +405,9 @@ public final class DlgRujukBalik extends JDialog {
                     nama = kode.isEmpty() ? folio.tujuanTersimpan() : kode;
                 }
                 ppk.isi(kode, nama);
+                if (rujukPenuhTerpilih()) {
+                    poli.isi(rs.getString("poliRujukan"), rs.getString("nama_poliRujukan"));
+                }
             }
         }
     }
@@ -441,6 +458,9 @@ public final class DlgRujukBalik extends JDialog {
                 if (referensi == ppk) {
                     kodePpkManual = kode;
                     namaPpkManual = nama;
+                } else if (referensi == poli) {
+                    kodePoliManual = kode;
+                    namaPoliManual = nama;
                 }
             });
         } finally {
