@@ -5,8 +5,7 @@ import java.util.Arrays;
  *
  * Sumber: 24 workbook "Kode-ICD 10 & 9 Rujukan Kompetensi Versi Revisi 200626"
  * yang diberikan user. Class ini hanya memuat baris yang ditandai "icd 10".
- * Tidak ada kode TK kelompok layanan yang ditebak; hanya TK000563/Jantung yang
- * sudah tervalidasi dari collection koordinasi SATUSEHAT yang diisi sebagai kode.
+ * Kode TK sesuai Lampiran 4 Playbook Rujukan Pasien SATUSEHAT v6.1.
  */
 final class SatuSehatRujukanKompetensiData {
     private SatuSehatRujukanKompetensiData() {}
@@ -38,7 +37,11 @@ final class SatuSehatRujukanKompetensiData {
         "Kelompok Layanan Rehabilitasi"
     };
     private static final String[] SERVICE_CODE = new String[]{
-        "", "TK000563", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""
+        "",
+        "TK000563", "TK000564", "TK000565", "TK000566", "TK000567", "TK000568",
+        "TK000569", "TK000570", "TK000571", "TK000572", "TK000573", "TK000574",
+        "TK000575", "TK000576", "TK000577", "TK000578", "TK000579", "TK000580",
+        "TK000581", "TK000582", "TK000583", "TK000584", "TK000585", "TK000586"
     };
     private static final String ICD10_1 =
             "|A39.5|A52.0|B33.2|B37.6|B57.0|B57.2|C38.0|C4445|C45.2|D15.1|D18.0|D18.07|D18.08|D18.09|E10.5|E11.5|E12.5|E13.5|E14.5|G46.3|G46.4|G46.5|G46.6|G46.7|G46.8|I01.0|I01.1|I01.2|I01.8|I01.9|I02.0|I02.9|I05.0|I05.1|I05.2|I05.8|I05.9|I06.0|I06.1|I06.2|I06.8|I06.9|I07.0|I07.1|I07.2|I07.8|I07.9|I08.0|I08.1|I08.2|I08.3|I08.8|I08.9|I09.0|I09.1|I09.2|I09.8|I09.9|I10|I11.0|I11.9|I13.0|I13.2|I13.9|I15.0|I15.1|I15.2|I15.8|I15.9|I20.0|I20.1|I20.8|I20.9|I21.0|I21.1|I21.2|I21.3|I21.4|I21.9|I22.0|I22.1|I22.8|I22.9|I23.0|I23.1|I23.2|I23.3|I23.4|I23.5|I23.6|I23.8|I24.0|I24.1|I24.8|I24.9|I25.0|I25.1|I25.2|I25.3|I25.4|I25.5|I25.6|I25.8|I25.9|I26.9|I27.0|I27.1|I27.2|I27.8|I27.9|I28.0|I28.1|I28.8|I28.9|I30.0|I30.1|I30.8|I30.9|I31.0|I31.1|I31.2|I31.3|I31.8|I31.9|I32.0|I32.1|I32.8|I33.0|I33.9|I34.0|I34.1|I34.2|I34.8|I34.9|I35.0|I35.1|I35.2|I35.8|I35.9|I36.0|I36.1|I36.2|I36.8|I36.9|I37.0|I37.1|I37.2|I37.8|I37.9|I38|I39.0|I39.1|I39.2|I39.3|I39.4|I39.8|I40.0|I40.1|I40.8|I40.9|I41.0|I41.1|I41.2|I41.8|I42.0|I42.1|I42.2|I42.3|I42.4|I42.5|I42.6|I42.7|I42.8|I42.9|I43.0|I43.1|I43.2|I43.8|I44.0|I44.1|I44.2|I44.3|I44.4|I44.5|I44.6|I44.7|I45.0|I45.1|I45.2|I45.3|I45.4|I45.5|I45.6|I45.8|I45.9|I46.0|I46.1|I46.9|I47.0|I47.1|I47.2|I47.9|I48|I49.0|I49.00|I49.01|I49.09|I49.1|I49.2|I49.3|I49.4|I49.5|I49.8|I49.9|I50.0|I50.1|I50.9|I51.0|I51.1|I51.2|I51.3|I51.4|I51.5|I51.6|I51.7|I51.8|I51.9|I52.0|I52.1|I52.8|I60.0|I60.1|I60.2|I60.3|I60.4|I60.5|I60.6|I60.7|I60.8|I60.9|I61.0|I61.1|I61.2|I61.3|I61.4|I61.5|I61.6|I61.8|I61.9|I62.0|I62.1|I62.9|I63.0|I63.1|I63.2|I63.3|I63.4|I63.5|I63.8|I63.9|I64|I66.0|I66.1|I66.2|I66.3|I66.4|I66.8|I66.9|I70.0|I70.00|I70.01|I70.2|I70.20|I70.21|I70.3|I70.8|I70.80|I70.81|I70.9|I70.90|I70.91|I71.0|I71.1|I71.2|I71.3|I71.4|I71.5|I71.6|I71.8|I71.9|I72.0|I72.1|I72.3|I72.4|I72.5|I72.8|I72.9|I73.1|I73.8|I73.9|I74.0|I74.1|I74.2|I74.3|I74.4|I74.5|I74.8|I74.9|I77.0|I77.1|I77.2|I77.3|I77.5|I77.8|I77.9|I78.0|I78.8|I78.9|I79.0|I79.1|I79.2|I79.8|I80.0|I80.1|I80.2|I80.3|I80.8|I80.9|I82.1|I82.2|I82.8|I82.9|I83.0|I83.1|I83.2|I83.9|I86.0|I86.8|I87.0|I87.1|I87.2|I87.8|I87.9|I95.0|I95.1|I95.2|I95.3|I95.8|I95.9|I97.0|I97.1|I97.8|I97.9|I98.0|I98.1|I98.8|I99|J09|J10.0|J11.0|J13|J14|J15.0|J15.1|J15.2|J15.3|J15.4|J15.5|J15.6|J15.7|J15.8|J15.81|J15.88|J15.9|J16.0|J16.8|J17.0|J17.2|J17.3|J17.8|J18.0|J18.1|J18.2|J18.8|J18.9|J43.0|J43.1|J43.2|J43.8|J43.9|J44.0|J44.1|J44.8|J44.9|J69.0|J69.1|J69.8|J80|J95.1|J95.2|J95.3|J96.0|J96.1|J98.1|L89.0|L89.1|L89.2|L89.3|L89.9|M31.4|N17.0|N17.1|N17.2|N17.8|N17.9|Q20.0|Q20.1" +
@@ -120,10 +123,31 @@ final class SatuSehatRujukanKompetensiData {
             "|Z02.7|T71|X91|Y20|T73|T74|Y06|T76|T78|V01|V02|V99|W00|W01|X59|X60|X61|X84|X85|Y10|Y11|X86|X87|X89|X90|X88|Y16|Y17|T75.1|X92|W65|X95|Y22|Y24|X96|W40|Y25|X97|X98|Y26|X99|Y28|Y00|Y04|Y29|Y01|Y30|Y011|Y02|Y31|Y022|Y03|Y32|Y033|Y05|T74.2|T74.1|Y08|Y09|Y33|Y40|Y41|Y84|Z04.4|O03|O07|P95|R95|R99|Z04.8|";
     private static final String ICD10_24 =
             "||";
+    static final class Kelompok {
+        final int nomorWorkbook;
+        final String nama;
+        final String kodeSatuSehat;
+
+        Kelompok(int nomorWorkbook) {
+            this.nomorWorkbook = nomorWorkbook;
+            this.nama = display(nomorWorkbook);
+            this.kodeSatuSehat = serviceCode(nomorWorkbook);
+        }
+
+        @Override public String toString() {
+            return nama;
+        }
+    }
+
+    static Kelompok[] pilihan(String icd10) {
+        return Arrays.stream(groupsFor(icd10)).mapToObj(Kelompok::new).toArray(Kelompok[]::new);
+    }
+
     static String display(int group){ return group>=1&&group<DISPLAY.length?DISPLAY[group]:""; }
     static String serviceCode(int group){ return group>=1&&group<SERVICE_CODE.length?SERVICE_CODE[group]:""; }
     static int[] groupsFor(String icd10){
-        String c=normalize(icd10); if(c.length()==0)return new int[0];
+        String c=normalize(icd10);
+        if (!c.matches("[A-Z][0-9]{2}(?:\\.[A-Z0-9]{1,5})?")) return new int[0];
         String token="|"+c+"|"; int[] tmp=new int[24]; int n=0;
         for(int g=1;g<=24;g++){String data=data(g);if(data.length()>2&&data.indexOf(token)>=0)tmp[n++]=g;}
         return Arrays.copyOf(tmp,n);

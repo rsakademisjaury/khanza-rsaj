@@ -1,0 +1,278 @@
+LY001	Umum - Pelayanan medik dasar / umum
+LY002	Umum - Pelayanan medik gigi mulut
+LY003	Umum - Pelayanan KIA/KB
+LY006	Paru - Infeksi Paru
+LY007	Gawat Darurat - Pelayanan Gawat Darurat Umum 24 jam & 7 hari seminggu
+LY010	Spesialis - Penyakit dalam
+LY011	Spesialis - Kesehatan anak
+LY012	Spesialis - Bedah
+LY013	Spesialis - Obstetri dan ginekologi
+LY014	Spesialis Penunjang - Anestesi
+LY015	Spesialis Penunjang - Radiologi
+LY016	Spesialis Penunjang - Patologi Klinik
+LY017	Spesialis Penunjang - Patologi Anatomi
+LY018	Spesialis Penunjang - Rehabilitasi Medik
+LY019	Spesialis - Mata
+LY020	Spesialis - Paru
+LY021	Spesialis - Kulit dan Kelamin
+LY022	Spesialis - Kedokteran Jiwa / Psikiatri/ Psikogeriatri/ NAPZA
+LY023	Spesialis - Orthopedi
+LY024	Spesialis - Telinga Hidung Tenggorok Kepala Leher
+LY025	Spesialis - Saraf
+LY026	Spesialis - Jantung dan Pembuluh Darah
+LY027	Spesialis - Kedokteran Forensik
+LY028	Spesialis - Urologi
+LY037	Penyakit Dalam - Dialisis/ CAPD
+LY039	Mata - Mata Infeksi dan Imunologi
+LY040	Mata - Mata Glaukoma
+LY041	Mata - Bedah Katarak
+LY042	Mata - Bedah vitreo retina lanjut
+LY043	Mata - Mata Komunitas
+LY044	Mata - Mata Pediatrik
+LY046	Mata - Onkologi Rekontruksi Mata
+LY047	Jantung - Jantung konservatif
+LY048	Jantung - Jantung Intervensi
+LY049	Jantung - Jantung koroner
+LY050	Jantung - Gagal Jantung Kronik
+LY051	Jantung - Jantung Hipertensi
+LY052	Jantung - Jantung Aritmia dan reprogram alat pacu jantung
+LY053	Jantung - Kardiometabolik
+LY054	Jantung - Jantung Vaskuler
+LY055	Jantung - Jantung Valvular
+LY056	Jantung - Pasca intervensi non bedah (Jantung)
+LY057	Jantung - Pasca Operasi CABG (Jantung)
+LY058	Jantung - Pasca Operasi katup (Jantung)
+LY059	Jantung - Pasca operasi Pediatrik (Jantung)
+LY061	Jantung - Jantung perikard
+LY062	Jantung - Penyakit Jantung Pada Kehamilan
+LY065	Jiwa & KO - Pelayanan kesehatan tumbuh kembang anak dan remaja
+LY066	Jiwa & KO - Pelayanan kesehatan jiwa dewasa
+LY067	Jiwa & KO - Pelayanan kesehatan jiwa lansia
+LY068	Jiwa & KO - Gangguan mental organik
+LY069	Jiwa & KO - Pelayanan psikologi dan psikometri
+LY071	Jiwa & KO - Pelayanan kesehatan jiwa masyarakat
+LY072	Jiwa & KO - Pelayanan konseling dan psikoterapi
+LY073	Jiwa & KO - Rehab Mental
+LY075	Paru - Paru Asma dan PPOK
+LY076	Paru - Paru Onkologi
+LY077	Paru - Paru Fisiologi
+LY078	Paru - Penyakit paru akibat kerja
+LY079	Paru - Paru Imunologi
+LY080	Paru - Paru Intervensi
+LY081	Orthopedi - Lower Extremity Surgery (Hip and Knee)
+LY082	Orthopedi - Spine Surgery
+LY083	Orthopedi - Hand and Micro Surgery
+LY084	Orthopedi - Paediatric Surgery (Ortophaedi)
+LY086	Gigi dan Mulut - Bedah Mulut
+LY087	Gigi dan Mulut - Konservasi / endodonsi
+LY088	Gigi dan Mulut - Orthodonti
+LY089	Gigi dan Mulut - Periodonti
+LY090	Gigi dan Mulut - Prosthodonti
+LY091	Gigi dan Mulut - Pedodonsi
+LY092	Gigi dan Mulut - Penyakit Mulut
+LY095	Bedah - Bedah vaskular
+LY096	Spesialis - Bedah Plastik Rekonstruksi dan Estetika
+LY097	Spesialis - Bedah Saraf
+LY098	Anak - Perinatologi
+LY099	Anak - Neurologi
+LY100	Anak - Hemato-Onkologi
+LY101	Anak - Nefrologi
+LY102	Penyakit Dalam - Gastroenterologi Hepatologi
+LY103	Anak - Respirologi
+LY104	Anak - Alergi Imunologi
+LY105	Anak - Endokrin
+LY106	Anak - Nutrisi dan Metabolik
+LY107	Anak - Kardiologi Anak
+LY109	Anak - Infeksi dan Penyakit Tropis
+LY110	Anak - Tumbuh Kembang dan Pediatri Sosial
+LY111	Kebidanan dan Kandungan - Kedokteran Fetomaternal
+LY112	Kebidanan dan Kandungan - Onkologi Ginekologi
+LY113	Kebidanan dan Kandungan - Fertilitas Endokrinologi Reproduksi
+LY114	Kebidanan dan Kandungan - Obstetri Ginekologi sosial
+LY115	Kebidanan dan Kandungan - Uro-ginekologi Rekonstruksi
+LY116	Mata - Refraksi dan Lensa Kontak
+LY118	Mata - Kornea Lensa dan Bedah refraktif
+LY120	Mata - Vitreo Retina
+LY121	Mata - Strabismus
+LY125	Mata - Pediatrik Oftamologi
+LY126	Mata - Oftamologi Komunitas
+LY127	THT - Bedah THT KL dan Rekonstruksi
+LY129	THT - BERA (Brain Evoke Response Audimetri)
+LY130	THT - E.N.G (Electric Nistamografi)
+LY131	THT - Audiovestibuler
+LY132	THT - Hearing Aid Center
+LY133	Syaraf - Stroke dan Cerebro Vaskuler
+LY134	Syaraf - Neuro fisiologi
+LY135	Syaraf - Neuro emergency / intensive
+LY136	Syaraf - Neuro restorasi/fungsi luhur
+LY137	Syaraf - Neuro optalmologi / otologi
+LY138	Syaraf - Neuro onkologi
+LY139	Syaraf - Epilepsi
+LY183	Spesialis - Program Terapi Rumatan Metadon (PTRM)
+LY198	KO - Isolasi Pasien Gaduh Gelisah
+LY231	Stroke - Akupuntur
+LY232	Stroke - Kedokteran Olah raga
+LY240	Bedah - Bedah digestif
+LY241	Bedah - Bedah onkologi
+LY242	Anak - Pencitraan Anak
+LY243	Penyakit Dalam - Alergi Imunologi
+LY245	Penyakit Dalam - Geriatri
+LY246	Penyakit Dalam - Ginjal dan Hipertensi
+LY247	Penyakit Dalam - Hemato-Onkologi
+LY248	Penyakit Dalam - Kardiovaskuler
+LY249	Penyakit Dalam - Metabolik Endokrin
+LY250	Penyakit Dalam - Psikosomatik
+LY251	Penyakit Dalam - Pulmonologi
+LY252	Penyakit Dalam - Reumatologi
+LY276	Spesialis - Bedah thorax kardiak dan vaskuler
+LY277	Spesialis - Bedah Anak
+LY279	Spesialis - Radioterapi/Onkologi Radiasi
+LY280	Spesialis - Radiologi Kedokteran Gigi
+LY281	Spesialis - Parasitologi Klinik
+LY282	Spesialis - Farmakologi klinik
+LY287	Spesialis - Kedokteran Nuklir
+LY299	Mata - Mata Strabismus
+LY300	Mata - Saraf Mata
+LY302	Jantung - Bedah jantung anak dan PJB
+LY303	Jantung - Bedah jantung dewasa
+LY304	Jantung - Prevensi Rehabilitasi Jantung
+LY308	Jiwa & KO - Forensik Adiksi
+LY309	Orthopedi - Knee and Ankle
+LY310	Orthopedi - Sport, Shoulder, and Elbow
+LY311	Orthopedi - Tumor Muskuloskeletal
+LY312	Penyakit Dalam - Paliatif
+LY314	Spesialis Penunjang - Mikrobiologi Klinik
+LY315	Spesialis - Laboratorium Gizi
+LY316	Spesialis - Kedokteran Okupasi
+LY317	Anak - Neonatologi
+LY318	Anak - Emergensi dan Rawat Intensif Anak
+LY330	Anak - Anak Gastro-Hepatologi
+LY331	Anastesi - Intensive care
+LY332	Anastesi - Regional anestesi
+LY333	Anastesi - Kardiovaskular anestesi
+LY334	Anastesi - Terapi nyeri
+LY335	Anastesi - Pediatrik anestesi
+LY336	Anastesi - Neuroanestesi
+LY337	Anastesi - Obstetrik anestesi
+LY338	Anak - Bedah digestif anak
+LY339	Anak - Urogenital anak
+LY340	Bedah Plastik - Bedah plastik rekonstruksi dan estetika kraniomaksilofasial
+LY341	Bedah Plastik - Bedah plastik rekonstruksi dan estetika luka bakar dan luka
+LY342	Bedah Plastik - Bedah plastik rekonstruksi dan estetika rekonstruksi bedah mikro dan onkoplasti
+LY343	Bedah Plastik - Bedah plastik rekonstruksi dan estetika bedah tangan
+LY344	Bedah Plastik - Bedah plastik rekonstruksi dan estetika genitalia eksterna
+LY345	Bedah Plastik - Bedah plastik rekonstruksi dan estetika bedah estetik lanjut
+LY346	Syaraf - Bedah saraf neurotrauma
+LY347	Syaraf - Bedah saraf neuro onkologi
+LY348	Syaraf - Bedah saraf neurospine
+LY349	Syaraf - Bedah saraf neurofungsional
+LY350	Syaraf - Bedah saraf neuropediatri
+LY351	Syaraf - Bedah saraf neurovaskular
+LY352	Orthopedi - Bedah Orthopedi
+LY353	Fisik dan Rehabilitasi - Kedokteran fisik dan rehabilitasi pediatri
+LY354	Fisik dan Rehabilitasi - Kedokteran fisik dan rehabilitasi geriatri
+LY355	Fisik dan Rehabilitasi - Kedokteran fisik dan rehabilitasi muskuloskeletal
+LY356	Fisik dan Rehabilitasi - Kedokteran fisik dan rehabilitasi neomuskuler
+LY357	Fisik dan Rehabilitasi - Kedokteran fisik dan rehabilitasi kardiorespirasi
+LY358	Jantung dan Pembuluh Darah - Ekokardiografi
+LY359	Jantung dan Pembuluh Darah - Kardiologi intervensi
+LY360	Jiwa dan KO - Neuropsikiatri dan Psikometri
+LY361	Jiwa dan KO - Kesehatan jiwa anak dan remaja
+LY362	Jiwa dan KO - Psikiatri adiksi
+LY363	Jiwa dan KO - Psikoterapi
+LY364	Jiwa dan KO - Psikiatri forensik
+LY365	Jiwa dan KO - Psikiatri komunitas
+LY366	Nuklir - Kedokteran nuklir onkologi
+LY367	Nuklir - Kedokteran nuklir kardiologi nuklir
+LY368	Nuklir - Kedokteran nuklir pediatrik
+LY369	Kulit dan Kelamin - Dermatologi tropis
+LY370	Kulit dan Kelamin - Venereologi
+LY371	Kulit dan Kelamin - Dermato alergi imunologi
+LY372	Kulit dan Kelamin - Dermatologi anak
+LY373	Kulit dan Kelamin - Dermatologi kosmetik dan estetik
+LY374	Kulit dan Kelamin - Onkologi dan bedah kulit
+LY375	Kulit dan Kelamin - Dermatologi Geriatrik
+LY376	Kulit dan Kelamin - Dermatopatologi
+LY377	Kulit dan Kelamin - Infeksi Menular Seksual
+LY378	Mata - Pediatri onkologi strabismus
+LY379	Mata - Rekonstruksi okuloplasti dan onkologi
+LY380	Orthopedi - Orthopedic spine
+LY381	Orthopedi - Hand, upper limb and microsurgery
+LY382	Orthopedi - Orthopedic oncology
+LY383	Orthopedi - Pediatric orthopedic
+LY384	Orthopedi - Foot and ankle
+LY385	Orthopedi - Advance orthopedic trauma
+LY386	Orthopedi - Orthopedic sports injury
+LY387	Orthopedi - Bio Orthopedic
+LY388	Orthopedi - Trauma dan Rekonstruksi
+LY389	Paru - Onkologi toraks
+LY390	Paru - Faal Paru Klinik
+LY391	Patologi Klinik - Patologi klinik mikrobiologi klinik dan penyakit infeksi
+LY392	Patologi Klinik - Patologi klinik hematologi
+LY393	Patologi Klinik - Patologi klinik metabolik endokrinologi
+LY394	Patologi Klinik - Patologi klinik gastroenterohepatologi
+LY395	Patologi Klinik - Patologi klinik imunologi
+LY396	Patologi Klinik - Patologi klinik penyakit infeksi
+LY397	Patologi Klinik - Patologi klinik hematologi onkologi
+LY398	Patologi Klinik - Patologi klinik penyakit tropik dan Infeksi
+LY399	Patologi Klinik - Patologi klinik endokrinologi
+LY400	Penyakit Dalam - Penyakit dalam tropik infeksi
+LY401	Radiologi - Neuroradiologi kepala leher
+LY402	Radiologi - Radiologi abdomen
+LY403	Radiologi - Radiologi intervensi
+LY404	Radiologi - Radiologi anak
+LY405	Radiologi - Radiologi toraks
+LY406	Radiologi - Pencitraan payudara dan reproduksi perempuan
+LY407	Radiologi - Radiologi muskuloskeletal
+LY408	Syaraf - Stroke dan neurovaskular
+LY409	Syaraf - Neuroinfeksi dan imunologi
+LY410	Syaraf - Neuropediatri
+LY411	Syaraf - Nyeri
+LY412	Syaraf - Nyeri kepala
+LY413	Syaraf - Movement disorder/gangguan gerak
+LY414	Syaraf - Sleep disorder
+LY415	Syaraf - Neuro-otologi dan vertigo
+LY416	Syaraf - Neurotrauma
+LY417	Syaraf - Neurointensif
+LY418	Syaraf - Neuroimaging
+LY419	Syaraf - Neurogeriatri
+LY420	Syaraf - Neurointervensi
+LY421	Syaraf - Neurofisiologi Klinis
+LY422	Syaraf - Neuromuskular, Saraf Perifer
+LY423	Syaraf - Neuroinfeksi
+LY424	Spesialis - Orthopedi dan traumatologi
+LY425	Spesialis - Kedokteran forensik dan medikolegal
+LY426	Spesialis - Anestesi dan terapi intensif
+LY427	Spesialis - Kedokteran fisik dan rehabilitasi
+LY428	Spesialis - Andrologi
+LY429	Spesialis - Kedokteran kelautan
+LY430	Spesialis - Kedokteran Keluarga
+LY431	Spesialis - Kedokteran Penerbangan
+LY432	Spesialis - Lainnya
+LY433	THT - Otologi
+LY434	THT - Rinologi
+LY435	THT - Onkologi bedah kepala leher
+LY436	THT - Laring faring
+LY437	THT - Neurotologi
+LY438	THT - Endoskopi bronkoesofagologi
+LY439	THT - THT komunitas
+LY440	THT - THT-KL plastik rekonstruksi
+LY441	THT - Bedah kepala leher
+LY442	THT - Pencitraan Kepala Leher
+LY443	THT - Urologi onkologi
+LY444	THT - Urologi pediatri
+LY445	THT - Urologi wanita dan neuro-urologi
+LY446	THT - Urologi rekonstruksi
+LY447	THT - Urologi andrologi
+LY448	Hemodialisa
+LY449	Radiologi Tr Urinariusgenitalia
+LY450	Radiologi Tr Digestivus
+LY451	Nutrisi pada Critical Care
+LY452	HIV-ODHA
+LY453	Imunologi Klinik
+LY454	Sarana Kemoterapi
+LY455	Rekonstruksi
+LY456	Day care
+LY458	Kusta
+LY644	Spesialis - Emergensi
+LY645	Stroke - Neurorehabilitasi

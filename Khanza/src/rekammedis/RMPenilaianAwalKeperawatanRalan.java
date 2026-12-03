@@ -7,6 +7,10 @@ package rekammedis;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import fungsi.KoreksiRme.AsesmenRalan;
+import fungsi.KoreksiRme.AsesmenRalan.Asesmen;
+import fungsi.KoreksiRme.AsesmenRalan.Kolom;
+import fungsi.KoreksiRme;
 import fungsi.WarnaTable;
 import fungsi.batasInput;
 import fungsi.koneksiDB;
@@ -26,9 +30,13 @@ import java.io.FileWriter;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 import javax.swing.JOptionPane;
 import javax.swing.JTable;
 import javax.swing.event.DocumentEvent;
@@ -38,6 +46,8 @@ import javax.swing.text.Document;
 import javax.swing.text.html.HTMLEditorKit;
 import javax.swing.text.html.StyleSheet;
 import kepegawaian.DlgCariPetugas;
+import widget.DialogRiwayatKoreksi;
+import widget.PenandaKoreksi;
 
 
 /**
@@ -64,6 +74,10 @@ public final class RMPenilaianAwalKeperawatanRalan extends javax.swing.JDialog {
     private JsonNode root;
     private JsonNode response;
     private FileReader myObj;
+    private final PenandaKoreksi<String, String> penandaKoreksi;
+    private String noRawatAsesmenDibuka;
+    private Asesmen asesmenDibuka;
+    private Map<Kolom, String> nilaiSaatDibuka;
     
     /** Creates new form DlgRujuk
      * @param parent
@@ -372,6 +386,41 @@ public final class RMPenilaianAwalKeperawatanRalan extends javax.swing.JDialog {
         KetDokter.setDocument(new batasInput((int)15).getKata(KetDokter));
         Rencana.setDocument(new batasInput((int)200).getKata(Rencana));
         
+        penandaKoreksi = new PenandaKoreksi<>(this, tbObat, "Riwayat koreksi asesmen", this::noRawatTerpilih,
+                Map.ofEntries(
+                        Map.entry(Kolom.TD.nama, TD),
+                        Map.entry(Kolom.NADI.nama, Nadi),
+                        Map.entry(Kolom.RR.nama, RR),
+                        Map.entry(Kolom.SUHU.nama, Suhu),
+                        Map.entry(Kolom.GCS.nama, GCS),
+                        Map.entry(Kolom.BB.nama, BB),
+                        Map.entry(Kolom.TB.nama, TB),
+                        Map.entry(Kolom.BMI.nama, BMI),
+                        Map.entry(Kolom.KELUHAN_UTAMA.nama, KeluhanUtama),
+                        Map.entry(Kolom.RPD.nama, RPD),
+                        Map.entry(Kolom.RPK.nama, RPK),
+                        Map.entry(Kolom.RPO.nama, RPO),
+                        Map.entry(Kolom.ALERGI.nama, Alergi),
+                        Map.entry(Kolom.KET_BANTU.nama, KetBantu),
+                        Map.entry(Kolom.KET_PRO.nama, KetProthesa),
+                        Map.entry(Kolom.KET_PSIKO.nama, KetPsiko),
+                        Map.entry(Kolom.KET_TINGGAL.nama, KetTinggal),
+                        Map.entry(Kolom.KET_BUDAYA.nama, KetBudaya),
+                        Map.entry(Kolom.KET_EDUKASI.nama, KetEdukasi),
+                        Map.entry(Kolom.KET_LAPOR.nama, KetLapor),
+                        Map.entry(Kolom.TOTAL_HASIL.nama, TotalHasil),
+                        Map.entry(Kolom.KET_PROVOKES.nama, KetProvokes),
+                        Map.entry(Kolom.KET_QUALITY.nama, KetQuality),
+                        Map.entry(Kolom.LOKASI.nama, Lokasi),
+                        Map.entry(Kolom.DURASI.nama, Durasi),
+                        Map.entry(Kolom.KET_NYERI.nama, KetNyeri),
+                        Map.entry(Kolom.KET_DOKTER.nama, KetDokter),
+                        Map.entry(Kolom.RENCANA.nama, Rencana)),
+                noRawat -> KoreksiRme.bacaPenanda(AsesmenRalan.JENIS, noRawat),
+                (noRawat, kolom) -> KoreksiRme.bacaRiwayat(AsesmenRalan.JENIS, noRawat, kolom));
+        penandaKoreksi.pasangPenandaDaftar(0, this::noRawatDariBarisModel,
+                daftar -> KoreksiRme.bacaDaftarTerkoreksi(AsesmenRalan.JENIS, daftar));
+
         TCari.setDocument(new batasInput((int)100).getKata(TCari));
         
         if(koneksiDB.CARICEPAT().equals("aktif")){
@@ -726,7 +775,7 @@ public final class RMPenilaianAwalKeperawatanRalan extends javax.swing.JDialog {
             }
         });
 
-        internalFrame1.setBorder(javax.swing.BorderFactory.createTitledBorder(javax.swing.BorderFactory.createLineBorder(new java.awt.Color(240, 245, 235)), "::[ Penilaian Awal Keperawatan Rawat Jalan Umum ]::", javax.swing.border.TitledBorder.DEFAULT_JUSTIFICATION, javax.swing.border.TitledBorder.DEFAULT_POSITION, new java.awt.Font("Tahoma", 0, 11), new java.awt.Color(50, 50, 50))); // NOI18N
+        internalFrame1.setBorder(javax.swing.BorderFactory.createTitledBorder(javax.swing.BorderFactory.createLineBorder(new java.awt.Color(240, 245, 235)), "::[ Penilaian Awal Keperawatan Rawat Jalan Umum · Koreksi RME ]::", javax.swing.border.TitledBorder.DEFAULT_JUSTIFICATION, javax.swing.border.TitledBorder.DEFAULT_POSITION, new java.awt.Font("Tahoma", 0, 11), new java.awt.Color(50, 50, 50))); // NOI18N
         internalFrame1.setFont(new java.awt.Font("Tahoma", 2, 12)); // NOI18N
         internalFrame1.setName("internalFrame1"); // NOI18N
         internalFrame1.setLayout(new java.awt.BorderLayout(1, 1));
@@ -792,7 +841,7 @@ public final class RMPenilaianAwalKeperawatanRalan extends javax.swing.JDialog {
         BtnEdit.setIcon(new javax.swing.ImageIcon(getClass().getResource("/picture/inventaris.png"))); // NOI18N
         BtnEdit.setMnemonic('G');
         BtnEdit.setText("Ganti");
-        BtnEdit.setToolTipText("Alt+G");
+        BtnEdit.setToolTipText("Alt+G · Koreksi asesmen terpilih");
         BtnEdit.setName("BtnEdit"); // NOI18N
         BtnEdit.setPreferredSize(new java.awt.Dimension(100, 30));
         BtnEdit.addActionListener(new java.awt.event.ActionListener() {
@@ -2520,40 +2569,33 @@ public final class RMPenilaianAwalKeperawatanRalan extends javax.swing.JDialog {
 }//GEN-LAST:event_BtnHapusKeyPressed
 
     private void BtnEditActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BtnEditActionPerformed
-        if(TNoRM.getText().trim().equals("")){
-            Valid.textKosong(TNoRw,"Nama Pasien");
-        }else if(KeluhanUtama.getText().trim().equals("")){
-            Valid.textKosong(KeluhanUtama,"Keluhan Utama");
-        }else if(RPD.getText().trim().equals("")){
-            Valid.textKosong(RPD,"Riwayat Penyakit Dahulu");
-        }else if(RPO.getText().trim().equals("")){
-            Valid.textKosong(RPO,"Riwayat Penggunaan Obat");
-        }else if(NmPetugas.getText().trim().equals("")){
-            Valid.textKosong(BtnDokter,"Petugas");
-        }else{
-            if(tbObat.getSelectedRow()>-1){
-                if(akses.getkode().equals("Admin Utama")){
-                    ganti();
-                }else{
-                    if(KdPetugas.getText().equals(tbObat.getValueAt(tbObat.getSelectedRow(),63).toString())){
-                        ganti();
-                    }else{
-                        JOptionPane.showMessageDialog(null,"Hanya bisa diganti oleh petugas yang bersangkutan..!!");
-                    }
-                }
-            }else{
-                JOptionPane.showMessageDialog(rootPane,"Silahkan anda pilih data terlebih dahulu..!!");
-            }   
+        int baris = tbObat.getSelectedRow();
+        if (baris < 0) {
+            TabRawat.setSelectedIndex(1);
+            tampil();
+            JOptionPane.showMessageDialog(this, "Pilih asesmen yang akan dikoreksi di tab Data Penilaian.");
+            return;
         }
-}//GEN-LAST:event_BtnEditActionPerformed
+        int barisModel = tbObat.convertRowIndexToModel(baris);
+        String akun = akses.getkode();
+        if (akun == null || akun.isBlank()
+                || (!"Admin Utama".equals(akun) && !akun.equals(tabMode.getValueAt(barisModel, 63)))) {
+            JOptionPane.showMessageDialog(this, "Hanya petugas yang mencatat asesmen atau Admin Utama yang dapat mengoreksi.");
+            return;
+        }
+        if (TabRawat.getSelectedIndex() == 1) {
+            bukaAsesmenTerpilih();
+            return;
+        }
+
+        ganti();
+    }//GEN-LAST:event_BtnEditActionPerformed
 
     private void BtnEditKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_BtnEditKeyPressed
-        if(evt.getKeyCode()==KeyEvent.VK_SPACE){
-            BtnEditActionPerformed(null);
-        }else{
+        if (evt.getKeyCode() != KeyEvent.VK_SPACE) {
             Valid.pindah(evt, BtnHapus, BtnPrint);
         }
-}//GEN-LAST:event_BtnEditKeyPressed
+    }//GEN-LAST:event_BtnEditKeyPressed
 
     private void BtnKeluarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BtnKeluarActionPerformed
         dispose();
@@ -3017,8 +3059,9 @@ public final class RMPenilaianAwalKeperawatanRalan extends javax.swing.JDialog {
                 getMasalah();
             } catch (java.lang.NullPointerException e) {
             }
-            if((evt.getClickCount()==2)&&(tbObat.getSelectedColumn()==0)){
-                TabRawat.setSelectedIndex(0);
+            if (evt.getClickCount() == 2 && javax.swing.SwingUtilities.isLeftMouseButton(evt)
+                    && tbObat.rowAtPoint(evt.getPoint()) == tbObat.getSelectedRow()) {
+                bukaAsesmenTerpilih();
             }
         }
 }//GEN-LAST:event_tbObatMouseClicked
@@ -3033,11 +3076,8 @@ public final class RMPenilaianAwalKeperawatanRalan extends javax.swing.JDialog {
                 } catch (java.lang.NullPointerException e) {
                 }
             }else if(evt.getKeyCode()==KeyEvent.VK_SPACE){
-                try {
-                    getData();
-                    TabRawat.setSelectedIndex(0);
-                } catch (java.lang.NullPointerException e) {
-                }
+                evt.consume();
+                bukaAsesmenTerpilih();
             }
         }
 }//GEN-LAST:event_tbObatKeyPressed
@@ -3762,6 +3802,8 @@ public final class RMPenilaianAwalKeperawatanRalan extends javax.swing.JDialog {
     // End of variables declaration//GEN-END:variables
 
     private void tampil() {
+        asesmenDibuka = null;
+        noRawatAsesmenDibuka = null;
         Valid.tabelKosong(tabMode);
         try{
             if(TCari.getText().equals("")){
@@ -3851,6 +3893,8 @@ public final class RMPenilaianAwalKeperawatanRalan extends javax.swing.JDialog {
     }
 
     public void emptTeks() {
+        asesmenDibuka = null;
+        noRawatAsesmenDibuka = null;
         TglAsuhan.setDate(new Date());
         Informasi.setSelectedIndex(0);
         TD.setText("");
@@ -3914,71 +3958,88 @@ public final class RMPenilaianAwalKeperawatanRalan extends javax.swing.JDialog {
         Informasi.requestFocus();
     } 
 
-    private void getData() {
+    private void bukaAsesmenTerpilih() {
+        if (tbObat.getSelectedRow() >= 0 && getData()) {
+            TabRawat.setSelectedIndex(0);
+            KeluhanUtama.requestFocusInWindow();
+        }
+    }
+
+    private boolean getData() {
+        asesmenDibuka = null;
+        noRawatAsesmenDibuka = null;
+        penandaKoreksi.bersihkan();
         if(tbObat.getSelectedRow()!= -1){
-            TNoRw.setText(tbObat.getValueAt(tbObat.getSelectedRow(),0).toString()); 
-            TNoRM.setText(tbObat.getValueAt(tbObat.getSelectedRow(),1).toString());
-            TPasien.setText(tbObat.getValueAt(tbObat.getSelectedRow(),2).toString()); 
-            Jk.setText(tbObat.getValueAt(tbObat.getSelectedRow(),3).toString()); 
-            Agama.setText(tbObat.getValueAt(tbObat.getSelectedRow(),4).toString());
-            Bahasa.setText(tbObat.getValueAt(tbObat.getSelectedRow(),5).toString());
-            CacatFisik.setText(tbObat.getValueAt(tbObat.getSelectedRow(),6).toString());
-            TglLahir.setText(tbObat.getValueAt(tbObat.getSelectedRow(),7).toString()); 
-            Informasi.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),9).toString());
-            TD.setText(tbObat.getValueAt(tbObat.getSelectedRow(),10).toString());
-            Nadi.setText(tbObat.getValueAt(tbObat.getSelectedRow(),11).toString());
-            RR.setText(tbObat.getValueAt(tbObat.getSelectedRow(),12).toString());
-            Suhu.setText(tbObat.getValueAt(tbObat.getSelectedRow(),13).toString());
-            GCS.setText(tbObat.getValueAt(tbObat.getSelectedRow(),14).toString());
-            BB.setText(tbObat.getValueAt(tbObat.getSelectedRow(),15).toString());
-            TB.setText(tbObat.getValueAt(tbObat.getSelectedRow(),16).toString());
-            BMI.setText(tbObat.getValueAt(tbObat.getSelectedRow(),17).toString());
-            KeluhanUtama.setText(tbObat.getValueAt(tbObat.getSelectedRow(),18).toString());
-            RPD.setText(tbObat.getValueAt(tbObat.getSelectedRow(),19).toString());
-            RPK.setText(tbObat.getValueAt(tbObat.getSelectedRow(),20).toString());
-            RPO.setText(tbObat.getValueAt(tbObat.getSelectedRow(),21).toString());
-            Alergi.setText(tbObat.getValueAt(tbObat.getSelectedRow(),22).toString());
-            AlatBantu.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),23).toString());
-            KetBantu.setText(tbObat.getValueAt(tbObat.getSelectedRow(),24).toString());
-            Prothesa.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),25).toString());
-            KetProthesa.setText(tbObat.getValueAt(tbObat.getSelectedRow(),26).toString());
-            ADL.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),27).toString());
-            StatusPsiko.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),28).toString());
-            KetPsiko.setText(tbObat.getValueAt(tbObat.getSelectedRow(),29).toString());
-            HubunganKeluarga.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),30).toString());
-            TinggalDengan.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),31).toString());
-            KetTinggal.setText(tbObat.getValueAt(tbObat.getSelectedRow(),32).toString());
-            Ekonomi.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),33).toString());
-            StatusBudaya.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),34).toString());
-            KetBudaya.setText(tbObat.getValueAt(tbObat.getSelectedRow(),35).toString());
-            Edukasi.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),36).toString());
-            KetEdukasi.setText(tbObat.getValueAt(tbObat.getSelectedRow(),37).toString());
-            ATS.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),38).toString());
-            BJM.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),39).toString());
-            MSA.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),40).toString());
-            Hasil.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),41).toString());
-            Lapor.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),42).toString());
-            KetLapor.setText(tbObat.getValueAt(tbObat.getSelectedRow(),43).toString());
-            SG1.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),44).toString());
-            Nilai1.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),45).toString());
-            SG2.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),46).toString());
-            Nilai2.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),47).toString());
-            TotalHasil.setText(tbObat.getValueAt(tbObat.getSelectedRow(),48).toString());
-            Nyeri.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),49).toString());
-            Provokes.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),50).toString());
-            KetProvokes.setText(tbObat.getValueAt(tbObat.getSelectedRow(),51).toString());
-            Quality.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),52).toString());
-            KetQuality.setText(tbObat.getValueAt(tbObat.getSelectedRow(),53).toString());
-            Lokasi.setText(tbObat.getValueAt(tbObat.getSelectedRow(),54).toString());
-            Menyebar.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),55).toString());
-            SkalaNyeri.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),56).toString());
-            Durasi.setText(tbObat.getValueAt(tbObat.getSelectedRow(),57).toString());
-            NyeriHilang.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),58).toString());
-            KetNyeri.setText(tbObat.getValueAt(tbObat.getSelectedRow(),59).toString());
-            PadaDokter.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),60).toString());
-            KetLapor.setText(tbObat.getValueAt(tbObat.getSelectedRow(),61).toString());
-            Rencana.setText(tbObat.getValueAt(tbObat.getSelectedRow(),62).toString());
-            Valid.SetTgl2(TglAsuhan,tbObat.getValueAt(tbObat.getSelectedRow(),8).toString());
+            int baris = tbObat.convertRowIndexToModel(tbObat.getSelectedRow());
+            boolean masalahDimuat = false;
+            boolean rencanaDimuat = false;
+            TNoRw.setText(Objects.toString(tabMode.getValueAt(baris, 0), ""));
+            TNoRM.setText(Objects.toString(tabMode.getValueAt(baris, 1), ""));
+            TPasien.setText(Objects.toString(tabMode.getValueAt(baris, 2), ""));
+            Jk.setText(Objects.toString(tabMode.getValueAt(baris, 3), ""));
+            Agama.setText(Objects.toString(tabMode.getValueAt(baris, 4), ""));
+            Bahasa.setText(Objects.toString(tabMode.getValueAt(baris, 5), ""));
+            CacatFisik.setText(Objects.toString(tabMode.getValueAt(baris, 6), ""));
+            TglLahir.setText(Objects.toString(tabMode.getValueAt(baris, 7), ""));
+            Informasi.setSelectedItem(Objects.toString(tabMode.getValueAt(baris, 9), ""));
+            TD.setText(Objects.toString(tabMode.getValueAt(baris, 10), ""));
+            Nadi.setText(Objects.toString(tabMode.getValueAt(baris, 11), ""));
+            RR.setText(Objects.toString(tabMode.getValueAt(baris, 12), ""));
+            Suhu.setText(Objects.toString(tabMode.getValueAt(baris, 13), ""));
+            GCS.setText(Objects.toString(tabMode.getValueAt(baris, 14), ""));
+            BB.setText(Objects.toString(tabMode.getValueAt(baris, 15), ""));
+            TB.setText(Objects.toString(tabMode.getValueAt(baris, 16), ""));
+            BMI.setText(Objects.toString(tabMode.getValueAt(baris, 17), ""));
+            KeluhanUtama.setText(Objects.toString(tabMode.getValueAt(baris, 18), ""));
+            RPD.setText(Objects.toString(tabMode.getValueAt(baris, 19), ""));
+            RPK.setText(Objects.toString(tabMode.getValueAt(baris, 20), ""));
+            RPO.setText(Objects.toString(tabMode.getValueAt(baris, 21), ""));
+            Alergi.setText(Objects.toString(tabMode.getValueAt(baris, 22), ""));
+            AlatBantu.setSelectedItem(Objects.toString(tabMode.getValueAt(baris, 23), ""));
+            KetBantu.setText(Objects.toString(tabMode.getValueAt(baris, 24), ""));
+            Prothesa.setSelectedItem(Objects.toString(tabMode.getValueAt(baris, 25), ""));
+            KetProthesa.setText(Objects.toString(tabMode.getValueAt(baris, 26), ""));
+            ADL.setSelectedItem(Objects.toString(tabMode.getValueAt(baris, 27), ""));
+            StatusPsiko.setSelectedItem(Objects.toString(tabMode.getValueAt(baris, 28), ""));
+            KetPsiko.setText(Objects.toString(tabMode.getValueAt(baris, 29), ""));
+            HubunganKeluarga.setSelectedItem(Objects.toString(tabMode.getValueAt(baris, 30), ""));
+            TinggalDengan.setSelectedItem(Objects.toString(tabMode.getValueAt(baris, 31), ""));
+            KetTinggal.setText(Objects.toString(tabMode.getValueAt(baris, 32), ""));
+            Ekonomi.setSelectedItem(Objects.toString(tabMode.getValueAt(baris, 33), ""));
+            StatusBudaya.setSelectedItem(Objects.toString(tabMode.getValueAt(baris, 34), ""));
+            KetBudaya.setText(Objects.toString(tabMode.getValueAt(baris, 35), ""));
+            Edukasi.setSelectedItem(Objects.toString(tabMode.getValueAt(baris, 36), ""));
+            KetEdukasi.setText(Objects.toString(tabMode.getValueAt(baris, 37), ""));
+            ATS.setSelectedItem(Objects.toString(tabMode.getValueAt(baris, 38), ""));
+            BJM.setSelectedItem(Objects.toString(tabMode.getValueAt(baris, 39), ""));
+            MSA.setSelectedItem(Objects.toString(tabMode.getValueAt(baris, 40), ""));
+            Hasil.setSelectedItem(Objects.toString(tabMode.getValueAt(baris, 41), ""));
+            Lapor.setSelectedItem(Objects.toString(tabMode.getValueAt(baris, 42), ""));
+            KetLapor.setText(Objects.toString(tabMode.getValueAt(baris, 43), ""));
+            SG1.setSelectedItem(Objects.toString(tabMode.getValueAt(baris, 44), ""));
+            Nilai1.setSelectedItem(Objects.toString(tabMode.getValueAt(baris, 45), ""));
+            SG2.setSelectedItem(Objects.toString(tabMode.getValueAt(baris, 46), ""));
+            Nilai2.setSelectedItem(Objects.toString(tabMode.getValueAt(baris, 47), ""));
+            TotalHasil.setText(Objects.toString(tabMode.getValueAt(baris, 48), ""));
+            Nyeri.setSelectedItem(Objects.toString(tabMode.getValueAt(baris, 49), ""));
+            Provokes.setSelectedItem(Objects.toString(tabMode.getValueAt(baris, 50), ""));
+            KetProvokes.setText(Objects.toString(tabMode.getValueAt(baris, 51), ""));
+            Quality.setSelectedItem(Objects.toString(tabMode.getValueAt(baris, 52), ""));
+            KetQuality.setText(Objects.toString(tabMode.getValueAt(baris, 53), ""));
+            Lokasi.setText(Objects.toString(tabMode.getValueAt(baris, 54), ""));
+            Menyebar.setSelectedItem(Objects.toString(tabMode.getValueAt(baris, 55), ""));
+            SkalaNyeri.setSelectedItem(Objects.toString(tabMode.getValueAt(baris, 56), ""));
+            Durasi.setText(Objects.toString(tabMode.getValueAt(baris, 57), ""));
+            NyeriHilang.setSelectedItem(Objects.toString(tabMode.getValueAt(baris, 58), ""));
+            KetNyeri.setText(Objects.toString(tabMode.getValueAt(baris, 59), ""));
+            PadaDokter.setSelectedItem(Objects.toString(tabMode.getValueAt(baris, 60), ""));
+            KetDokter.setText(Objects.toString(tabMode.getValueAt(baris, 61), ""));
+            Rencana.setText(Objects.toString(tabMode.getValueAt(baris, 62), ""));
+            Valid.SetTgl2(TglAsuhan,Objects.toString(tabMode.getValueAt(baris, 8), ""));
+            if ("Admin Utama".equals(akses.getkode())) {
+                KdPetugas.setText(Objects.toString(tabMode.getValueAt(baris, 63), ""));
+                NmPetugas.setText(Objects.toString(tabMode.getValueAt(baris, 64), ""));
+            }
             
             try {
                 Valid.tabelKosong(tabModeMasalah);
@@ -3987,11 +4048,12 @@ public final class RMPenilaianAwalKeperawatanRalan extends javax.swing.JDialog {
                         "inner join penilaian_awal_keperawatan_ralan_masalah on penilaian_awal_keperawatan_ralan_masalah.kode_masalah=master_masalah_keperawatan.kode_masalah "+
                         "where penilaian_awal_keperawatan_ralan_masalah.no_rawat=? order by penilaian_awal_keperawatan_ralan_masalah.kode_masalah");
                 try {
-                    ps.setString(1,tbObat.getValueAt(tbObat.getSelectedRow(),0).toString());
+                    ps.setString(1,Objects.toString(tabMode.getValueAt(baris, 0), ""));
                     rs=ps.executeQuery();
                     while(rs.next()){
                         tabModeMasalah.addRow(new Object[]{true,rs.getString(1),rs.getString(2)});
                     }
+                    masalahDimuat = true;
                 } catch (Exception e) {
                     System.out.println("Notif : "+e);
                 } finally{
@@ -4013,11 +4075,12 @@ public final class RMPenilaianAwalKeperawatanRalan extends javax.swing.JDialog {
                         "inner join penilaian_awal_keperawatan_ralan_rencana on penilaian_awal_keperawatan_ralan_rencana.kode_rencana=master_rencana_keperawatan.kode_rencana "+
                         "where penilaian_awal_keperawatan_ralan_rencana.no_rawat=? order by penilaian_awal_keperawatan_ralan_rencana.kode_rencana");
                 try {
-                    ps.setString(1,tbObat.getValueAt(tbObat.getSelectedRow(),0).toString());
+                    ps.setString(1,Objects.toString(tabMode.getValueAt(baris, 0), ""));
                     rs=ps.executeQuery();
                     while(rs.next()){
                         tabModeRencana.addRow(new Object[]{true,rs.getString(1),rs.getString(2)});
                     }
+                    rencanaDimuat = true;
                 } catch (Exception e) {
                     System.out.println("Notif : "+e);
                 } finally{
@@ -4031,7 +4094,26 @@ public final class RMPenilaianAwalKeperawatanRalan extends javax.swing.JDialog {
             } catch (Exception e) {
                 System.out.println("Notif : "+e);
             }
+            if (!masalahDimuat || !rencanaDimuat) {
+                JOptionPane.showMessageDialog(this, "Daftar masalah atau rencana keperawatan gagal dimuat. Coba cari ulang asesmen.",
+                        "Koreksi asesmen", JOptionPane.WARNING_MESSAGE);
+                return false;
+            }
+            try {
+                nilaiSaatDibuka = nilaiInputAsesmen();
+                asesmenDibuka = new Asesmen(AsesmenRalan.dataDariTabel(
+                        kolom -> Objects.toString(tabMode.getValueAt(baris, kolom), "")),
+                        pilihanTercentang(tbMasalahKeperawatan), pilihanTercentang(tbRencanaKeperawatan));
+            } catch (IllegalArgumentException e) {
+                JOptionPane.showMessageDialog(this, "Isian asesmen lama tidak bisa dimuat. Periksa data dan total skor asesmen.",
+                        "Koreksi asesmen", JOptionPane.WARNING_MESSAGE);
+                return false;
+            }
+            noRawatAsesmenDibuka = noRawatTerpilih();
+            penandaKoreksi.tampilkan();
+            return true;
         }
+        return false;
     }
 
     private void isRawat() {
@@ -4081,7 +4163,6 @@ public final class RMPenilaianAwalKeperawatanRalan extends javax.swing.JDialog {
     public void isCek(){
         BtnSimpan.setEnabled(akses.getpenilaian_awal_keperawatan_ralan());
         BtnHapus.setEnabled(akses.getpenilaian_awal_keperawatan_ralan());
-        BtnEdit.setEnabled(akses.getpenilaian_awal_keperawatan_ralan());
         BtnEdit.setEnabled(akses.getpenilaian_awal_keperawatan_ralan());
         BtnTambahMasalah.setEnabled(akses.getmaster_masalah_keperawatan());  
         BtnTambahRencana.setEnabled(akses.getmaster_rencana_keperawatan());  
@@ -4378,34 +4459,113 @@ public final class RMPenilaianAwalKeperawatanRalan extends javax.swing.JDialog {
         }
     }
 
-    private void ganti() {
-        if(Sequel.mengedittf("penilaian_awal_keperawatan_ralan","no_rawat=?","no_rawat=?,tanggal=?,informasi=?,td=?,nadi=?,rr=?,suhu=?,gcs=?,bb=?,tb=?,bmi=?,keluhan_utama=?,rpd=?,rpk=?,rpo=?,alergi=?,alat_bantu=?,ket_bantu=?,prothesa=?,ket_pro=?,adl=?,status_psiko=?,ket_psiko=?,hub_keluarga=?,tinggal_dengan=?,ket_tinggal=?,ekonomi=?,budaya=?,ket_budaya=?,edukasi=?,ket_edukasi=?,berjalan_a=?,berjalan_b=?,berjalan_c=?,hasil=?,lapor=?,ket_lapor=?,sg1=?,nilai1=?,sg2=?,nilai2=?,total_hasil=?,nyeri=?,provokes=?,ket_provokes=?,quality=?,ket_quality=?,lokasi=?,menyebar=?,skala_nyeri=?,durasi=?,nyeri_hilang=?,ket_nyeri=?,pada_dokter=?,ket_dokter=?,rencana=?,nip=?",58,new String[]{
-                TNoRw.getText(),Valid.SetTgl(TglAsuhan.getSelectedItem()+"")+" "+TglAsuhan.getSelectedItem().toString().substring(11,19),Informasi.getSelectedItem().toString(),TD.getText(),Nadi.getText(),RR.getText(),
-                Suhu.getText(),GCS.getText(),BB.getText(),TB.getText(),BMI.getText(),KeluhanUtama.getText(),RPD.getText(),RPK.getText(),RPO.getText(),Alergi.getText(),AlatBantu.getSelectedItem().toString(),KetBantu.getText(), 
-                Prothesa.getSelectedItem().toString(),KetProthesa.getText(),ADL.getSelectedItem().toString(),StatusPsiko.getSelectedItem().toString(),KetPsiko.getText(),HubunganKeluarga.getSelectedItem().toString(), 
-                TinggalDengan.getSelectedItem().toString(),KetTinggal.getText(),Ekonomi.getSelectedItem().toString(),StatusBudaya.getSelectedItem().toString(),KetBudaya.getText(),Edukasi.getSelectedItem().toString(), 
-                KetEdukasi.getText(),ATS.getSelectedItem().toString(),BJM.getSelectedItem().toString(),MSA.getSelectedItem().toString(),Hasil.getSelectedItem().toString(),Lapor.getSelectedItem().toString(),KetLapor.getText(), 
+    private String noRawatTerpilih() {
+        int baris = tbObat.getSelectedRow();
+        return baris < 0 ? null : noRawatDariBarisModel(tbObat.convertRowIndexToModel(baris));
+    }
+
+    private String noRawatDariBarisModel(int baris) {
+        return Objects.toString(tabMode.getValueAt(baris, 0), null);
+    }
+
+    private Set<String> pilihanTercentang(JTable tabel) {
+        Set<String> pilihan = new TreeSet<>();
+        for (int baris = 0; baris < tabel.getModel().getRowCount(); baris++) {
+            if (Boolean.TRUE.equals(tabel.getModel().getValueAt(baris, 0))) {
+                pilihan.add(tabel.getModel().getValueAt(baris, 1).toString());
+            }
+        }
+        return pilihan;
+    }
+
+    private Map<Kolom, String> nilaiInputAsesmen() {
+        return AsesmenRalan.dataDariForm(
+                Valid.SetTglJam(TglAsuhan.getSelectedItem().toString()),Informasi.getSelectedItem().toString(),TD.getText(),Nadi.getText(),RR.getText(),
+                Suhu.getText(),GCS.getText(),BB.getText(),TB.getText(),BMI.getText(),KeluhanUtama.getText(),RPD.getText(),RPK.getText(),RPO.getText(),Alergi.getText(),AlatBantu.getSelectedItem().toString(),KetBantu.getText(),
+                Prothesa.getSelectedItem().toString(),KetProthesa.getText(),ADL.getSelectedItem().toString(),StatusPsiko.getSelectedItem().toString(),KetPsiko.getText(),HubunganKeluarga.getSelectedItem().toString(),
+                TinggalDengan.getSelectedItem().toString(),KetTinggal.getText(),Ekonomi.getSelectedItem().toString(),StatusBudaya.getSelectedItem().toString(),KetBudaya.getText(),Edukasi.getSelectedItem().toString(),
+                KetEdukasi.getText(),ATS.getSelectedItem().toString(),BJM.getSelectedItem().toString(),MSA.getSelectedItem().toString(),Hasil.getSelectedItem().toString(),Lapor.getSelectedItem().toString(),KetLapor.getText(),
                 SG1.getSelectedItem().toString(),Nilai1.getSelectedItem().toString(),SG2.getSelectedItem().toString(),Nilai2.getSelectedItem().toString(),TotalHasil.getText(),Nyeri.getSelectedItem().toString(),
                 Provokes.getSelectedItem().toString(),KetProvokes.getText(),Quality.getSelectedItem().toString(),KetQuality.getText(),Lokasi.getText(),Menyebar.getSelectedItem().toString(),SkalaNyeri.getSelectedItem().toString(),
-                Durasi.getText(),NyeriHilang.getSelectedItem().toString(),KetNyeri.getText(),PadaDokter.getSelectedItem().toString(),KetDokter.getText(),Rencana.getText(),KdPetugas.getText(),tbObat.getValueAt(tbObat.getSelectedRow(),0).toString()
-             })==true){
-                Sequel.meghapus("penilaian_awal_keperawatan_ralan_masalah","no_rawat",tbObat.getValueAt(tbObat.getSelectedRow(),0).toString());
-                for (i = 0; i < tbMasalahKeperawatan.getRowCount(); i++) {
-                    if(tbMasalahKeperawatan.getValueAt(i,0).toString().equals("true")){
-                        Sequel.menyimpan2("penilaian_awal_keperawatan_ralan_masalah","?,?",2,new String[]{TNoRw.getText(),tbMasalahKeperawatan.getValueAt(i,1).toString()});
-                    }
-                }
-                Sequel.meghapus("penilaian_awal_keperawatan_ralan_rencana","no_rawat",tbObat.getValueAt(tbObat.getSelectedRow(),0).toString());
-                for (i = 0; i < tbRencanaKeperawatan.getRowCount(); i++) {
-                    if(tbRencanaKeperawatan.getValueAt(i,0).toString().equals("true")){
-                        Sequel.menyimpan2("penilaian_awal_keperawatan_ralan_rencana","?,?",2,new String[]{TNoRw.getText(),tbRencanaKeperawatan.getValueAt(i,1).toString()});
-                    }
-                }
-                getMasalah();
-                tampil();
-                DetailRencana.setText(Rencana.getText());
+                Durasi.getText(),NyeriHilang.getSelectedItem().toString(),KetNyeri.getText(),PadaDokter.getSelectedItem().toString(),KetDokter.getText(),Rencana.getText(),KdPetugas.getText());
+    }
+
+    private void ganti() {
+        String noRawat = noRawatTerpilih();
+        if (noRawat == null || asesmenDibuka == null || !noRawat.equals(noRawatAsesmenDibuka)
+                || !noRawat.equals(TNoRw.getText())) {
+            JOptionPane.showMessageDialog(this, "Buka ulang asesmen yang dipilih dari tab Data Penilaian.", "Koreksi asesmen",
+                    JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        if (TNoRM.getText().isBlank()) {
+            Valid.textKosong(TNoRw, "Nama Pasien");
+            return;
+        } else if (KeluhanUtama.getText().isBlank()) {
+            Valid.textKosong(KeluhanUtama, "Keluhan Utama");
+            return;
+        } else if (RPD.getText().isBlank()) {
+            Valid.textKosong(RPD, "Riwayat Penyakit Dahulu");
+            return;
+        } else if (RPO.getText().isBlank()) {
+            Valid.textKosong(RPO, "Riwayat Penggunaan Obat");
+            return;
+        } else if (NmPetugas.getText().isBlank()) {
+            Valid.textKosong(BtnDokter, "Petugas");
+            return;
+        }
+
+        String akun = akses.getkode();
+        String ip = akses.getalamatip();
+        Asesmen sebelum = asesmenDibuka;
+        Asesmen usulan;
+        try {
+            usulan = sebelum.denganUsulan(nilaiSaatDibuka, nilaiInputAsesmen(),
+                    pilihanTercentang(tbMasalahKeperawatan), pilihanTercentang(tbRencanaKeperawatan));
+        } catch (IllegalArgumentException e) {
+            JOptionPane.showMessageDialog(this, "Periksa kelengkapan data dan total skor asesmen.",
+                    "Koreksi asesmen", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        if (sebelum.samaDengan(usulan)) {
+            JOptionPane.showMessageDialog(this, "Belum ada perubahan pada asesmen.");
+            return;
+        }
+        String alasan = DialogRiwayatKoreksi.mintaAlasan(this, "asesmen keperawatan");
+        if (alasan == null || !isShowing()) return;
+        if (sebelum != asesmenDibuka || !noRawat.equals(noRawatTerpilih()) || !akun.equals(akses.getkode())) {
+            JOptionPane.showMessageDialog(this, "Asesmen atau akun aktif berubah. Buka ulang data sebelum mengoreksi.",
+                    "Koreksi asesmen", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        try {
+            if (AsesmenRalan.simpan(noRawat, sebelum, usulan, akun, ip, alasan)) {
                 emptTeks();
+                tampil();
                 TabRawat.setSelectedIndex(1);
+                for (int baris = 0; baris < tabMode.getRowCount(); baris++) {
+                    if (noRawat.equals(tabMode.getValueAt(baris, 0))) {
+                        int tampilan = tbObat.convertRowIndexToView(baris);
+                        if (tampilan >= 0) {
+                            tbObat.setRowSelectionInterval(tampilan, tampilan);
+                            tbObat.scrollRectToVisible(tbObat.getCellRect(tampilan, 0, true));
+                            getMasalah();
+                        }
+                        break;
+                    }
+                }
+            }
+        } catch (KoreksiRme.CatatanBerubah e) {
+            JOptionPane.showMessageDialog(this, e.getMessage(), "Koreksi asesmen", JOptionPane.WARNING_MESSAGE);
+        } catch (SQLException e) {
+            String kode = "SQLState " + e.getSQLState() + ", kode " + e.getErrorCode();
+            System.err.println("Koreksi asesmen gagal: " + kode);
+            JOptionPane.showMessageDialog(this, "Koreksi gagal disimpan. Periksa database uji dan tabel riwayat. (" + kode + ")",
+                    "Koreksi asesmen", JOptionPane.ERROR_MESSAGE);
+        } catch (IllegalArgumentException e) {
+            JOptionPane.showMessageDialog(this, e.getMessage(), "Koreksi asesmen", JOptionPane.WARNING_MESSAGE);
         }
     }
 }

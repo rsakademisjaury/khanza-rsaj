@@ -30,6 +30,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import fungsi.koneksiDB;
+import java.io.IOException;
+import java.net.HttpURLConnection;
 import java.net.URI;
 import java.security.SecureRandom;
 import java.security.MessageDigest;
@@ -57,6 +59,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.client.HttpStatusCodeException;
 
@@ -225,6 +228,52 @@ public class SisruteService {
         }
     }
 
+    JsonNode getKelompokLayanan(String diagnosis) throws Exception {
+        return getReferensi("/Referensi/kelompoklayanan/diagnosa/" + segmenReferensi(diagnosis));
+    }
+
+    JsonNode getStrataLayanan(String diagnosis, String prosedur, int idKelompok) throws Exception {
+        String dasar = prosedur.isEmpty() ? "diagnosa/" + segmenReferensi(diagnosis)
+                : "prosedur/" + segmenReferensi(prosedur);
+        return getReferensi("/Referensi/strata/" + dasar + "/kelompoklayanan/" + idKelompok);
+    }
+
+    JsonNode getSpesialisKompetensi(int idKelompok, String strata) throws Exception {
+        return getReferensi("/Referensi/spesialis/kelompoklayanan/" + idKelompok
+                + "/strata/" + segmenReferensi(strata));
+    }
+
+    private String segmenReferensi(String nilai) {
+        if (!nilai.matches("[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*")) {
+            throw new IllegalArgumentException("Format kode referensi BPJS tidak valid.");
+        }
+        return nilai;
+    }
+
+    private void tambahAuthorization(HttpHeaders requestHeaders) {
+        // AUTH pada koleksi FKRTL terpisah dari user_key VClaim.
+        String authorization = System.getenv("BPJS_SISRUTE_X_AUTHORIZATION");
+        if (!isBlank(authorization)) requestHeaders.set("X-Authorization", authorization.trim());
+    }
+
+    private JsonNode getReferensi(String path) throws Exception {
+        HttpHeaders requestHeaders = buildHeaders();
+        tambahAuthorization(requestHeaders);
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory() {
+            @Override
+            protected void prepareConnection(HttpURLConnection connection, String httpMethod)
+                    throws IOException {
+                super.prepareConnection(connection, httpMethod);
+                connection.setConnectTimeout(10000);
+                connection.setReadTimeout(15000);
+            }
+        };
+        String body = new RestTemplate(factory)
+                .exchange(baseUrl + path, HttpMethod.GET, new HttpEntity<String>(requestHeaders), String.class)
+                .getBody();
+        return processBpjsResponse(normalizeResponseBody(body));
+    }
+
     // =================================================================
     //  ENDPOINT 1 : GET KRITERIA RUJUKAN
     //  POST /Rujukan/GetKriteriaRujukan
@@ -270,6 +319,7 @@ public class SisruteService {
      *
      * @param kodeFaskesSatuSehat   kode faskes asal Satu Sehat
      * @param kodeDiagnosa          ICD-10
+     * @param idKelompokLayanan     ID dari referensi FKRTL BPJS
      * @param kodeSpesialis         kode sub-spesialis (3 digit, contoh: "095")
      * @param tglRencanaKunjungan   format: "yyyy-MM-dd" (atau "dd-MM-yyyy" sesuai docs)
      * @param kriteriaJsonItem      JSON string PERSIS sesuai format docs untuk
@@ -285,6 +335,7 @@ public class SisruteService {
      */
     public JsonNode getFaskesRujukan(String kodeFaskesSatuSehat,
                                      String kodeDiagnosa,
+                                     int idKelompokLayanan,
                                      String kodeSpesialis,
                                      String tglRencanaKunjungan,
                                      String kriteriaJsonItem,
@@ -294,13 +345,14 @@ public class SisruteService {
                                      String namaKabupaten,
                                      String encounterReference) throws Exception {
         String url = baseUrl + "/Rujukan/GetFaskesRujukan";
-         //String url = baseUrl + "/Sisrute/GetFaskesRujukan";
+        if (idKelompokLayanan <= 0) throw new IllegalArgumentException("ID Kelompok Layanan BPJS wajib diisi.");
         String encounterRef = normalizeEncounterRef(encounterReference);
         String kodeFaskes = pilihKodeFaskes(kodeFaskesSatuSehat);
 
         String body = "{"
                 + "\"kodeFaskesSatuSehat\":\"" + kodeFaskes + "\","
                 + "\"kodeDiagnosa\":\"" + safe(kodeDiagnosa) + "\","
+                + "\"IdKelompokLayanan\":" + idKelompokLayanan + ","
                 + "\"kodeSpesialis\":\"" + safe(kodeSpesialis) + "\","
                 + "\"tglRencanaKunjungan\":\"" + safe(tglRencanaKunjungan) + "\","
                 + "\"kriteriaRujukan\":{"
@@ -360,6 +412,8 @@ public class SisruteService {
                                        ? "[]" : r.kriteriaJsonItem)
             +       "},"
             +       "\"keteranganRujukan\":\""             + escape(r.keteranganRujukan) + "\","
+            +       fieldOpsional("idKriteriaRujukan", r.idKriteriaRujukan)
+            +       fieldOpsional("idFaskesRujukan", r.idFaskesRujukan)
             +       "\"codeJejaringWilayah\":{"
             +         "\"kodePropinsi\":\""  + safe(r.kodePropinsi)  + "\","
             +         "\"namaPropinsi\":\""  + safe(r.namaPropinsi)  + "\","
@@ -374,7 +428,11 @@ public class SisruteService {
         return doPost(url, body);
     }
 
-    /** DTO untuk Insert Rujukan supaya parameter tidak terlalu panjang. */
+    private String fieldOpsional(String key, String value) {
+        return isBlank(value) ? "" : "\"" + key + "\":\"" + escape(value) + "\",";
+    }
+
+    /** Data untuk penerbitan rujukan FKRTL. */
     public static class InsertRujukanRequest {
         // Data rujukan utama (sudah ada di Khanza)
         public String noSep;
@@ -395,6 +453,8 @@ public class SisruteService {
         public String kdDokterSatuSehat;
         public String encounterReference;
         public String patientInstruction;
+        public String idKriteriaRujukan;
+        public String idFaskesRujukan;
         public String kriteriaJsonItem;      // JSON array string
         public String keteranganRujukan;
 
@@ -454,6 +514,7 @@ public class SisruteService {
 
     private JsonNode doPost(String url, String body) throws Exception {
         headers = buildHeaders();
+        if (url.endsWith("/Rujukan/Insert")) tambahAuthorization(headers);
         requestEntity = new HttpEntity<>(body, headers);
 
         System.out.println("==== Sisrute POST ====");
@@ -1002,8 +1063,10 @@ public class SisruteService {
                 "  {\"linkId\":\"3215\",\"text\":\"Tindakan Medis\",   \"answer\":[{\"valueString\":\"01.24\"}]}," +
                 "  {\"linkId\":\"3214\",\"text\":\"Upaya Diagnosis\",  \"answer\":[{\"valueBoolean\":false}]}" +
                 "]";
+            int idKelompok = BPJSReferensiRujukanKompetensi.idKelompok(
+                    svc.getKelompokLayanan("I10"), SatuSehatRujukanKompetensiData.pilihan("I10")[0]);
             JsonNode r2 = svc.getFaskesRujukan(
-                    "100010951", "I10", "095",
+                    "100010951", "I10", idKelompok, "095",
                     "2026-03-01",
                     kriteriaItem,
                     "31", "DKI Jakarta", "", "",

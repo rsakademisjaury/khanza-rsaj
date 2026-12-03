@@ -51,6 +51,58 @@ public final class SatuSehatRujukanIGDRanapApi {
     private volatile String lastMethod = "", lastUrl = "", lastRequest = "", lastResponse = "";
     private final List<ApiTrace> traceHistory = new ArrayList<ApiTrace>();
 
+    /** Encounter IGD untuk kunjungan yang dipilih, tanpa membuka form bridging lain. */
+    public JsonNode buatEncounterIgd(String noRawat, String patientId, String patientName,
+                                     String practitionerId, String locationId, String start) throws Exception {
+        return buatEncounter(SatuSehatRujukanIGDRanapDraft.Jenis.IGD, noRawat, patientId, patientName,
+                practitionerId, locationId, start, start);
+    }
+
+    JsonNode buatEncounter(SatuSehatRujukanIGDRanapDraft.Jenis jenis, String noRawat, String patientId,
+            String patientName, String practitionerId, String locationId, String start, String locationStart)
+            throws Exception {
+        require(noRawat, "No. rawat"); require(patientId, "IHS pasien");
+        require(practitionerId, "IHS dokter"); require(locationId, "Location SATUSEHAT");
+        require(start, "Waktu mulai kunjungan"); require(locationStart, "Waktu masuk lokasi");
+        boolean rawatInap = jenis == SatuSehatRujukanIGDRanapDraft.Jenis.RANAP;
+        String statusCode = rawatInap ? "in-progress" : "arrived";
+        String org=orgId(), now=start.trim();
+        ObjectNode e=mapper.createObjectNode();
+        e.put("resourceType","Encounter");
+        ObjectNode identifier=e.putArray("identifier").addObject();
+        identifier.put("system","http://sys-ids.kemkes.go.id/encounter/"+org);
+        identifier.put("value",noRawat.trim());
+        e.put("status",statusCode);
+        ObjectNode status=e.putArray("statusHistory").addObject();
+        status.put("status",statusCode);status.putObject("period").put("start",now);
+        ObjectNode cls=mapper.createObjectNode();
+        cls.put("system","http://terminology.hl7.org/CodeSystem/v3-ActCode");
+        cls.put("code",rawatInap ? "IMP" : "EMER");
+        cls.put("display",rawatInap ? "inpatient encounter" : "emergency");
+        e.set("class",cls);
+        ObjectNode history=e.putArray("classHistory").addObject();
+        history.set("class",cls.deepCopy());history.putObject("period").put("start",now);
+        ObjectNode subject=e.putObject("subject");
+        subject.put("reference","Patient/"+stripPrefix(patientId.trim(),"Patient/"));
+        if(notEmpty(patientName))subject.put("display",patientName.trim());
+        ObjectNode participant=e.putArray("participant").addObject();
+        ObjectNode coding=participant.putArray("type").addObject().putArray("coding").addObject();
+        coding.put("system","http://terminology.hl7.org/CodeSystem/v3-ParticipationType");
+        coding.put("code","ATND");coding.put("display","attender");
+        participant.putObject("individual").put("reference","Practitioner/"+stripPrefix(practitionerId.trim(),"Practitioner/"));
+        e.putObject("period").put("start",now);
+        ObjectNode location=e.putArray("location").addObject();
+        location.putObject("location").put("reference","Location/"+stripPrefix(locationId.trim(),"Location/"));
+        location.putObject("period").put("start",locationStart.trim());
+        e.putObject("serviceProvider").put("reference","Organization/"+org);
+        return exchange(HttpMethod.POST, "/Encounter", e, MediaType.APPLICATION_JSON,
+                BPJSSiapkanIdentitasRujukan.queryIdentifier(identifier.path("system").asText(), noRawat.trim()));
+    }
+
+    public String cariEncounterIgd(String noRawat, String patientId) throws Exception {
+        return new BPJSSiapkanIdentitasRujukan().cariEncounterKunjungan(noRawat, patientId);
+    }
+
     public static final class ApiTrace {
         public final long timeMillis;
         public final String method, url, request, response;
@@ -75,7 +127,7 @@ public final class SatuSehatRujukanIGDRanapApi {
     }
     public static final class Candidate {
         public boolean selected;
-        public String orgId = "", name = "", bpjsCode = "", strata = "", distance = "", eta = "", bed = "";
+        public String orgId = "", name = "", bpjsCode = "", strata = "", distance = "", eta = "", bed = "", schedule = "";
     }
     public static final class Approval {
         public boolean finalChoice;
@@ -338,6 +390,9 @@ public final class SatuSehatRujukanIGDRanapApi {
             else if ("estimated-time".equals(url)) c.eta = quantity(e.path("valueQuantity"));
             else if ("strata".equals(url)) c.strata = e.path("valueCode").asText();
             else if ("bpjs-code".equals(url)) c.bpjsCode = e.path("valueCode").asText();
+            else if ("jadwal".equals(url) && e.path("valueString").isTextual()) {
+                c.schedule = e.path("valueString").asText().trim();
+            }
             else if ("bed-availability".equals(url)) {
                 hasBeds=true; JsonNode bedParts=e.path("extension");
                 int total=0, available=0;
@@ -891,10 +946,10 @@ public final class SatuSehatRujukanIGDRanapApi {
     }
 
     public String compactCandidates(List<Candidate> rows) throws Exception {
-        ArrayNode a=mapper.createArrayNode(); if(rows!=null)for(Candidate c:rows){ObjectNode n=a.addObject();n.put("selected",c.selected);n.put("orgId",c.orgId);n.put("name",c.name);n.put("bpjsCode",c.bpjsCode);n.put("strata",c.strata);n.put("distance",c.distance);n.put("eta",c.eta);n.put("bed",c.bed);}return mapper.writeValueAsString(a);
+        ArrayNode a=mapper.createArrayNode(); if(rows!=null)for(Candidate c:rows){ObjectNode n=a.addObject();n.put("selected",c.selected);n.put("orgId",c.orgId);n.put("name",c.name);n.put("bpjsCode",c.bpjsCode);n.put("strata",c.strata);n.put("distance",c.distance);n.put("eta",c.eta);n.put("bed",c.bed);n.put("schedule",c.schedule);}return mapper.writeValueAsString(a);
     }
     public List<Candidate> parseCompactCandidates(String json) throws Exception {
-        List<Candidate> out=new ArrayList<Candidate>(); if(!notEmpty(json))return out;JsonNode a=mapper.readTree(json);if(a.isArray())for(JsonNode n:a){Candidate c=new Candidate();c.selected=n.path("selected").asBoolean();c.orgId=n.path("orgId").asText();c.name=n.path("name").asText();c.bpjsCode=n.path("bpjsCode").asText();c.strata=n.path("strata").asText();c.distance=n.path("distance").asText();c.eta=n.path("eta").asText();c.bed=n.path("bed").asText();out.add(c);}return out;
+        List<Candidate> out=new ArrayList<Candidate>(); if(!notEmpty(json))return out;JsonNode a=mapper.readTree(json);if(a.isArray())for(JsonNode n:a){Candidate c=new Candidate();c.selected=n.path("selected").asBoolean();c.orgId=n.path("orgId").asText();c.name=n.path("name").asText();c.bpjsCode=n.path("bpjsCode").asText();c.strata=n.path("strata").asText();c.distance=n.path("distance").asText();c.eta=n.path("eta").asText();c.bed=n.path("bed").asText();c.schedule=n.path("schedule").asText();out.add(c);}return out;
     }
     public String compactApprovals(List<Approval> rows) throws Exception {
         ArrayNode a=mapper.createArrayNode();if(rows!=null)for(Approval r:rows){ObjectNode n=a.addObject();n.put("finalChoice",r.finalChoice);n.put("orgId",r.orgId);n.put("name",r.name);n.put("taskId",r.taskId);n.put("status",r.status);n.put("decision",r.decision);}return mapper.writeValueAsString(a);
@@ -1114,7 +1169,13 @@ public final class SatuSehatRujukanIGDRanapApi {
         return trace.append('\n').append(requestText).toString();
     }
     private JsonNode exchange(HttpMethod method,String path,JsonNode body,MediaType contentType)throws Exception{
+        return exchange(method, path, body, contentType, "");
+    }
+
+    private JsonNode exchange(HttpMethod method, String path, JsonNode body,
+                              MediaType contentType, String ifNoneExist) throws Exception {
         HttpHeaders h=new HttpHeaders();h.setContentType(contentType);h.add("Accept","application/fhir+json, application/json");h.add("Authorization","Bearer "+api.TokenSatuSehat());
+        if (!ifNoneExist.isEmpty()) h.set("If-None-Exist", ifNoneExist);
         String requestText=body==null?"":mapper.writerWithDefaultPrettyPrinter().writeValueAsString(body);
         HttpEntity<String> entity=new HttpEntity<String>(body==null?null:mapper.writeValueAsString(body),h);String url=baseUrl()+path;
         lastMethod=method.name();lastUrl=url;lastRequest=requestText;lastResponse="";

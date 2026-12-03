@@ -7,12 +7,20 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Timestamp;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.StringJoiner;
 import java.util.UUID;
+import fungsi.KoreksiRme.Riwayat;
+import fungsi.KoreksiRme.VersiPenanda;
+
+import static fungsi.KoreksiRme.UKURAN_KELOMPOK_DAFTAR;
+import static fungsi.KoreksiRme.siap;
 
 /** Penyimpanan riwayat koreksi untuk tabel pemeriksaan SOAP reguler. */
 public final class KoreksiSoap {
@@ -63,6 +71,13 @@ public final class KoreksiSoap {
         Kolom(String nama, String label) {
             this.nama = nama;
             this.label = label;
+        }
+
+        private boolean narasi() {
+            return switch (this) {
+                case KELUHAN, PEMERIKSAAN, PENILAIAN, RTL, INSTRUKSI, EVALUASI -> true;
+                default -> false;
+            };
         }
 
         private static Kolom dariNama(String nama) {
@@ -117,36 +132,6 @@ public final class KoreksiSoap {
         }
     }
 
-    public static final class VersiPenanda {
-        public final String awal;
-        public final String sebelumnya;
-        public final String terkini;
-
-        private VersiPenanda(String awal, String sebelumnya, String terkini) {
-            this.awal = awal;
-            this.sebelumnya = sebelumnya;
-            this.terkini = terkini;
-        }
-    }
-
-    public static final class Riwayat {
-        public final Kolom kolom;
-        public final String lama;
-        public final String baru;
-        public final Timestamp waktu;
-        public final String akun;
-        public final String alasan;
-
-        private Riwayat(Kolom kolom, String lama, String baru, Timestamp waktu, String akun, String alasan) {
-            this.kolom = kolom;
-            this.lama = lama;
-            this.baru = baru;
-            this.waktu = waktu;
-            this.akun = akun;
-            this.alasan = alasan;
-        }
-    }
-
     public static final class CatatanBerubah extends SQLException {
         private static final long serialVersionUID = 1L;
 
@@ -166,47 +151,60 @@ public final class KoreksiSoap {
 
     public static void simpan(Entri entri, Map<Kolom, String> sebelum, Map<Kolom, String> masukan,
             String akun, String alamatIp, String alasan) throws SQLException {
-        if (alasan.isBlank() || alasan.length() > 500 || akun.isBlank()) {
-            throw new IllegalArgumentException("Identitas dan alasan koreksi diperlukan.");
-        }
-        try (Connection koneksi = koneksiDB.condbTransaksi()) {
-            koneksi.setAutoCommit(false);
-            try {
-                Map<Kolom, String> tersimpan = bacaEntri(koneksi, entri, sebelum, true);
-                for (Kolom kolom : sebelum.keySet()) {
-                    if (!nilaiFormSama(sebelum.get(kolom), tersimpan.get(kolom))) {
-                        throw new CatatanBerubah();
-                    }
+        KoreksiRme.simpan(akun, alasan, koneksi -> {
+            Map<Kolom, String> tersimpan = bacaEntri(koneksi, entri, sebelum, true);
+            for (Kolom kolom : sebelum.keySet()) {
+                if (!nilaiFormSama(sebelum.get(kolom), tersimpan.get(kolom))) {
+                    throw new CatatanBerubah();
                 }
+            }
 
-                Map<Kolom, String> perubahan = new EnumMap<>(Kolom.class);
-                for (Map.Entry<Kolom, String> item : masukan.entrySet()) {
-                    if (!nilaiFormSama(tersimpan.get(item.getKey()), item.getValue())) {
-                        perubahan.put(item.getKey(), item.getValue());
+            Map<Kolom, String> perubahan = new EnumMap<>(Kolom.class);
+            for (Map.Entry<Kolom, String> item : masukan.entrySet()) {
+                if (!nilaiFormSama(tersimpan.get(item.getKey()), item.getValue())) {
+                    perubahan.put(item.getKey(), item.getValue());
+                }
+            }
+            if (!perubahan.isEmpty()) {
+                long idEntri = pastikanReferensi(koneksi, entri);
+                ubahEntri(koneksi, entri, perubahan);
+                Map<Kolom, String> hasil = bacaEntri(koneksi, entri.setelah(perubahan), perubahan, false);
+                if (!perubahan.equals(hasil)) {
+                    throw new SQLException("Nilai yang disimpan berbeda dari input koreksi.");
+                }
+                simpanRiwayat(koneksi, entri, idEntri, tersimpan, hasil, akun, alasan);
+                simpanTracking(koneksi, entri, hasil, akun, alamatIp);
+            }
+            return null;
+        });
+    }
+
+    /** SOAP menggunakan nomor rawat, tanggal, dan jam untuk mengenali satu entri. */
+    public static Set<Entri> bacaDaftarTerkoreksi(Layanan layanan, List<Entri> daftarEntri) throws SQLException {
+        if (daftarEntri.isEmpty()) return Set.of();
+
+        Set<Entri> hasil = new HashSet<>();
+        try (Connection koneksi = koneksiDB.condbTransaksi()) {
+            for (int awal = 0; awal < daftarEntri.size() && !Thread.currentThread().isInterrupted();
+                    awal += UKURAN_KELOMPOK_DAFTAR) {
+                List<Entri> kelompok = daftarEntri.subList(awal,
+                        Math.min(awal + UKURAN_KELOMPOK_DAFTAR, daftarEntri.size()));
+                String parameter = String.join(",", Collections.nCopies(kelompok.size(), "(?,?,?)"));
+                String sql = "select " + layanan.kolomReferensi + " from rme_koreksi_entri e where ("
+                        + layanan.kolomReferensi + ") in (" + parameter
+                        + ") and exists (select 1 from rme_koreksi r where r.id_entri=e.id)";
+                try (PreparedStatement ps = siap(koneksi, sql)) {
+                    int posisi = 1;
+                    for (Entri entri : kelompok) posisi = entri.ikat(ps, posisi);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        while (rs.next()) {
+                            hasil.add(new Entri(layanan, rs.getString(1), rs.getString(2), rs.getString(3)));
+                        }
                     }
                 }
-                if (!perubahan.isEmpty()) {
-                    long idEntri = pastikanReferensi(koneksi, entri);
-                    ubahEntri(koneksi, entri, perubahan);
-                    Map<Kolom, String> hasil = bacaEntri(koneksi, entri.setelah(perubahan), perubahan, false);
-                    if (!perubahan.equals(hasil)) {
-                        throw new SQLException("Nilai yang disimpan berbeda dari input koreksi.");
-                    }
-                    simpanRiwayat(koneksi, entri, idEntri, tersimpan, hasil, akun, alasan);
-                    if ("yes".equals(koneksiDB.AKTIFKANTRACKSQL())) {
-                        simpanTracking(koneksi, entri, hasil, akun, alamatIp);
-                    }
-                }
-                koneksi.commit();
-            } catch (SQLException | RuntimeException e) {
-                try {
-                    koneksi.rollback();
-                } catch (SQLException gagalRollback) {
-                    e.addSuppressed(gagalRollback);
-                }
-                throw e;
             }
         }
+        return hasil;
     }
 
     public static Map<Kolom, VersiPenanda> bacaPenanda(Entri entri) throws SQLException {
@@ -242,8 +240,9 @@ public final class KoreksiSoap {
             if (kolom != null) ps.setString(posisi, kolom.nama);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    hasil.add(new Riwayat(Kolom.dariNama(rs.getString(1)), rs.getString(2),
-                            rs.getString(3), rs.getTimestamp(4), rs.getString(5), rs.getString(6)));
+                    Kolom bagian = Kolom.dariNama(rs.getString(1));
+                    hasil.add(new Riwayat(bagian.label, bagian.narasi(), rs.getString(2), rs.getString(3),
+                            rs.getTimestamp(4), rs.getString(5), rs.getString(6)));
                 }
             }
         }
@@ -326,18 +325,8 @@ public final class KoreksiSoap {
             String akun, String alamatIp) throws SQLException {
         StringJoiner set = new StringJoiner(",");
         perubahan.forEach((kolom, nilai) -> set.add(kolom.nama + "=" + literal(nilai)));
-        try (PreparedStatement ps = siap(koneksi, "insert into trackersql (tanggal,sqle,usere) values (now(),?,?)")) {
-            ps.setString(1, alamatIp + " update " + entri.layanan.tabel + " set " + set
-                    + " where " + entri.kondisiLog());
-            ps.setString(2, akun);
-            ps.executeUpdate();
-        }
-    }
-
-    private static PreparedStatement siap(Connection koneksi, String sql) throws SQLException {
-        PreparedStatement ps = koneksi.prepareStatement(sql);
-        ps.setQueryTimeout(8);
-        return ps;
+        KoreksiRme.simpanTracking(koneksi, akun, alamatIp,
+                "update " + entri.layanan.tabel + " set " + set + " where " + entri.kondisiLog());
     }
 
     private static String literal(String nilai) {

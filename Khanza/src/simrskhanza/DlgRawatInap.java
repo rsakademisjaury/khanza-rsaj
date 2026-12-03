@@ -11,9 +11,9 @@ import keuangan.DlgCariPerawatanRanap2;
 import inventory.DlgPemberianObat;
 import fungsi.WarnaTable;
 import fungsi.batasInput;
-import fungsi.KoreksiSoap;
+import fungsi.KoreksiRme.Soap;
 import fungsi.koneksiDB;
-import widget.PenandaKoreksiSoap;
+import widget.PenandaKoreksi;
 import fungsi.sekuel;
 import fungsi.validasi;
 import fungsi.akses;
@@ -176,7 +176,7 @@ public final class DlgRawatInap extends javax.swing.JDialog {
     private List<JButton> buttonList;
 //    public class PlaceholdersearchField;
 
-    private final PenandaKoreksiSoap penandaKoreksiSoap;
+    private final PenandaKoreksi.Soap penandaKoreksiSoap;
 
     /** Creates new form DlgRawatInap
      * @param parent
@@ -775,22 +775,22 @@ public final class DlgRawatInap extends javax.swing.JDialog {
         TAdnexaKanan.setDocument(new batasInput((byte)50).getKata(TAdnexaKanan));
         TAdnexaKiri.setDocument(new batasInput((byte)50).getKata(TAdnexaKiri));
         TCavumDouglas.setDocument(new batasInput((byte)50).getKata(TCavumDouglas));
-        penandaKoreksiSoap = new PenandaKoreksiSoap(this, tbPemeriksaan, KoreksiSoap.Layanan.RANAP, java.util.Map.ofEntries(
-                        java.util.Map.entry(KoreksiSoap.Kolom.SUHU, TSuhu),
-                        java.util.Map.entry(KoreksiSoap.Kolom.TENSI, TTensi),
-                        java.util.Map.entry(KoreksiSoap.Kolom.NADI, TNadi),
-                        java.util.Map.entry(KoreksiSoap.Kolom.RESPIRASI, TRespirasi),
-                        java.util.Map.entry(KoreksiSoap.Kolom.TINGGI, TTinggi),
-                        java.util.Map.entry(KoreksiSoap.Kolom.BERAT, TBerat),
-                        java.util.Map.entry(KoreksiSoap.Kolom.SPO2, SpO2),
-                        java.util.Map.entry(KoreksiSoap.Kolom.GCS, TGCS),
-                        java.util.Map.entry(KoreksiSoap.Kolom.KELUHAN, TKeluhan),
-                        java.util.Map.entry(KoreksiSoap.Kolom.PEMERIKSAAN, TPemeriksaan),
-                        java.util.Map.entry(KoreksiSoap.Kolom.ALERGI, TAlergi),
-                        java.util.Map.entry(KoreksiSoap.Kolom.RTL, TindakLanjut),
-                        java.util.Map.entry(KoreksiSoap.Kolom.PENILAIAN, TPenilaian),
-                        java.util.Map.entry(KoreksiSoap.Kolom.INSTRUKSI, TInstruksi),
-                        java.util.Map.entry(KoreksiSoap.Kolom.EVALUASI, TEvaluasi)));
+        penandaKoreksiSoap = new PenandaKoreksi.Soap(this, tbPemeriksaan, Soap.Layanan.RANAP, java.util.Map.ofEntries(
+                        java.util.Map.entry(Soap.Kolom.SUHU, TSuhu),
+                        java.util.Map.entry(Soap.Kolom.TENSI, TTensi),
+                        java.util.Map.entry(Soap.Kolom.NADI, TNadi),
+                        java.util.Map.entry(Soap.Kolom.RESPIRASI, TRespirasi),
+                        java.util.Map.entry(Soap.Kolom.TINGGI, TTinggi),
+                        java.util.Map.entry(Soap.Kolom.BERAT, TBerat),
+                        java.util.Map.entry(Soap.Kolom.SPO2, SpO2),
+                        java.util.Map.entry(Soap.Kolom.GCS, TGCS),
+                        java.util.Map.entry(Soap.Kolom.KELUHAN, TKeluhan),
+                        java.util.Map.entry(Soap.Kolom.PEMERIKSAAN, TPemeriksaan),
+                        java.util.Map.entry(Soap.Kolom.ALERGI, TAlergi),
+                        java.util.Map.entry(Soap.Kolom.RTL, TindakLanjut),
+                        java.util.Map.entry(Soap.Kolom.PENILAIAN, TPenilaian),
+                        java.util.Map.entry(Soap.Kolom.INSTRUKSI, TInstruksi),
+                        java.util.Map.entry(Soap.Kolom.EVALUASI, TEvaluasi)));
         
         if(koneksiDB.CARICEPAT().equals("aktif")){
             TCari.getDocument().addDocumentListener(new javax.swing.event.DocumentListener(){

@@ -81,6 +81,14 @@ public final class SatuSehatRujukanDiagnosisMapping {
         return r;
     }
 
+    static Result untukKelompok(String icd10, String diagnosisName, int group) {
+        Result result = new Result();
+        fillServiceGroup(result, group);
+        fillClinicalSpeciality(result, group, normalizeCode(icd10),
+                safe(diagnosisName).toLowerCase(Locale.ENGLISH));
+        return result;
+    }
+
     private static void fillServiceGroup(Result r, int group) {
         r.serviceGroupDisplay = SatuSehatRujukanKompetensiData.display(group);
         String code = SatuSehatRujukanKompetensiData.serviceCode(group);
