@@ -12,6 +12,10 @@
 
 package rekammedis;
 
+import fungsi.KoreksiRme;
+import fungsi.KoreksiRme.JenisKlinis;
+import java.util.List;
+import widget.PenandaKoreksi;
 import fungsi.MetadataBerkas;
 import fungsi.WarnaTable;
 import fungsi.batasInput;
@@ -78,6 +82,8 @@ public final class RMTriaseIGD extends javax.swing.JDialog {
     akses aksesInstance = new akses();
     
     private DefaultTableModel tabMode,tabModePemeriksaan,tabModeSkala1,tabModeSkala2,tabModeSkala3,tabModeSkala4,tabModeSkala5,tabModePemeriksaan2;
+    private final PenandaKoreksi.Klinis koreksi;
+    private KoreksiRme.Triase.Data awalKoreksiTriase;
     private Connection koneksi=koneksiDB.condb();
     private sekuel Sequel=new sekuel();
     private validasi Valid=new validasi();
@@ -137,6 +143,13 @@ public final class RMTriaseIGD extends javax.swing.JDialog {
             }
         }
         tbTriase.setDefaultRenderer(Object.class, new WarnaTable());
+        koreksi = new PenandaKoreksi.Klinis(this, tbTriase, 0, 0,
+                JenisKlinis.TRIASE, "Triase IGD", Map.ofEntries(
+                        Map.entry("keterangan_kedatangan", KeteranganKedatangan),
+                        Map.entry("primer_keluhan_utama", PrimerKeluhanUtama),
+                        Map.entry("primer_catatan", PrimerCatatan),
+                        Map.entry("sekunder_anamnesa_singkat", SekunderAnamnesa),
+                        Map.entry("sekunder_catatan", SekunderCatatan)));
         
         tabModePemeriksaan=new DefaultTableModel(null,new Object[]{
                 "Kode Pemeriksaan","Pemeriksaan"
@@ -3239,7 +3252,9 @@ public final class RMTriaseIGD extends javax.swing.JDialog {
                 TCari.requestFocus();
             }else if(evt.getKeyCode()==KeyEvent.VK_SPACE){
                 if(tbTriase.getSelectedRow()!= -1){
+                    awalKoreksiTriase = null;
                     try {
+                        KoreksiRme.Triase.Data awal = KoreksiRme.Triase.baca(koreksi.kunci());
                         Valid.tabelKosong(tabModeSkala1);
                         Valid.tabelKosong(tabModeSkala2);
                         Valid.tabelKosong(tabModeSkala3);
@@ -3248,12 +3263,12 @@ public final class RMTriaseIGD extends javax.swing.JDialog {
                         TNoRw.setText(tbTriase.getValueAt(tbTriase.getSelectedRow(),0).toString());
                         TNoRM.setText(tbTriase.getValueAt(tbTriase.getSelectedRow(),1).toString());
                         TPasien.setText(tbTriase.getValueAt(tbTriase.getSelectedRow(),2).toString());
-                        Valid.SetTgl2(TanggalKunjungan,tbTriase.getValueAt(tbTriase.getSelectedRow(),3).toString());
-                        CaraMasuk.setSelectedItem(tbTriase.getValueAt(tbTriase.getSelectedRow(),4).toString());
-                        Transportasi.setSelectedItem(tbTriase.getValueAt(tbTriase.getSelectedRow(),5).toString());
-                        AlasanKedatangan.setSelectedItem(tbTriase.getValueAt(tbTriase.getSelectedRow(),6).toString());
-                        KeteranganKedatangan.setText(tbTriase.getValueAt(tbTriase.getSelectedRow(),7).toString());
-                        KdKasus.setText(tbTriase.getValueAt(tbTriase.getSelectedRow(),8).toString());
+                        Valid.SetTgl2(TanggalKunjungan,awal.umum.get("tgl_kunjungan"));
+                        CaraMasuk.setSelectedItem(awal.umum.get("cara_masuk"));
+                        Transportasi.setSelectedItem(awal.umum.get("alat_transportasi"));
+                        AlasanKedatangan.setSelectedItem(awal.umum.get("alasan_kedatangan"));
+                        KeteranganKedatangan.setText(awal.umum.get("keterangan_kedatangan"));
+                        KdKasus.setText(awal.umum.get("kode_kasus"));
                         NmKasus.setText(tbTriase.getValueAt(tbTriase.getSelectedRow(),9).toString());
                         TabPilihan.setSelectedIndex(0);
                         ps=koneksi.prepareStatement(
@@ -3306,7 +3321,7 @@ public final class RMTriaseIGD extends javax.swing.JDialog {
                                                     tabModeSkala1.addRow(new Object[]{true,rs3.getString("kode_skala1"),rs3.getString("pengkajian_skala1")});
                                                 }
                                             } catch (Exception e) {
-                                                System.out.println("Notif : "+e);
+                                                throw new SQLException("Rincian triase gagal dimuat.", e);
                                             } finally{
                                                 if(rs3!=null){
                                                     rs3.close();
@@ -3318,7 +3333,7 @@ public final class RMTriaseIGD extends javax.swing.JDialog {
                                         }
                                     }
                                 } catch (Exception e) {
-                                    System.out.println("Notif : "+e);
+                                    throw new SQLException("Rincian triase gagal dimuat.", e);
                                 } finally{
                                     if(rs2!=null){
                                         rs2.close();
@@ -3357,7 +3372,7 @@ public final class RMTriaseIGD extends javax.swing.JDialog {
                                                     tabModeSkala2.addRow(new Object[]{true,rs3.getString("kode_skala2"),rs3.getString("pengkajian_skala2")});
                                                 }
                                             } catch (Exception e) {
-                                                System.out.println("Notif : "+e);
+                                                throw new SQLException("Rincian triase gagal dimuat.", e);
                                             } finally{
                                                 if(rs3!=null){
                                                     rs3.close();
@@ -3369,7 +3384,7 @@ public final class RMTriaseIGD extends javax.swing.JDialog {
                                         }
                                     }
                                 } catch (Exception e) {
-                                    System.out.println("Notif : "+e);
+                                    throw new SQLException("Rincian triase gagal dimuat.", e);
                                 } finally{
                                     if(rs2!=null){
                                         rs2.close();
@@ -3385,11 +3400,11 @@ public final class RMTriaseIGD extends javax.swing.JDialog {
                                     PrimerKritis.setSelected(true);
                                 }
                                 
-                                PrimerTanggalTriase.setDate(rs.getDate("tanggaltriase"));
+                                Valid.SetTgl2(PrimerTanggalTriase, rs.getString("tanggaltriase"));
                                 PrimerCatatan.setText(rs.getString("catatan"));
                             }
                         } catch (Exception e) {
-                            System.out.println("Notifikasi : "+e);
+                            throw new SQLException("Rincian triase gagal dimuat.", e);
                         } finally{
                             if(rs!=null){
                                 rs.close();
@@ -3448,7 +3463,7 @@ public final class RMTriaseIGD extends javax.swing.JDialog {
                                                     tabModeSkala3.addRow(new Object[]{true,rs3.getString("kode_skala3"),rs3.getString("pengkajian_skala3")});
                                                 }
                                             } catch (Exception e) {
-                                                System.out.println("Notif : "+e);
+                                                throw new SQLException("Rincian triase gagal dimuat.", e);
                                             } finally{
                                                 if(rs3!=null){
                                                     rs3.close();
@@ -3460,7 +3475,7 @@ public final class RMTriaseIGD extends javax.swing.JDialog {
                                         }
                                     }
                                 } catch (Exception e) {
-                                    System.out.println("Notif : "+e);
+                                    throw new SQLException("Rincian triase gagal dimuat.", e);
                                 } finally{
                                     if(rs2!=null){
                                         rs2.close();
@@ -3499,7 +3514,7 @@ public final class RMTriaseIGD extends javax.swing.JDialog {
                                                     tabModeSkala4.addRow(new Object[]{true,rs3.getString("kode_skala4"),rs3.getString("pengkajian_skala4")});
                                                 }
                                             } catch (Exception e) {
-                                                System.out.println("Notif : "+e);
+                                                throw new SQLException("Rincian triase gagal dimuat.", e);
                                             } finally{
                                                 if(rs3!=null){
                                                     rs3.close();
@@ -3511,7 +3526,7 @@ public final class RMTriaseIGD extends javax.swing.JDialog {
                                         }
                                     }
                                 } catch (Exception e) {
-                                    System.out.println("Notif : "+e);
+                                    throw new SQLException("Rincian triase gagal dimuat.", e);
                                 } finally{
                                     if(rs2!=null){
                                         rs2.close();
@@ -3550,7 +3565,7 @@ public final class RMTriaseIGD extends javax.swing.JDialog {
                                                     tabModeSkala5.addRow(new Object[]{true,rs3.getString("kode_skala5"),rs3.getString("pengkajian_skala5")});
                                                 }
                                             } catch (Exception e) {
-                                                System.out.println("Notif : "+e);
+                                                throw new SQLException("Rincian triase gagal dimuat.", e);
                                             } finally{
                                                 if(rs3!=null){
                                                     rs3.close();
@@ -3562,7 +3577,7 @@ public final class RMTriaseIGD extends javax.swing.JDialog {
                                         }
                                     }
                                 } catch (Exception e) {
-                                    System.out.println("Notif : "+e);
+                                    throw new SQLException("Rincian triase gagal dimuat.", e);
                                 } finally{
                                     if(rs2!=null){
                                         rs2.close();
@@ -3578,11 +3593,11 @@ public final class RMTriaseIGD extends javax.swing.JDialog {
                                     SekunderZonaHijau.setSelected(true);
                                 }
                                 
-                                SekunderTanggalTriase.setDate(rs.getDate("tanggaltriase"));
+                                Valid.SetTgl2(SekunderTanggalTriase, rs.getString("tanggaltriase"));
                                 SekunderCatatan.setText(rs.getString("catatan"));
                             }
                         } catch (Exception e) {
-                            System.out.println("Notifikasi : "+e);
+                            throw new SQLException("Rincian triase gagal dimuat.", e);
                         } finally{
                             if(rs!=null){
                                 rs.close();
@@ -3591,8 +3606,15 @@ public final class RMTriaseIGD extends javax.swing.JDialog {
                                 ps.close();
                             }
                         }
-                    } catch (Exception e) {
-                        System.out.println("Notif : "+e);
+                        if (KoreksiRme.Triase.berbeda(awal, KoreksiRme.Triase.baca(awal.noRawat))) {
+                            throw new KoreksiRme.CatatanBerubah("Triase berubah saat dibuka. Pilih dan buka kembali.");
+                        }
+                        awalKoreksiTriase = awal;
+                        koreksi.tampilkan();
+                    } catch (SQLException e) {
+                        JOptionPane.showMessageDialog(this, "Data triase gagal dimuat untuk koreksi. Muat ulang data.");
+                    } catch (RuntimeException e) {
+                        JOptionPane.showMessageDialog(this, "Isian triase gagal dibuka untuk koreksi.");
                     }
                     TNoRM1.setText("");
                     TPasien1.setText("");
@@ -5657,6 +5679,7 @@ public final class RMTriaseIGD extends javax.swing.JDialog {
     }
     
     private void emptTeks(){
+        awalKoreksiTriase = null;
 //        TNoRw.setText("");
 //        TPasien.setText("");
 //        TNoRM.setText("");
@@ -6654,227 +6677,93 @@ public void setNoRm(String norwt,String norm,String namapasien) {
     }
 
     private void ganti() {
-        Sequel.AutoComitFalse();
-        sukses=true;
-        Sequel.meghapus("data_triase_igdprimer","no_rawat",tbTriase.getValueAt(tbTriase.getSelectedRow(),0).toString());
-        Sequel.meghapus("data_triase_igddetail_skala1","no_rawat",tbTriase.getValueAt(tbTriase.getSelectedRow(),0).toString());
-        Sequel.meghapus("data_triase_igddetail_skala2","no_rawat",tbTriase.getValueAt(tbTriase.getSelectedRow(),0).toString());
-        Sequel.meghapus("data_triase_igdsekunder","no_rawat",tbTriase.getValueAt(tbTriase.getSelectedRow(),0).toString());
-        Sequel.meghapus("data_triase_igddetail_skala3","no_rawat",tbTriase.getValueAt(tbTriase.getSelectedRow(),0).toString());
-        Sequel.meghapus("data_triase_igddetail_skala4","no_rawat",tbTriase.getValueAt(tbTriase.getSelectedRow(),0).toString());
-        Sequel.meghapus("data_triase_igddetail_skala5","no_rawat",tbTriase.getValueAt(tbTriase.getSelectedRow(),0).toString());
-        if(TabTriase.getSelectedIndex()==0){
-            jmlskala1=0;jmlskala2=0;
-            for(i=0;i<tbSkala1.getRowCount();i++){ 
-                if(tbSkala1.getValueAt(i,0).toString().equals("true")){
-                    jmlskala1++;
-                }
-            }
-            for(i=0;i<tbSkala2.getRowCount();i++){ 
-                if(tbSkala2.getValueAt(i,0).toString().equals("true")){
-                    jmlskala2++;
-                }
-            }
-            if(PrimerKeluhanUtama.getText().trim().equals("")){
-                sukses=false;
-                Valid.textKosong(PrimerKeluhanUtama,"Keluhan Utama");
-            }else if(PrimerSuhu.getText().trim().equals("")){
-                sukses=false;
-                Valid.textKosong(PrimerSuhu,"Suhu");
-            }else if(PrimerNyeri.getText().trim().equals("")){
-                sukses=false;
-                Valid.textKosong(PrimerNyeri,"Nyeri");
-            }else if(PrimerTensi.getText().trim().equals("")){
-                sukses=false;
-                Valid.textKosong(PrimerTensi,"Tensi");
-            }else if(PrimerNadi.getText().trim().equals("")){
-                sukses=false;
-                Valid.textKosong(PrimerNadi,"Nadi");
-            }else if(PrimerSaturasi.getText().trim().equals("")){
-                sukses=false;
-                Valid.textKosong(PrimerSaturasi,"Saturasi O²");
-            }else if(PrimerRespirasi.getText().trim().equals("")){
-                sukses=false;
-                Valid.textKosong(PrimerRespirasi,"Respirasi");
-            }else if(PrimerCatatan.getText().trim().equals("")){
-                sukses=false;
-                Valid.textKosong(PrimerCatatan,"Catatan");
-            }else if(PrimerKodePetugas.getText().trim().equals("")||PrimerNamaPetugas.getText().trim().equals("")){
-                sukses=false;
-                Valid.textKosong(btnPrimerPetugas,"Dokter/Petugas Triase");
-            }else if((jmlskala1==0)&&(jmlskala2==0)){
-                sukses=false;
-                Valid.textKosong(TCariPemeriksaan,"Skala 1 / Skala 2");
-            }else{
-                if(Sequel.mengedittf("data_triase_igd","no_rawat=?","no_rawat=?,tgl_kunjungan=?,cara_masuk=?,alat_transportasi=?,alasan_kedatangan=?,keterangan_kedatangan=?,kode_kasus=?,tekanan_darah=?,nadi=?,pernapasan=?,suhu=?,saturasi_o2=?,nyeri=?",14,new String[]{
-                        TNoRw.getText(),Valid.SetTgl(TanggalKunjungan.getSelectedItem()+"")+" "+TanggalKunjungan.getSelectedItem().toString().substring(11,19),
-                        CaraMasuk.getSelectedItem().toString(),Transportasi.getSelectedItem().toString(),AlasanKedatangan.getSelectedItem().toString(), 
-                        KeteranganKedatangan.getText(),KdKasus.getText(),PrimerTensi.getText(),PrimerNadi.getText(),PrimerRespirasi.getText(),PrimerSuhu.getText(),
-                        PrimerSaturasi.getText(),PrimerNyeri.getText(),tbTriase.getValueAt(tbTriase.getSelectedRow(),0).toString()
-                    })==true){
-                    if(PrimerResusitasi.isSelected()==true){
-                        keputusan="Ruang Resusitasi";
-                    }else if(PrimerKritis.isSelected()==true){
-                        keputusan="Ruang Kritis";
-                    }
-                    if(Sequel.menyimpantf2("data_triase_igdprimer","?,?,?,?,?,?,?", 7,new String[]{
-                        TNoRw.getText(),PrimerKeluhanUtama.getText(),PrimerKubutuhanKusus.getSelectedItem().toString(),PrimerCatatan.getText(),keputusan,
-                        Valid.SetTgl(PrimerTanggalTriase.getSelectedItem()+"")+" "+PrimerTanggalTriase.getSelectedItem().toString().substring(11,19), 
-                        PrimerKodePetugas.getText()
-                    })==true){
-                        if(TabSkala1dan2.getSelectedIndex()==0){
-                            for(i=0;i<tbSkala1.getRowCount();i++){ 
-                                if(tbSkala1.getValueAt(i,0).toString().equals("true")){
-                                    if(Sequel.menyimpantf2("data_triase_igddetail_skala1","?,?","Skala 1",2,new String[]{
-                                            TNoRw.getText(),tbSkala1.getValueAt(i,1).toString()
-                                        })==true){
-                                            tbSkala1.setValueAt(false,i,0);
-                                    }else{
-                                        sukses=false;
-                                    }
-                                }
-                            }
-                        }else if(TabSkala1dan2.getSelectedIndex()==1){
-                            for(i=0;i<tbSkala2.getRowCount();i++){ 
-                                if(tbSkala2.getValueAt(i,0).toString().equals("true")){
-                                    if(Sequel.menyimpantf2("data_triase_igddetail_skala2","?,?","Skala 2",2,new String[]{
-                                            TNoRw.getText(),tbSkala2.getValueAt(i,1).toString()
-                                        })==true){
-                                            tbSkala2.setValueAt(false,i,0);
-                                    }else{
-                                        sukses=false;
-                                    }
-                                }
-                            }
-                        }
-                    }else{
-                        sukses=false;
-                    }
-                }else{
-                    sukses=false;
-                }
-            }
-        }else if(TabTriase.getSelectedIndex()==1){
-            jmlskala3=0;jmlskala4=0;jmlskala5=0;
-            for(i=0;i<tbSkala3.getRowCount();i++){ 
-                if(tbSkala3.getValueAt(i,0).toString().equals("true")){
-                    jmlskala3++;
-                }
-            }
-            for(i=0;i<tbSkala4.getRowCount();i++){ 
-                if(tbSkala4.getValueAt(i,0).toString().equals("true")){
-                    jmlskala4++;
-                }
-            }
-            for(i=0;i<tbSkala5.getRowCount();i++){ 
-                if(tbSkala5.getValueAt(i,0).toString().equals("true")){
-                    jmlskala5++;
-                }
-            }
-            if(SekunderAnamnesa.getText().trim().equals("")){
-                sukses=false;
-                Valid.textKosong(SekunderAnamnesa,"Anamnesa");
-            }else if(SekunderSuhu.getText().trim().equals("")){
-                sukses=false;
-                Valid.textKosong(SekunderSuhu,"Suhu");
-            }else if(SekunderNyeri.getText().trim().equals("")){
-                sukses=false;
-                Valid.textKosong(SekunderNyeri,"Nyeri");
-            }else if(SekunderTensi.getText().trim().equals("")){
-                sukses=false;
-                Valid.textKosong(SekunderTensi,"Tensi");
-            }else if(SekunderNadi.getText().trim().equals("")){
-                sukses=false;
-                Valid.textKosong(SekunderNadi,"Nadi");
-            }else if(SekunderSaturasi.getText().trim().equals("")){
-                sukses=false;
-                Valid.textKosong(SekunderSaturasi,"Saturasi O²");
-            }else if(SekunderRespirasi.getText().trim().equals("")){
-                sukses=false;
-                Valid.textKosong(SekunderRespirasi,"Respirasi");
-            }else if(SekunderCatatan.getText().trim().equals("")){
-                sukses=false;
-                Valid.textKosong(SekunderCatatan,"Catatan");
-            }else if(SekunderKodePetugas.getText().trim().equals("")||SekunderNamaPetugas.getText().trim().equals("")){
-                sukses=false;
-                Valid.textKosong(btnSekunderPetugas,"Dokter/Petugas Triase");
-            }else if((jmlskala3==0)&&(jmlskala4==0)&&(jmlskala5==0)){
-                sukses=false;
-                Valid.textKosong(TCariPemeriksaan2,"Skala 3 / Skala 4 / Skala 5");
-            }else{
-                if(Sequel.mengedittf("data_triase_igd","no_rawat=?","no_rawat=?,tgl_kunjungan=?,cara_masuk=?,alat_transportasi=?,alasan_kedatangan=?,keterangan_kedatangan=?,kode_kasus=?,tekanan_darah=?,nadi=?,pernapasan=?,suhu=?,saturasi_o2=?,nyeri=?",14,new String[]{
-                        TNoRw.getText(),Valid.SetTgl(TanggalKunjungan.getSelectedItem()+"")+" "+TanggalKunjungan.getSelectedItem().toString().substring(11,19),
-                        CaraMasuk.getSelectedItem().toString(),Transportasi.getSelectedItem().toString(),AlasanKedatangan.getSelectedItem().toString(), 
-                        KeteranganKedatangan.getText(),KdKasus.getText(),SekunderTensi.getText(),SekunderNadi.getText(),SekunderRespirasi.getText(),SekunderSuhu.getText(),
-                        SekunderSaturasi.getText(),SekunderNyeri.getText(),tbTriase.getValueAt(tbTriase.getSelectedRow(),0).toString()
-                    })==true){
-                    if(SekunderZonaKuning.isSelected()==true){
-                        keputusan="Zona Kuning";
-                    }else if(SekunderZonaHijau.isSelected()==true){
-                        keputusan="Zona Hijau";
-                    }
-                    if(Sequel.menyimpantf2("data_triase_igdsekunder","?,?,?,?,?,?", 6,new String[]{
-                        TNoRw.getText(),SekunderAnamnesa.getText(),SekunderCatatan.getText(),keputusan,
-                        Valid.SetTgl(SekunderTanggalTriase.getSelectedItem()+"")+" "+SekunderTanggalTriase.getSelectedItem().toString().substring(11,19), 
-                        SekunderKodePetugas.getText()
-                    })==true){
-                        if(TabSkala3dan4dan5.getSelectedIndex()==0){
-                            for(i=0;i<tbSkala3.getRowCount();i++){ 
-                                if(tbSkala3.getValueAt(i,0).toString().equals("true")){
-                                    if(Sequel.menyimpantf2("data_triase_igddetail_skala3","?,?","Skala 3",2,new String[]{
-                                            TNoRw.getText(),tbSkala3.getValueAt(i,1).toString()
-                                        })==true){
-                                            tbSkala3.setValueAt(false,i,0);
-                                    }else{
-                                        sukses=false;
-                                    }
-                                }
-                            }
-                        }else if(TabSkala3dan4dan5.getSelectedIndex()==1){
-                            for(i=0;i<tbSkala4.getRowCount();i++){ 
-                                if(tbSkala4.getValueAt(i,0).toString().equals("true")){
-                                    if(Sequel.menyimpantf2("data_triase_igddetail_skala4","?,?","Skala 4",2,new String[]{
-                                            TNoRw.getText(),tbSkala4.getValueAt(i,1).toString()
-                                        })==true){
-                                            tbSkala4.setValueAt(false,i,0);
-                                    }else{
-                                        sukses=false;
-                                    }
-                                }
-                            }
-                        }else if(TabSkala3dan4dan5.getSelectedIndex()==2){
-                            for(i=0;i<tbSkala5.getRowCount();i++){ 
-                                if(tbSkala5.getValueAt(i,0).toString().equals("true")){
-                                    if(Sequel.menyimpantf2("data_triase_igddetail_skala5","?,?","Skala 5",2,new String[]{
-                                            TNoRw.getText(),tbSkala5.getValueAt(i,1).toString()
-                                        })==true){
-                                            tbSkala5.setValueAt(false,i,0);
-                                    }else{
-                                        sukses=false;
-                                    }
-                                }
-                            }
-                        }
-                    }else{
-                        sukses=false;
-                    }
-                }else{
-                    sukses=false;
-                }
+        String noRawat = koreksi.kunci();
+        if (awalKoreksiTriase == null || !awalKoreksiTriase.noRawat.equals(noRawat)
+                || !awalKoreksiTriase.noRawat.equals(TNoRw.getText())) {
+            JOptionPane.showMessageDialog(this, "Pilih baris triase lalu tekan Spasi untuk membuka data koreksi.");
+            return;
+        }
+        boolean primer = TabTriase.getSelectedIndex() == 0;
+        widget.TextArea keluhan = primer ? PrimerKeluhanUtama : SekunderAnamnesa;
+        widget.TextBox catatan = primer ? PrimerCatatan : SekunderCatatan;
+        widget.TextBox suhu = primer ? PrimerSuhu : SekunderSuhu;
+        widget.TextBox nyeri = primer ? PrimerNyeri : SekunderNyeri;
+        widget.TextBox tensi = primer ? PrimerTensi : SekunderTensi;
+        widget.TextBox nadi = primer ? PrimerNadi : SekunderNadi;
+        widget.TextBox saturasi = primer ? PrimerSaturasi : SekunderSaturasi;
+        widget.TextBox respirasi = primer ? PrimerRespirasi : SekunderRespirasi;
+        widget.TextBox petugas = primer ? PrimerKodePetugas : SekunderKodePetugas;
+        String namaPetugas = primer ? PrimerNamaPetugas.getText() : SekunderNamaPetugas.getText();
+        String[] labelWajib = {primer ? "Keluhan Utama" : "Anamnesa", "Catatan", "Suhu", "Nyeri",
+            "Tensi", "Nadi", "Saturasi O²", "Respirasi", "Dokter/Petugas Triase"};
+        javax.swing.text.JTextComponent[] wajib = {keluhan, catatan, suhu, nyeri, tensi, nadi,
+            saturasi, respirasi, petugas};
+        for (int i = 0; i < wajib.length; i++) {
+            if (wajib[i].getText().isBlank()) {
+                JOptionPane.showMessageDialog(this, "Lengkapi " + labelWajib[i] + ".");
+                wajib[i].requestFocusInWindow();
+                return;
             }
         }
-        if(sukses==true){
-            Sequel.Commit();
-        }else{
-            sukses=false;
-            Sequel.RollBack();
+        if (namaPetugas.isBlank()) {
+            Valid.textKosong(primer ? btnPrimerPetugas : btnSekunderPetugas, "Dokter/Petugas Triase");
+            return;
         }
-        Sequel.AutoComitTrue();
-        if(sukses==true){
+
+        int skala = primer ? TabSkala1dan2.getSelectedIndex() + 1 : TabSkala3dan4dan5.getSelectedIndex() + 3;
+        JTable[] tabelSkala = {tbSkala1, tbSkala2, tbSkala3, tbSkala4, tbSkala5};
+        List<String> pilihanSkala = ambilSkala(tabelSkala[skala - 1]);
+        if (pilihanSkala.isEmpty()) {
+            Valid.textKosong(primer ? TCariPemeriksaan : TCariPemeriksaan2, "Pemeriksaan pada skala yang dipilih");
+            return;
+        }
+        String rencana = null;
+        if (primer) {
+            if (PrimerResusitasi.isSelected()) rencana = "Ruang Resusitasi";
+            else if (PrimerKritis.isSelected()) rencana = "Ruang Kritis";
+        } else {
+            if (SekunderZonaKuning.isSelected()) rencana = "Zona Kuning";
+            else if (SekunderZonaHijau.isSelected()) rencana = "Zona Hijau";
+        }
+        if (rencana == null) {
+            JOptionPane.showMessageDialog(this, "Pilih keputusan triase terlebih dahulu.");
+            return;
+        }
+
+        String waktu = waktuKoreksiTriase(primer ? PrimerTanggalTriase : SekunderTanggalTriase);
+        String[] umum = {waktuKoreksiTriase(TanggalKunjungan), CaraMasuk.getSelectedItem().toString(),
+            Transportasi.getSelectedItem().toString(), AlasanKedatangan.getSelectedItem().toString(),
+            KeteranganKedatangan.getText(), KdKasus.getText(), tensi.getText(), nadi.getText(),
+            respirasi.getText(), suhu.getText(), saturasi.getText(), nyeri.getText()};
+        String[] detail = primer
+                ? new String[]{keluhan.getText(), PrimerKubutuhanKusus.getSelectedItem().toString(),
+                    catatan.getText(), rencana, waktu, petugas.getText()}
+                : new String[]{keluhan.getText(), catatan.getText(), rencana, waktu, petugas.getText()};
+        KoreksiRme.Triase.Data awal = awalKoreksiTriase;
+        KoreksiRme.Triase.Data usulan = KoreksiRme.Triase.usulan(awal, umum, primer, detail, skala, pilihanSkala);
+        if (koreksi.koreksi(this, noRawat, KoreksiRme.Triase.berbeda(awal, usulan),
+                (akun, ip, alasan) -> KoreksiRme.Triase.simpan(awal, usulan, akun, ip, alasan,
+                        aksesInstance.isAdminUtama() || List.of("20061624", "20101731", "20031546", "20031546B").contains(akun)))) {
+            awalKoreksiTriase = null;
             emptTeks();
             tampil();
             TabPilihan.setSelectedIndex(1);
         }
+    }
+
+    private List<String> ambilSkala(JTable tabel) {
+        List<String> pilihan = new java.util.ArrayList<>();
+        for (int i = 0; i < tabel.getModel().getRowCount(); i++) {
+            if (Boolean.TRUE.equals(tabel.getModel().getValueAt(i, 0))) {
+                pilihan.add(tabel.getModel().getValueAt(i, 1).toString());
+            }
+        }
+        return pilihan;
+    }
+
+    private String waktuKoreksiTriase(widget.Tanggal tanggal) {
+        String nilai = tanggal.getSelectedItem().toString();
+        return Valid.SetTgl(nilai) + " " + nilai.substring(11, 19);
     }
     
 private void CreatePDF(String FileName) {

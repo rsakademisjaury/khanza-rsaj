@@ -12,6 +12,8 @@ import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Locale;
 
 final class SensusHarianRanap {
@@ -109,6 +111,7 @@ final class SensusHarianRanap {
     private final Ruang ruang;
     private final Integer[][] baris;
     private int riwayatPerluVerifikasi;
+    private Map<String, Long> keluarPerBangsal;
 
     private SensusHarianRanap(YearMonth bulan, Ruang ruang, LocalDateTime sekarang) {
         this.ruang = ruang;
@@ -149,6 +152,16 @@ final class SensusHarianRanap {
             sensus.hitungJumlah();
         }
         return new Rekap(sensus.baris, jumlahTempatTidur(koneksi, ruang), sensus.riwayatPerluVerifikasi);
+    }
+
+    static Map<String, Long> jumlahKeluarPerBangsal(Connection koneksi, YearMonth bulan, LocalDateTime sekarang)
+            throws SQLException {
+        SensusHarianRanap sensus = new SensusHarianRanap(bulan, SEMUA_RUANG, sekarang);
+        sensus.keluarPerBangsal = new LinkedHashMap<>();
+        if (sensus.awalBulan.atStartOfDay().isBefore(sensus.batas)) {
+            sensus.bacaRiwayat(koneksi);
+        }
+        return sensus.keluarPerBangsal;
     }
 
     private static int jumlahTempatTidur(Connection koneksi, Ruang ruang) throws SQLException {
@@ -251,7 +264,12 @@ final class SensusHarianRanap {
             if (!pindahan) {
                 masukRS = singgah.masuk;
             }
-            if (ruang.semua() || ruang.kode.equals(singgah.kodeRuang)) {
+            if (keluarPerBangsal != null) {
+                if (keluarPadaPeriode(keluar) && !sambungKeTujuan && singgah.kodeRuang != null
+                        && !singgah.kodeRuang.isBlank()) {
+                    keluarPerBangsal.merge(singgah.kodeRuang, 1L, Long::sum);
+                }
+            } else if (ruang.semua() || ruang.kode.equals(singgah.kodeRuang)) {
                 if (perluVerifikasi || keluarPadaPeriode(keluar)
                         && (pindah && !pindahTerhubung || "Status Belum Lengkap".equals(singgah.status))
                         || keluar == null && !"-".equals(singgah.status)) {

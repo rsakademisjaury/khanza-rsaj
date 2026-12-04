@@ -5,6 +5,10 @@
 
 package rekammedis;
 
+import fungsi.KoreksiRme;
+import fungsi.KoreksiRme.JenisKlinis;
+import java.util.List;
+import widget.PenandaKoreksi;
 import fungsi.MetadataBerkas;
 import fungsi.WarnaTable;
 import fungsi.batasInput;
@@ -61,6 +65,8 @@ import org.apache.pdfbox.rendering.PDFRenderer;
  */
 public final class RMDataResumePasienRanap extends javax.swing.JDialog {
     private final DefaultTableModel tabMode;
+    private final PenandaKoreksi.Klinis koreksi;
+    private String kontrolSaatDibuka = "";
     private Connection koneksi=koneksiDB.condb();
     private sekuel Sequel=new sekuel();
     private validasi Valid=new validasi();
@@ -219,6 +225,34 @@ public final class RMDataResumePasienRanap extends javax.swing.JDialog {
             }
         }
         tbObat.setDefaultRenderer(Object.class, new WarnaTable());
+        koreksi = new PenandaKoreksi.Klinis(this, tbObat, 0, 0,
+                JenisKlinis.RESUME_RANAP, "Resume Rawat Inap", Map.ofEntries(
+                        Map.entry("diagnosa_awal", DiagnosaAwal),
+                        Map.entry("alasan", Alasan),
+                        Map.entry("keluhan_utama", KeluhanUtama),
+                        Map.entry("pemeriksaan_fisik", PemeriksaanFisik),
+                        Map.entry("jalannya_penyakit", JalannyaPenyakit),
+                        Map.entry("pemeriksaan_penunjang", PemeriksaanRad),
+                        Map.entry("hasil_laborat", HasilLaborat),
+                        Map.entry("tindakan_dan_operasi", TindakanSelamaDiRS),
+                        Map.entry("obat_di_rs", ObatSelamaDiRS),
+                        Map.entry("diagnosa_utama", DiagnosaUtama),
+                        Map.entry("diagnosa_sekunder", DiagnosaSekunder1),
+                        Map.entry("diagnosa_sekunder2", DiagnosaSekunder2),
+                        Map.entry("diagnosa_sekunder3", DiagnosaSekunder3),
+                        Map.entry("diagnosa_sekunder4", DiagnosaSekunder4),
+                        Map.entry("prosedur_utama", ProsedurUtama),
+                        Map.entry("prosedur_sekunder", ProsedurSekunder1),
+                        Map.entry("prosedur_sekunder2", ProsedurSekunder2),
+                        Map.entry("prosedur_sekunder3", ProsedurSekunder3),
+                        Map.entry("alergi", Alergi),
+                        Map.entry("diet", Diet),
+                        Map.entry("lab_belum", LabBelum),
+                        Map.entry("edukasi", Edukasi),
+                        Map.entry("ket_keluar", KetKeluar),
+                        Map.entry("ket_keadaan", KetKeadaanPulang),
+                        Map.entry("ket_dilanjutkan", KetDilanjutkan),
+                        Map.entry("obat_pulang", ObatPulang)));
 
         TNoRw.setDocument(new batasInput((byte)17).getKata(TNoRw));
         DiagnosaAwal.setDocument(new batasInput((int)70).getKata(DiagnosaAwal));
@@ -3546,7 +3580,9 @@ private void kirimWhatsApp(String filePath) {
             ObatPulang.setText(tbObat.getValueAt(tbObat.getSelectedRow(),51).toString());     
             KdPj.setText(tbObat.getValueAt(tbObat.getSelectedRow(),52).toString());     
             CaraBayar.setText(tbObat.getValueAt(tbObat.getSelectedRow(),53).toString());  
-            Valid.SetTgl2(Kontrol,tbObat.getValueAt(tbObat.getSelectedRow(),50).toString());
+            Valid.SetTgl2(Kontrol, koreksi.nilaiTabel(50));
+            kontrolSaatDibuka = tanggalKontrolKoreksi();
+            koreksi.tampilkan();
         }
     }
     
@@ -3749,77 +3785,65 @@ private void kirimWhatsApp(String filePath) {
     }
 
     private void ganti() {
-        if(Sequel.mengedittf("resume_pasien_ranap","no_rawat=?","no_rawat=?,kd_dokter=?,diagnosa_awal=?,alasan=?,keluhan_utama=?,pemeriksaan_fisik=?,jalannya_penyakit=?,pemeriksaan_penunjang=?,"+
-                "hasil_laborat=?,tindakan_dan_operasi=?,obat_di_rs=?,diagnosa_utama=?,kd_diagnosa_utama=?,diagnosa_sekunder=?,kd_diagnosa_sekunder=?,diagnosa_sekunder2=?,kd_diagnosa_sekunder2=?,"+
-                "diagnosa_sekunder3=?,kd_diagnosa_sekunder3=?,diagnosa_sekunder4=?,kd_diagnosa_sekunder4=?,prosedur_utama=?,kd_prosedur_utama=?,prosedur_sekunder=?,kd_prosedur_sekunder=?,"+
-                "prosedur_sekunder2=?,kd_prosedur_sekunder2=?,prosedur_sekunder3=?,kd_prosedur_sekunder3=?,alergi=?,diet=?,lab_belum=?,edukasi=?,cara_keluar=?,ket_keluar=?,keadaan=?,"+
-                "ket_keadaan=?,dilanjutkan=?,ket_dilanjutkan=?,kontrol=?,obat_pulang=?",42,new String[]{
-                TNoRw.getText(),KodeDokter.getText(),DiagnosaAwal.getText(),Alasan.getText(),KeluhanUtama.getText(),PemeriksaanFisik.getText(),JalannyaPenyakit.getText(),
-                PemeriksaanRad.getText(),HasilLaborat.getText(),TindakanSelamaDiRS.getText(),ObatSelamaDiRS.getText(),DiagnosaUtama.getText(),KodeDiagnosaUtama.getText(),
-                DiagnosaSekunder1.getText(),KodeDiagnosaSekunder1.getText(),DiagnosaSekunder2.getText(),KodeDiagnosaSekunder2.getText(),DiagnosaSekunder3.getText(),
-                KodeDiagnosaSekunder3.getText(),DiagnosaSekunder4.getText(),KodeDiagnosaSekunder4.getText(),ProsedurUtama.getText(),KodeProsedurUtama.getText(),
-                ProsedurSekunder1.getText(),KodeProsedurSekunder1.getText(),ProsedurSekunder2.getText(),KodeProsedurSekunder2.getText(),ProsedurSekunder3.getText(), 
-                KodeProsedurSekunder3.getText(),Alergi.getText(),Diet.getText(),LabBelum.getText(),Edukasi.getText(),CaraKeluar.getSelectedItem().toString(),KetKeluar.getText(),
-                Keadaan.getSelectedItem().toString(),KetKeadaanPulang.getText(),DIlanjutkan.getSelectedItem().toString(),KetDilanjutkan.getText(),
-                Valid.SetTgl(Kontrol.getSelectedItem()+"")+" "+Kontrol.getSelectedItem().toString().substring(11,19),ObatPulang.getText(),
-                tbObat.getValueAt(tbObat.getSelectedRow(),0).toString()
-                })==true){
-                   tbObat.setValueAt(TNoRw.getText(),tbObat.getSelectedRow(),0);
-                   tbObat.setValueAt(TNoRM.getText(),tbObat.getSelectedRow(),1);
-                   tbObat.setValueAt(TPasien.getText(),tbObat.getSelectedRow(),2);
-                   tbObat.setValueAt(KodeDokter.getText(),tbObat.getSelectedRow(),3);
-                   tbObat.setValueAt(NamaDokter.getText(),tbObat.getSelectedRow(),4);
-                   tbObat.setValueAt(KodeDokterPengirim.getText(),tbObat.getSelectedRow(),5);
-                   tbObat.setValueAt(NamaDokterPengirim.getText(),tbObat.getSelectedRow(),6);
-                   tbObat.setValueAt(KdRuang.getText(),tbObat.getSelectedRow(),7);
-                   tbObat.setValueAt(NmRuang.getText(),tbObat.getSelectedRow(),8);
-                   tbObat.setValueAt(Masuk.getText(),tbObat.getSelectedRow(),9);
-                   tbObat.setValueAt(JamMasuk.getText(),tbObat.getSelectedRow(),10);
-                   tbObat.setValueAt(Keluar.getText(),tbObat.getSelectedRow(),11);
-                   tbObat.setValueAt(JamKeluar.getText(),tbObat.getSelectedRow(),12);
-                   tbObat.setValueAt(DiagnosaAwal.getText(),tbObat.getSelectedRow(),13);
-                   tbObat.setValueAt(Alasan.getText(),tbObat.getSelectedRow(),14);
-                   tbObat.setValueAt(KeluhanUtama.getText(),tbObat.getSelectedRow(),15);
-                   tbObat.setValueAt(PemeriksaanFisik.getText(),tbObat.getSelectedRow(),16);
-                   tbObat.setValueAt(JalannyaPenyakit.getText(),tbObat.getSelectedRow(),17);
-                   tbObat.setValueAt(PemeriksaanRad.getText(),tbObat.getSelectedRow(),18);
-                   tbObat.setValueAt(HasilLaborat.getText(),tbObat.getSelectedRow(),19);
-                   tbObat.setValueAt(TindakanSelamaDiRS.getText(),tbObat.getSelectedRow(),20);
-                   tbObat.setValueAt(ObatSelamaDiRS.getText(),tbObat.getSelectedRow(),21);
-                   tbObat.setValueAt(DiagnosaUtama.getText(),tbObat.getSelectedRow(),22);
-                   tbObat.setValueAt(KodeDiagnosaUtama.getText(),tbObat.getSelectedRow(),23);
-                   tbObat.setValueAt(DiagnosaSekunder1.getText(),tbObat.getSelectedRow(),24);
-                   tbObat.setValueAt(KodeDiagnosaSekunder1.getText(),tbObat.getSelectedRow(),25);
-                   tbObat.setValueAt(DiagnosaSekunder2.getText(),tbObat.getSelectedRow(),26);
-                   tbObat.setValueAt(KodeDiagnosaSekunder2.getText(),tbObat.getSelectedRow(),27);
-                   tbObat.setValueAt(DiagnosaSekunder3.getText(),tbObat.getSelectedRow(),28);
-                   tbObat.setValueAt(KodeDiagnosaSekunder3.getText(),tbObat.getSelectedRow(),29);
-                   tbObat.setValueAt(DiagnosaSekunder4.getText(),tbObat.getSelectedRow(),30);
-                   tbObat.setValueAt(KodeDiagnosaSekunder4.getText(),tbObat.getSelectedRow(),31);
-                   tbObat.setValueAt(ProsedurUtama.getText(),tbObat.getSelectedRow(),32);
-                   tbObat.setValueAt(KodeProsedurUtama.getText(),tbObat.getSelectedRow(),33);
-                   tbObat.setValueAt(ProsedurSekunder1.getText(),tbObat.getSelectedRow(),34);
-                   tbObat.setValueAt(KodeProsedurSekunder1.getText(),tbObat.getSelectedRow(),35);
-                   tbObat.setValueAt(ProsedurSekunder2.getText(),tbObat.getSelectedRow(),36);
-                   tbObat.setValueAt(KodeProsedurSekunder2.getText(),tbObat.getSelectedRow(),37);
-                   tbObat.setValueAt(ProsedurSekunder3.getText(),tbObat.getSelectedRow(),38);
-                   tbObat.setValueAt(KodeProsedurSekunder3.getText(),tbObat.getSelectedRow(),39);
-                   tbObat.setValueAt(Alergi.getText(),tbObat.getSelectedRow(),40);
-                   tbObat.setValueAt(Diet.getText(),tbObat.getSelectedRow(),41);
-                   tbObat.setValueAt(LabBelum.getText(),tbObat.getSelectedRow(),42);
-                   tbObat.setValueAt(Edukasi.getText(),tbObat.getSelectedRow(),43);
-                   tbObat.setValueAt(Keadaan.getSelectedItem().toString(),tbObat.getSelectedRow(),44);
-                   tbObat.setValueAt(KetKeadaanPulang.getText(),tbObat.getSelectedRow(),45);
-                   tbObat.setValueAt(CaraKeluar.getSelectedItem().toString(),tbObat.getSelectedRow(),46);
-                   tbObat.setValueAt(KetKeluar.getText(),tbObat.getSelectedRow(),47);
-                   tbObat.setValueAt(DIlanjutkan.getSelectedItem().toString(),tbObat.getSelectedRow(),48);
-                   tbObat.setValueAt(KetDilanjutkan.getText(),tbObat.getSelectedRow(),49);
-                   tbObat.setValueAt(Valid.SetTgl(Kontrol.getSelectedItem()+"")+" "+Kontrol.getSelectedItem().toString().substring(11,19),tbObat.getSelectedRow(),50);
-                   tbObat.setValueAt(ObatPulang.getText(),tbObat.getSelectedRow(),51);
-                   tbObat.setValueAt(KdPj.getText(),tbObat.getSelectedRow(),52);
-                   tbObat.setValueAt(CaraBayar.getText(),tbObat.getSelectedRow(),53);
-                   emptTeks();
-            }
+        String noRawat = koreksi.kunci();
+        if (noRawat == null || !noRawat.equals(TNoRw.getText())) {
+            JOptionPane.showMessageDialog(this, "Pilih kembali resume yang akan dikoreksi.");
+            return;
+        }
+        if (koreksi.simpan(noRawat, List.of(
+                koreksi.isian("kd_dokter", 3, KodeDokter),
+                koreksi.isian("diagnosa_awal", 13, DiagnosaAwal),
+                koreksi.isian("alasan", 14, Alasan),
+                koreksi.isian("keluhan_utama", 15, KeluhanUtama),
+                koreksi.isian("pemeriksaan_fisik", 16, PemeriksaanFisik),
+                koreksi.isian("jalannya_penyakit", 17, JalannyaPenyakit),
+                koreksi.isian("pemeriksaan_penunjang", 18, PemeriksaanRad),
+                koreksi.isian("hasil_laborat", 19, HasilLaborat),
+                koreksi.isian("tindakan_dan_operasi", 20, TindakanSelamaDiRS),
+                koreksi.isian("obat_di_rs", 21, ObatSelamaDiRS),
+                koreksi.isian("diagnosa_utama", 22, DiagnosaUtama),
+                koreksi.isian("kd_diagnosa_utama", 23, KodeDiagnosaUtama),
+                koreksi.isian("diagnosa_sekunder", 24, DiagnosaSekunder1),
+                koreksi.isian("kd_diagnosa_sekunder", 25, KodeDiagnosaSekunder1),
+                koreksi.isian("diagnosa_sekunder2", 26, DiagnosaSekunder2),
+                koreksi.isian("kd_diagnosa_sekunder2", 27, KodeDiagnosaSekunder2),
+                koreksi.isian("diagnosa_sekunder3", 28, DiagnosaSekunder3),
+                koreksi.isian("kd_diagnosa_sekunder3", 29, KodeDiagnosaSekunder3),
+                koreksi.isian("diagnosa_sekunder4", 30, DiagnosaSekunder4),
+                koreksi.isian("kd_diagnosa_sekunder4", 31, KodeDiagnosaSekunder4),
+                koreksi.isian("prosedur_utama", 32, ProsedurUtama),
+                koreksi.isian("kd_prosedur_utama", 33, KodeProsedurUtama),
+                koreksi.isian("prosedur_sekunder", 34, ProsedurSekunder1),
+                koreksi.isian("kd_prosedur_sekunder", 35, KodeProsedurSekunder1),
+                koreksi.isian("prosedur_sekunder2", 36, ProsedurSekunder2),
+                koreksi.isian("kd_prosedur_sekunder2", 37, KodeProsedurSekunder2),
+                koreksi.isian("prosedur_sekunder3", 38, ProsedurSekunder3),
+                koreksi.isian("kd_prosedur_sekunder3", 39, KodeProsedurSekunder3),
+                koreksi.isian("alergi", 40, Alergi),
+                koreksi.isian("diet", 41, Diet),
+                koreksi.isian("lab_belum", 42, LabBelum),
+                koreksi.isian("edukasi", 43, Edukasi),
+                koreksi.isian("cara_keluar", 46, false, CaraKeluar.getSelectedItem().toString()),
+                koreksi.isian("ket_keluar", 47, KetKeluar),
+                koreksi.isian("keadaan", 44, false, Keadaan.getSelectedItem().toString()),
+                koreksi.isian("ket_keadaan", 45, KetKeadaanPulang),
+                koreksi.isian("dilanjutkan", 48, false, DIlanjutkan.getSelectedItem().toString()),
+                koreksi.isian("ket_dilanjutkan", 49, KetDilanjutkan),
+                koreksi.isian("kontrol", 50, false, nilaiKontrolUntukKoreksi()),
+                koreksi.isian("obat_pulang", 51, ObatPulang)), false)) {
+            tampil();
+            emptTeks();
+        }
+    }
+
+    private String nilaiKontrolUntukKoreksi() {
+        String tampilan = tanggalKontrolKoreksi();
+        return tampilan.equals(kontrolSaatDibuka) ? koreksi.nilaiTabel(50) : tampilan;
+    }
+
+    private String tanggalKontrolKoreksi() {
+        Object pilihan = Kontrol.getSelectedItem();
+        return Valid.SetTgl(pilihan.toString()) + " " + pilihan.toString().substring(11, 19);
     }
 
     private void hapus() {

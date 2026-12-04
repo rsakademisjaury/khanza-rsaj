@@ -211,6 +211,19 @@
                     <EventHandler event="keyPressed" listener="java.awt.event.KeyListener" parameters="java.awt.event.KeyEvent" handler="BtnPrintKeyPressed"/>
                   </Events>
                 </Component>
+                <Component class="widget.Button" name="BtnNosokomial">
+                  <Properties>
+                    <Property name="text" type="java.lang.String" value="Laporan Nosokomial"/>
+                    <Property name="toolTipText" type="java.lang.String" value="Cetak semua bangsal untuk bulan pada tanggal awal pencarian."/>
+                    <Property name="name" type="java.lang.String" value="BtnNosokomial" noResource="true"/>
+                    <Property name="preferredSize" type="java.awt.Dimension" editor="org.netbeans.beaninfo.editors.DimensionEditor">
+                      <Dimension value="[145, 30]"/>
+                    </Property>
+                  </Properties>
+                  <Events>
+                    <EventHandler event="actionPerformed" listener="java.awt.event.ActionListener" parameters="java.awt.event.ActionEvent" handler="BtnNosokomialActionPerformed"/>
+                  </Events>
+                </Component>
                 <Component class="widget.Button" name="BtnAll">
                   <Properties>
                     <Property name="icon" type="javax.swing.Icon" editor="org.netbeans.modules.form.editors2.IconEditor">

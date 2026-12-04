@@ -9,6 +9,7 @@ import java.sql.Statement;
 import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashSet;
@@ -87,6 +88,10 @@ public final class KoreksiRme {
         if (alasan == null || alasan.isBlank() || alasan.length() > 500 || akun == null || akun.isBlank()) {
             throw new IllegalArgumentException("Identitas dan alasan koreksi diperlukan.");
         }
+        return transaksi(pekerjaan);
+    }
+
+    private static <T> T transaksi(Pekerjaan<T> pekerjaan) throws SQLException {
         try (Connection koneksi = koneksiDB.condbTransaksi()) {
             koneksi.setAutoCommit(false);
             try {
@@ -106,6 +111,11 @@ public final class KoreksiRme {
 
     static void simpanRiwayat(Connection koneksi, String jenis, String kunci, List<Perubahan> perubahan,
             String akun, String alamatIp, String alasan) throws SQLException {
+        simpanRiwayat(koneksi, jenis, "no_rawat", kunci, perubahan, akun, alamatIp, alasan);
+    }
+
+    private static void simpanRiwayat(Connection koneksi, String jenis, String kolomKunci, String kunci,
+            List<Perubahan> perubahan, String akun, String alamatIp, String alasan) throws SQLException {
         String idAksi = UUID.randomUUID().toString();
         long id;
         String sql = "insert into rme_koreksi_aksi (id_aksi,jenis,kunci,akun,alasan) values (?,?,?,?,?)";
@@ -134,7 +144,338 @@ public final class KoreksiRme {
             }
             ps.executeBatch();
         }
-        simpanTracking(koneksi, akun, alamatIp, "koreksi " + jenis + " no_rawat=" + kunci + " id_aksi=" + idAksi);
+        simpanTracking(koneksi, akun, alamatIp, "koreksi " + jenis + " " + kolomKunci + "=" + kunci + " id_aksi=" + idAksi);
+    }
+
+    public enum JenisKlinis {
+        RESUME_RALAN("resume_pasien", "no_rawat"),
+        RESUME_RANAP("resume_pasien_ranap", "no_rawat"),
+        TRIASE("data_triase_igd", "no_rawat"),
+        KONSULTASI("konsultasi_medik", "no_permintaan");
+
+        public final String tabel, kolomKunci;
+
+        JenisKlinis(String tabel, String kolomKunci) {
+            this.tabel = tabel;
+            this.kolomKunci = kolomKunci;
+        }
+    }
+
+    /** Nilai yang dilihat saat membuka entri dan nilai yang hendak disimpan. */
+    public static final class IsianKlinis {
+        public final String kolom, label, sebelum, sesudah;
+        public final boolean narasi;
+
+        public IsianKlinis(String kolom, String label, boolean narasi, String sebelum, String sesudah) {
+            if (!kolom.matches("[a-z][a-z0-9_]*")) throw new IllegalArgumentException("Nama kolom tidak valid.");
+            this.kolom = kolom;
+            this.label = label;
+            this.narasi = narasi;
+            this.sebelum = sebelum;
+            this.sesudah = sesudah;
+        }
+    }
+
+    private static final String PESAN_DATA_BERUBAH =
+            "Data sudah berubah atau tidak tersedia. Muat ulang dan pilih kembali catatan sebelum mengoreksi.";
+
+    public static boolean adaPerubahanKlinis(List<IsianKlinis> isian) {
+        return isian.stream().anyMatch(n -> !nilaiKlinisSama(n.kolom, n.sebelum, n.sesudah));
+    }
+
+    private static boolean nilaiKlinisSama(String kolom, String a, String b) {
+        if (a == null) return b == null || b.isEmpty();
+        if (b == null) return a.isEmpty();
+        if (a.equals(b)) return true;
+        // Connector/J 5 dapat mengembalikan akhiran .0 untuk kolom DATETIME.
+        if (List.of("tanggal", "kontrol", "tgl_kunjungan", "tanggaltriase").contains(kolom)
+                && a.matches("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}(?:\\.0+)?")
+                && b.matches("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}(?:\\.0+)?")) {
+            return a.substring(0, 19).equals(b.substring(0, 19));
+        }
+        return false;
+    }
+
+    public static boolean simpanKlinis(JenisKlinis jenis, String kunci, List<IsianKlinis> isian, String akun,
+            String ip, String alasan, boolean bolehUbahPermintaanTerjawab) throws SQLException {
+        if (jenis == JenisKlinis.TRIASE || isian.stream().anyMatch(n -> n.kolom.equals(jenis.kolomKunci))) {
+            throw new IllegalArgumentException("Identitas catatan tidak boleh diperbarui lewat koreksi ini.");
+        }
+        return simpan(akun, alasan, koneksi -> {
+            List<Perubahan> perubahan = ubahCatatan(koneksi, jenis.tabel, jenis.kolomKunci, kunci, isian,
+                    jenis == JenisKlinis.KONSULTASI && !bolehUbahPermintaanTerjawab);
+            if (perubahan.isEmpty()) return false;
+            simpanRiwayat(koneksi, jenis.tabel, jenis.kolomKunci, kunci, perubahan, akun, ip, alasan);
+            return true;
+        });
+    }
+
+    public static boolean simpanJawabanKonsultasi(String noPermintaan, boolean sudahAda, List<IsianKlinis> isian,
+            String akun, String ip, String alasan) throws SQLException {
+        Pekerjaan<Boolean> kerja = koneksi -> {
+            Map<String, String> permintaan = bacaBaris(koneksi, "konsultasi_medik", "no_permintaan",
+                    noPermintaan, List.of("kd_dokter_dikonsuli"), true);
+            if (permintaan.isEmpty()) throw new CatatanBerubah(PESAN_DATA_BERUBAH);
+            if (!"Admin Utama".equals(akun) && !Objects.equals(akun, permintaan.get("kd_dokter_dikonsuli"))) {
+                throw new CatatanBerubah("Hanya dokter yang dikonsuli yang dapat menyimpan jawaban.");
+            }
+            String tabel = "jawaban_konsultasi_medik";
+            if (!sudahAda) {
+                if (!bacaBaris(koneksi, tabel, "no_permintaan", noPermintaan, List.of("tanggal"), true).isEmpty()) {
+                    throw new CatatanBerubah(PESAN_DATA_BERUBAH);
+                }
+                Map<String, String> nilai = new LinkedHashMap<>();
+                isian.forEach(n -> nilai.put(n.kolom, n.sesudah));
+                sisipBaris(koneksi, tabel, "no_permintaan", noPermintaan, nilai);
+                verifikasiNilai(nilai, bacaBaris(koneksi, tabel, "no_permintaan", noPermintaan, nilai.keySet(), true));
+                return true;
+            }
+            List<Perubahan> perubahan = ubahCatatan(koneksi, tabel, "no_permintaan", noPermintaan, isian, false)
+                    .stream().map(n -> new Perubahan("jawaban_" + n.kolom, n.label, n.narasi, n.lama, n.baru))
+                    .collect(Collectors.toList());
+            if (perubahan.isEmpty()) return false;
+            simpanRiwayat(koneksi, JenisKlinis.KONSULTASI.tabel, "no_permintaan", noPermintaan,
+                    perubahan, akun, ip, alasan);
+            return true;
+        };
+        return sudahAda ? simpan(akun, alasan, kerja) : transaksi(kerja);
+    }
+
+    private static List<Perubahan> ubahCatatan(Connection koneksi, String tabel, String pk, String kunci,
+            List<IsianKlinis> isian, boolean cekBelumDijawab) throws SQLException {
+        List<String> kolom = isian.stream().map(n -> n.kolom).collect(Collectors.toList());
+        Map<String, String> lama = bacaBaris(koneksi, tabel, pk, kunci, kolom, true);
+        if (lama.isEmpty() || isian.stream().anyMatch(n -> !nilaiKlinisSama(n.kolom, lama.get(n.kolom), n.sebelum))) {
+            throw new CatatanBerubah(PESAN_DATA_BERUBAH);
+        }
+        if (cekBelumDijawab && !bacaBaris(koneksi, "jawaban_konsultasi_medik", pk, kunci, List.of("tanggal"), true).isEmpty()) {
+            throw new CatatanBerubah("Konsultasi sudah dijawab. Akun ini tidak dapat mengubah permintaannya.");
+        }
+
+        Map<String, String> baru = new LinkedHashMap<>();
+        for (IsianKlinis n : isian) {
+            if (!nilaiKlinisSama(n.kolom, lama.get(n.kolom), n.sesudah)) baru.put(n.kolom, n.sesudah);
+        }
+        if (baru.isEmpty()) return List.of();
+        ubahBaris(koneksi, tabel, pk, kunci, baru);
+        Map<String, String> hasil = bacaBaris(koneksi, tabel, pk, kunci, kolom, true);
+        verifikasiNilai(baru, hasil);
+        List<Perubahan> perubahan = new ArrayList<>();
+        for (IsianKlinis n : isian) {
+            if (!Objects.equals(lama.get(n.kolom), hasil.get(n.kolom))) {
+                perubahan.add(new Perubahan(n.kolom, n.label, n.narasi, lama.get(n.kolom), hasil.get(n.kolom)));
+            }
+        }
+        return perubahan;
+    }
+
+    private static Map<String, String> bacaBaris(Connection koneksi, String tabel, String pk, String kunci,
+            Collection<String> kolom, boolean kunciBaris) throws SQLException {
+        String sql = "select " + String.join(",", kolom) + " from " + tabel + " where " + pk + "=?"
+                + (kunciBaris ? " for update" : "");
+        try (PreparedStatement ps = siap(koneksi, sql)) {
+            ps.setString(1, kunci);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) return Map.of();
+                Map<String, String> nilai = new LinkedHashMap<>();
+                for (String nama : kolom) nilai.put(nama, rs.getString(nama));
+                return nilai;
+            }
+        }
+    }
+
+    private static void ubahBaris(Connection c, String tabel, String pk, String kunci, Map<String, String> nilai)
+            throws SQLException {
+        String pengisian = nilai.keySet().stream().map(n -> n + "=?").collect(Collectors.joining(","));
+        try (PreparedStatement ps = siap(c, "update " + tabel + " set " + pengisian + " where " + pk + "=?")) {
+            int indeks = 1;
+            for (String isi : nilai.values()) ps.setString(indeks++, isi);
+            ps.setString(indeks, kunci);
+            ps.executeUpdate();
+        }
+    }
+
+    private static void sisipBaris(Connection c, String tabel, String pk, String kunci, Map<String, String> nilai)
+            throws SQLException {
+        String sql = "insert into " + tabel + " (" + pk + "," + String.join(",", nilai.keySet()) + ") values ("
+                + String.join(",", Collections.nCopies(nilai.size() + 1, "?")) + ")";
+        try (PreparedStatement ps = siap(c, sql)) {
+            ps.setString(1, kunci);
+            int indeks = 2;
+            for (String isi : nilai.values()) ps.setString(indeks++, isi);
+            if (ps.executeUpdate() != 1) throw new SQLException("Entri gagal ditambahkan.");
+        }
+    }
+
+    private static void verifikasiNilai(Map<String, String> usulan, Map<String, String> tersimpan) throws SQLException {
+        if (tersimpan.isEmpty() || usulan.entrySet().stream()
+                .anyMatch(n -> !nilaiKlinisSama(n.getKey(), n.getValue(), tersimpan.get(n.getKey())))) {
+            throw new SQLException("Nilai yang disimpan berbeda dari input koreksi.");
+        }
+    }
+
+    /** Triase menyimpan satu kepala, satu jenis pemeriksaan, dan rincian skala dalam satu transaksi. */
+    public static final class Triase {
+        public static final List<String> KOLOM_UMUM = List.of("tgl_kunjungan", "cara_masuk", "alat_transportasi",
+                "alasan_kedatangan", "keterangan_kedatangan", "kode_kasus", "tekanan_darah", "nadi",
+                "pernapasan", "suhu", "saturasi_o2", "nyeri");
+        private static final List<String> KOLOM_PRIMER = List.of("keluhan_utama", "kebutuhan_khusus", "catatan",
+                "plan", "tanggaltriase", "nik");
+        private static final List<String> KOLOM_SEKUNDER = List.of("anamnesa_singkat", "catatan", "plan", "tanggaltriase", "nik");
+        private static final String TABEL = "data_triase_igd";
+        private static final String KUNCI = "no_rawat";
+
+        private Triase() {}
+
+        public static final class Data {
+            public final String noRawat;
+            public final Map<String, String> umum;
+            public final Map<String, String> primer;
+            public final Map<String, String> sekunder;
+            private final List<List<String>> skala;
+
+            private Data(String noRawat, Map<String, String> umum, Map<String, String> primer,
+                    Map<String, String> sekunder, List<List<String>> skala) {
+                this.noRawat = noRawat;
+                this.umum = Collections.unmodifiableMap(new LinkedHashMap<>(umum));
+                this.primer = Collections.unmodifiableMap(new LinkedHashMap<>(primer));
+                this.sekunder = Collections.unmodifiableMap(new LinkedHashMap<>(sekunder));
+                this.skala = List.copyOf(skala);
+            }
+
+            public String petugas() {
+                return sekunder.isEmpty() ? primer.get("nik") : sekunder.get("nik");
+            }
+        }
+
+        public static Data baca(String noRawat) throws SQLException {
+            return transaksi(koneksi -> baca(koneksi, noRawat, false));
+        }
+
+        private static Data baca(Connection c, String id, boolean kunci) throws SQLException {
+            Map<String, String> umum = bacaBaris(c, TABEL, KUNCI, id, KOLOM_UMUM, kunci);
+            if (umum.isEmpty()) throw new CatatanBerubah(PESAN_DATA_BERUBAH);
+            Map<String, String> primer = bacaBaris(c, TABEL + "primer", KUNCI, id, KOLOM_PRIMER, kunci);
+            Map<String, String> sekunder = bacaBaris(c, TABEL + "sekunder", KUNCI, id, KOLOM_SEKUNDER, kunci);
+            List<List<String>> skala = new ArrayList<>();
+            for (int i = 1; i <= 5; i++) {
+                String sql = "select kode_skala" + i + " from " + tabelSkala(i) + " where no_rawat=? order by kode_skala"
+                        + i + (kunci ? " for update" : "");
+                List<String> pilihan = new ArrayList<>();
+                try (PreparedStatement ps = siap(c, sql)) {
+                    ps.setString(1, id);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        while (rs.next()) pilihan.add(rs.getString(1));
+                    }
+                }
+                // Urutan yang sama dipakai untuk data usulan dan data yang tersimpan.
+                Collections.sort(pilihan);
+                skala.add(List.copyOf(pilihan));
+            }
+            return new Data(id, umum, primer, sekunder, skala);
+        }
+
+        public static Data usulan(Data awal, String[] umum, boolean primer, String[] detail, int nomorSkala,
+                List<String> pilihan) {
+            if (nomorSkala < 1 || nomorSkala > 5 || (nomorSkala <= 2) != primer || pilihan.isEmpty()) {
+                throw new IllegalArgumentException("Pilih pemeriksaan pada skala triase yang aktif.");
+            }
+            List<List<String>> skala = new ArrayList<>(Collections.nCopies(5, List.of()));
+            skala.set(nomorSkala - 1, List.copyOf(new TreeSet<>(pilihan)));
+            return new Data(awal.noRawat, isi(KOLOM_UMUM, umum),
+                    primer ? isi(KOLOM_PRIMER, detail) : Map.of(),
+                    primer ? Map.of() : isi(KOLOM_SEKUNDER, detail), skala);
+        }
+
+        private static Map<String, String> isi(List<String> kolom, String[] nilai) {
+            if (kolom.size() != nilai.length) throw new IllegalArgumentException("Isian triase belum lengkap.");
+            Map<String, String> hasil = new LinkedHashMap<>();
+            for (int i = 0; i < nilai.length; i++) hasil.put(kolom.get(i), nilai[i]);
+            return hasil;
+        }
+
+        public static boolean berbeda(Data awal, Data usulan) {
+            return !perubahan(awal, usulan).isEmpty();
+        }
+
+        public static boolean simpan(Data awal, Data usulan, String akun, String ip, String alasan, boolean hakKhusus)
+                throws SQLException {
+            return KoreksiRme.simpan(akun, alasan, c -> {
+                Data tersimpan = baca(c, awal.noRawat, true);
+                if (!hakKhusus && !akun.equals(tersimpan.petugas())) {
+                    throw new CatatanBerubah("Hanya petugas triase yang bersangkutan yang dapat mengoreksi.");
+                }
+                if (!awal.noRawat.equals(usulan.noRawat) || berbeda(awal, tersimpan)) {
+                    throw new CatatanBerubah(PESAN_DATA_BERUBAH);
+                }
+                if (!berbeda(tersimpan, usulan)) return false;
+
+                ubahBaris(c, TABEL, KUNCI, awal.noRawat, usulan.umum);
+                ubahBagian(c, TABEL + "primer", awal.noRawat, tersimpan.primer, usulan.primer);
+                ubahBagian(c, TABEL + "sekunder", awal.noRawat, tersimpan.sekunder, usulan.sekunder);
+                for (int i = 1; i <= 5; i++) {
+                    List<String> lama = tersimpan.skala.get(i - 1);
+                    List<String> baru = usulan.skala.get(i - 1);
+                    if (lama.equals(baru)) continue;
+                    hapusBagian(c, tabelSkala(i), awal.noRawat);
+                    for (String kode : baru) {
+                        sisipBaris(c, tabelSkala(i), KUNCI, awal.noRawat, Map.of("kode_skala" + i, kode));
+                    }
+                }
+
+                Data hasil = baca(c, awal.noRawat, true);
+                if (berbeda(usulan, hasil)) throw new SQLException("Nilai triase yang disimpan berbeda dari input.");
+                simpanRiwayat(c, TABEL, awal.noRawat, perubahan(tersimpan, hasil), akun, ip, alasan);
+                return true;
+            });
+        }
+
+        private static void ubahBagian(Connection c, String tabel, String id, Map<String, String> lama,
+                Map<String, String> usulan) throws SQLException {
+            if (lama.equals(usulan)) return;
+            if (usulan.isEmpty()) hapusBagian(c, tabel, id);
+            else if (lama.isEmpty()) sisipBaris(c, tabel, KUNCI, id, usulan);
+            else ubahBaris(c, tabel, KUNCI, id, usulan);
+        }
+
+        private static void hapusBagian(Connection c, String tabel, String id) throws SQLException {
+            try (PreparedStatement ps = siap(c, "delete from " + tabel + " where no_rawat=?")) {
+                ps.setString(1, id);
+                ps.executeUpdate();
+            }
+        }
+
+        private static String tabelSkala(int nomor) {
+            return "data_triase_igddetail_skala" + nomor;
+        }
+
+        private static List<Perubahan> perubahan(Data awal, Data hasil) {
+            List<Perubahan> perubahan = new ArrayList<>();
+            bandingkan(perubahan, "", "", KOLOM_UMUM, awal.umum, hasil.umum);
+            bandingkan(perubahan, "primer_", "Primer · ", KOLOM_PRIMER, awal.primer, hasil.primer);
+            bandingkan(perubahan, "sekunder_", "Sekunder · ", KOLOM_SEKUNDER, awal.sekunder, hasil.sekunder);
+            for (int i = 1; i <= 5; i++) {
+                String lama = String.join(", ", awal.skala.get(i - 1));
+                String baru = String.join(", ", hasil.skala.get(i - 1));
+                if (!lama.equals(baru)) perubahan.add(new Perubahan("skala" + i, "Pilihan skala " + i,
+                        false, lama, baru));
+            }
+            return perubahan;
+        }
+
+        private static void bandingkan(List<Perubahan> hasil, String awalan, String judul, List<String> kolom,
+                Map<String, String> lama, Map<String, String> baru) {
+            for (String nama : kolom) {
+                String sebelum = lama.get(nama), sesudah = baru.get(nama);
+                if (!nilaiKlinisSama(nama, sebelum, sesudah)) {
+                    String label = nama.replace('_', ' ');
+                    boolean narasi = List.of("catatan", "keluhan_utama", "anamnesa_singkat",
+                            "keterangan_kedatangan").contains(nama);
+                    hasil.add(new Perubahan(awalan + nama, judul + Character.toUpperCase(label.charAt(0))
+                            + label.substring(1), narasi, sebelum, sesudah));
+                }
+            }
+        }
     }
 
     /** Mengambil kunci catatan yang punya riwayat tanpa memuat isi klinis dari audit. */

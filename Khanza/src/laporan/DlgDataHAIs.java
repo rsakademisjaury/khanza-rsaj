@@ -19,6 +19,12 @@ import fungsi.validasi;
 import fungsi.akses;
 import java.awt.Cursor;
 import java.awt.Dimension;
+import java.awt.GridLayout;
+import java.util.Objects;
+import javax.swing.JButton;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JTextField;
 import java.awt.event.KeyEvent;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -54,12 +60,18 @@ public final class DlgDataHAIs extends javax.swing.JDialog {
     private String norawatibu="";
     private DlgCariBangsal bangsal=new DlgCariBangsal(null,false);
     private Object data_HAIs;
+    private Integer[] rincianPpi = HaisLaporanPpi.kosong();
+    private boolean rincianPpiTermuat = true;
+    private final JButton btnRincianPpi = new JButton("Rincian Laporan PPI");
     /** Creates new form DlgRujuk
      * @param parent
      * @param modal */
     public DlgDataHAIs(java.awt.Frame parent, boolean modal) {
         super(parent, modal);
         initComponents();
+        tbObat.getTableHeader().setReorderingAllowed(false);
+        panelGlass8.add(btnRincianPpi);
+        btnRincianPpi.addActionListener(e -> tampilkanRincianPpi());
         this.setLocation(8,1);
         setSize(628,674);
         emptTeks();
@@ -217,6 +229,7 @@ public final class DlgDataHAIs extends javax.swing.JDialog {
         BtnHapus = new widget.Button();
         BtnEdit = new widget.Button();
         BtnPrint = new widget.Button();
+        BtnNosokomial = new widget.Button();
         BtnAll = new widget.Button();
         BtnKeluar = new widget.Button();
         panelGlass9 = new widget.panelisi();
@@ -420,6 +433,17 @@ public final class DlgDataHAIs extends javax.swing.JDialog {
             }
         });
         panelGlass8.add(BtnPrint);
+
+        BtnNosokomial.setText("Laporan Nosokomial");
+        BtnNosokomial.setToolTipText("Cetak semua bangsal untuk bulan pada tanggal awal pencarian.");
+        BtnNosokomial.setName("BtnNosokomial"); // NOI18N
+        BtnNosokomial.setPreferredSize(new java.awt.Dimension(145, 30));
+        BtnNosokomial.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                BtnNosokomialActionPerformed(evt);
+            }
+        });
+        panelGlass8.add(BtnNosokomial);
 
         BtnAll.setIcon(new javax.swing.ImageIcon(getClass().getResource("/picture/Search-16x16.png"))); // NOI18N
         BtnAll.setMnemonic('M');
@@ -1020,54 +1044,8 @@ public final class DlgDataHAIs extends javax.swing.JDialog {
 }//GEN-LAST:event_ETTKeyPressed
 
     private void BtnSimpanActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BtnSimpanActionPerformed
-    // Validasi apakah sudah ada data dengan tanggal hari ini dan kode ruangan yang sama
-    if(Sequel.cariInteger("SELECT COUNT(tanggal) FROM data_HAIs WHERE tanggal = ? and kd_ruangan = ?", Valid.SetTgl(Tanggal.getSelectedItem()+""), kd_ruangan.getText())>0){
-        JOptionPane.showMessageDialog(null,"Maaf, data sudah ada, silahkan cek kembali");            
-    } else {
-        // Validasi input kosong untuk masing-masing field
-        if(kd_ruangan.getText().trim().equals("")||nm_ruangan.getText().trim().equals("")){
-            Valid.textKosong(kd_ruangan,"ruangan");
-        }else if(ETT.getText().trim().equals("")){
-            Valid.textKosong(ETT,"ETT");
-        }else if(CVL.getText().trim().equals("")){
-            Valid.textKosong(CVL,"CVL");
-        }else if(IVL.getText().trim().equals("")){
-            Valid.textKosong(IVL,"IVL");
-        }else if(UC.getText().trim().equals("")){
-            Valid.textKosong(UC,"UC");
-        }else if(VAP.getText().trim().equals("")){
-            Valid.textKosong(VAP,"VAP");
-        }else if(IAD.getText().trim().equals("")){
-            Valid.textKosong(IAD,"IAD");
-        }else if(PLEB.getText().trim().equals("")){
-            Valid.textKosong(PLEB,"PLEB");
-        }else if(ISK.getText().trim().equals("")){
-            Valid.textKosong(ISK,"ISK");
-        }else if(ILO.getText().trim().equals("")){
-            Valid.textKosong(ILO,"ILO");
-        }else if(HAP.getText().trim().equals("")){
-            Valid.textKosong(HAP,"HAP");
-        }else if(Tania.getText().trim().equals("")){
-            Valid.textKosong(Tania,"Tania");
-        }else if(Scabies.getText().trim().equals("")){
-            Valid.textKosong(Scabies,"Scabies");
-        }else if(TirahBaring.getText().trim().equals("")){
-            Valid.textKosong(TirahBaring,"TirahBaring");    
-        }else if(PsOperasi.getText().trim().equals("")){
-            Valid.textKosong(PsOperasi,"PsOperasi");    
-        }else{
-            if(Sequel.menyimpantf("data_HAIs","?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?","Data",22,new String[]{
-                    Valid.SetTgl(Tanggal.getSelectedItem()+""),kd_ruangan.getText(),nm_ruangan.getText(),ETT.getText(),CVL.getText(),
-                    IVL.getText(),UC.getText(),VAP.getText(),IAD.getText(),PLEB.getText(),ISK.getText(),ILO.getText(),
-                    HAP.getText(),Tania.getText(),Scabies.getText(),Deku.getSelectedItem().toString(),
-                    Sputum.getText(),Darah.getText(),Urine.getText(),Antibiotik.getText(),TirahBaring.getText(),PsOperasi.getText()
-                })==true){
-                    tampil();
-                    emptTeks();
-            }   
-        }
-    }
-}//GEN-LAST:event_BtnSimpanActionPerformed
+        simpanPpi(false);
+    }//GEN-LAST:event_BtnSimpanActionPerformed
 
     private void BtnSimpanKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_BtnSimpanKeyPressed
         if(evt.getKeyCode()==KeyEvent.VK_SPACE){
@@ -1090,18 +1068,19 @@ public final class DlgDataHAIs extends javax.swing.JDialog {
 }//GEN-LAST:event_BtnBatalKeyPressed
 
     private void BtnHapusActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BtnHapusActionPerformed
-        if(tbObat.getSelectedRow()!= -1){
-            if(Sequel.queryu2tf("delete from data_HAIs where tanggal=? and kd_ruangan=?",2,new String[]{
-                tbObat.getValueAt(tbObat.getSelectedRow(),0).toString(),tbObat.getValueAt(tbObat.getSelectedRow(),1).toString()
-            })==true){
-                tampil();
-                emptTeks();
-            }else{
-                JOptionPane.showMessageDialog(null,"Gagal menghapus..!!");
-            }
-        }            
-            
-}//GEN-LAST:event_BtnHapusActionPerformed
+        if (!akses.getdata_HAIs() || !barisHaisDipilih()) return;
+        if (JOptionPane.showConfirmDialog(this, "Hapus isian HAIs pada tanggal dan ruangan yang dipilih?",
+                "Data HAIs", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+        try {
+            String tanggal = nilaiBaris(0), ruang = nilaiBaris(1);
+            HaisLaporanPpi.hapus(tanggal, ruang);
+            Sequel.SimpanTrack("HAPUS Data HAIs PPI | " + tanggal + " | " + ruang);
+            tampil();
+            emptTeks();
+        } catch (SQLException e) {
+            gagalPpi(e);
+        }
+    }//GEN-LAST:event_BtnHapusActionPerformed
 
     private void BtnHapusKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_BtnHapusKeyPressed
         if(evt.getKeyCode()==KeyEvent.VK_SPACE){
@@ -1112,48 +1091,8 @@ public final class DlgDataHAIs extends javax.swing.JDialog {
 }//GEN-LAST:event_BtnHapusKeyPressed
 
     private void BtnEditActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BtnEditActionPerformed
-        if(kd_ruangan.getText().trim().equals("")||nm_ruangan.getText().trim().equals("")){
-            Valid.textKosong(kd_ruangan,"pasien");
-        }else if(ETT.getText().trim().equals("")){
-            Valid.textKosong(ETT,"ETT");
-        }else if(CVL.getText().trim().equals("")){
-            Valid.textKosong(CVL,"CVL");
-        }else if(IVL.getText().trim().equals("")){
-            Valid.textKosong(IVL,"IVL");
-        }else if(UC.getText().trim().equals("")){
-            Valid.textKosong(UC,"UC");
-        }else if(VAP.getText().trim().equals("")){
-            Valid.textKosong(VAP,"VAP");
-        }else if(IAD.getText().trim().equals("")){
-            Valid.textKosong(IAD,"IAD");
-        }else if(PLEB.getText().trim().equals("")){
-            Valid.textKosong(PLEB,"PLEB");
-        }else if(ISK.getText().trim().equals("")){
-            Valid.textKosong(ISK,"ISK");
-        }else if(ILO.getText().trim().equals("")){
-            Valid.textKosong(ILO,"ILO");
-        }else if(HAP.getText().trim().equals("")){
-            Valid.textKosong(HAP,"HAP");
-        }else if(Tania.getText().trim().equals("")){
-            Valid.textKosong(Tania,"Tania");
-        }else if(Scabies.getText().trim().equals("")){
-            Valid.textKosong(Scabies,"Scabies");
-        }else if(TirahBaring.getText().trim().equals("")){
-            Valid.textKosong(TirahBaring,"TirahBaring");
-        }else if(PsOperasi.getText().trim().equals("")){
-            Valid.textKosong(PsOperasi,"PsOperasi");    
-        }else{         
-            Sequel.mengedit("data_HAIs","tanggal=? and kd_ruangan=?","tanggal=?,kd_ruangan=?,nm_ruangan=?,ETT=?,CVL=?,IVL=?,UC=?,VAP=?,IAD=?,PLEB=?,ISK=?,ILO=?,DEKU=?,SPUTUM=?,DARAH=?,URINE=?,ANTIBIOTIK=?,HAP=?,Tinea=?,Scabies=?,TirahBaring=?,PsOperasi=?",24,new String[]{
-                Valid.SetTgl(Tanggal.getSelectedItem()+""),kd_ruangan.getText(),nm_ruangan.getText(),ETT.getText(),CVL.getText(),
-                IVL.getText(),UC.getText(),VAP.getText(),IAD.getText(),PLEB.getText(),ISK.getText(),ILO.getText(),
-                Deku.getSelectedItem().toString(),Sputum.getText(),Darah.getText(),Urine.getText(),Antibiotik.getText(),
-                HAP.getText(),Tania.getText(),Scabies.getText(),TirahBaring.getText(),PsOperasi.getText(),
-                tbObat.getValueAt(tbObat.getSelectedRow(),0).toString(),tbObat.getValueAt(tbObat.getSelectedRow(),1).toString()
-            });
-            if(tabMode.getRowCount()!=0){tampil();}
-            emptTeks();
-        }
-}//GEN-LAST:event_BtnEditActionPerformed
+        simpanPpi(true);
+    }//GEN-LAST:event_BtnEditActionPerformed
 
     private void BtnEditKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_BtnEditKeyPressed
         if(evt.getKeyCode()==KeyEvent.VK_SPACE){
@@ -1172,6 +1111,12 @@ public final class DlgDataHAIs extends javax.swing.JDialog {
             dispose();
         }else{Valid.pindah(evt,BtnEdit,TCari);}
 }//GEN-LAST:event_BtnKeluarKeyPressed
+
+    private void BtnNosokomialActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BtnNosokomialActionPerformed
+        if (akses.getdata_HAIs()) {
+            NosokomialJasper.buka(this, DTPCari1.getDate(), "");
+        }
+    }//GEN-LAST:event_BtnNosokomialActionPerformed
 
     private void BtnPrintActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BtnPrintActionPerformed
         this.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
@@ -1401,6 +1346,7 @@ public final class DlgDataHAIs extends javax.swing.JDialog {
     private widget.Button BtnHapus;
     private widget.Button BtnKeluar;
     private widget.Button BtnPrint;
+    private widget.Button BtnNosokomial;
     private widget.Button BtnSimpan;
     private widget.TextBox CVL;
     private widget.CekBox ChkInput;
@@ -1478,6 +1424,89 @@ public final class DlgDataHAIs extends javax.swing.JDialog {
     private widget.panelisi panelGlass9;
     private widget.Table tbObat;
     // End of variables declaration//GEN-END:variables
+
+    private void tampilkanRincianPpi() {
+        if (!akses.getdata_HAIs() || !rincianPpiTermuat) return;
+        HaisLaporanPpi.Isian[] kolom = HaisLaporanPpi.Isian.values();
+        JTextField[] isian = new JTextField[kolom.length];
+        JPanel panel = new JPanel(new GridLayout(0, 2, 9, 5));
+        for (int i = 0; i < kolom.length; i++) {
+            JLabel label = new JLabel(kolom[i].label);
+            isian[i] = new JTextField(8);
+            if (rincianPpi[i] != null) isian[i].setText(rincianPpi[i].toString());
+            label.setLabelFor(isian[i]);
+            panel.add(label);
+            panel.add(isian[i]);
+        }
+        Object[] isi = {new JLabel("Ruangan " + nm_ruangan.getText() + "  |  " + Tanggal.getSelectedItem()),
+                new JLabel("Kosong untuk data belum tersedia. Isi 0 jika dipastikan nihil."),
+                panel};
+        while (JOptionPane.showConfirmDialog(this, isi, "Rincian Laporan PPI", JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
+            Integer[] angka = HaisLaporanPpi.kosong();
+            int i = 0;
+            try {
+                for (; i < angka.length; i++) {
+                    String teks = isian[i].getText().strip();
+                    if (!teks.isEmpty()) {
+                        if (!teks.matches("[0-9]+")) throw new NumberFormatException();
+                        angka[i] = Integer.valueOf(teks);
+                    }
+                }
+                rincianPpi = angka;
+                return;
+            } catch (NumberFormatException ex) {
+                JOptionPane.showMessageDialog(this, kolom[i].label + " harus berupa bilangan bulat 0 atau lebih.");
+            }
+        }
+    }
+
+    private void simpanPpi(boolean ganti) {
+        if (!akses.getdata_HAIs() || (ganti && !barisHaisDipilih())) return;
+        if (!rincianPpiTermuat) {
+            JOptionPane.showMessageDialog(this, "Rincian belum berhasil dimuat. Pilih ulang baris sebelum menyimpan.");
+            return;
+        }
+        if (kd_ruangan.getText().isBlank() || nm_ruangan.getText().isBlank()) {
+            Valid.textKosong(kd_ruangan, "ruangan");
+            return;
+        }
+        JTextField[] angka = {ETT, CVL, IVL, UC, VAP, IAD, PLEB, ISK, ILO, HAP, Tania, Scabies, TirahBaring, PsOperasi};
+        String[] label = {"ETT", "CVL", "IVL", "UC", "VAP", "IAD", "Plebitis", "ISK", "ILO", "HAP", "Tinea",
+                "Scabies", "Tirah Baring", "Pasien Operasi"};
+        for (int i = 0; i < angka.length; i++) {
+            if (angka[i].getText().isBlank()) {
+                Valid.textKosong(angka[i], label[i]);
+                return;
+            }
+        }
+        String[] data = {Valid.SetTgl(Tanggal.getSelectedItem() + ""), kd_ruangan.getText().strip(), nm_ruangan.getText(),
+            ETT.getText(), CVL.getText(), IVL.getText(), UC.getText(), VAP.getText(), IAD.getText(), PLEB.getText(),
+            ISK.getText(), ILO.getText(), HAP.getText(), Tania.getText(), Scabies.getText(),
+            Deku.getSelectedItem().toString(), Sputum.getText(), Darah.getText(), Urine.getText(), Antibiotik.getText(),
+            TirahBaring.getText(), PsOperasi.getText()};
+        try {
+            HaisLaporanPpi.simpan(data, rincianPpi, ganti ? nilaiBaris(0) : null, ganti ? nilaiBaris(1) : null);
+            Sequel.SimpanTrack((ganti ? "UBAH" : "SIMPAN") + " Data HAIs PPI | " + data[0] + " | " + data[1]);
+            tampil();
+            emptTeks();
+        } catch (SQLException e) {
+            gagalPpi(e);
+        }
+    }
+
+    private boolean barisHaisDipilih() {
+        return tbObat.getSelectedRow() >= 0 && !nilaiBaris(1).isBlank();
+    }
+
+    private String nilaiBaris(int kolom) {
+        return Objects.toString(tbObat.getValueAt(tbObat.getSelectedRow(), kolom), "");
+    }
+
+    private void gagalPpi(SQLException e) {
+        System.out.println("Data HAIs PPI: " + e.getMessage());
+        JOptionPane.showMessageDialog(this, HaisLaporanPpi.pesanGagal(e), "Data HAIs", JOptionPane.WARNING_MESSAGE);
+    }
 
     public void tampil() {
 Valid.tabelKosong(tabMode);
@@ -1624,6 +1653,9 @@ Valid.tabelKosong(tabMode);
     }
 
     public void emptTeks() {
+        rincianPpi = HaisLaporanPpi.kosong();
+        rincianPpiTermuat = true;
+        Deku.setSelectedItem("TIDAK");
         Tanggal.requestFocus();
         ETT.setText("0");
         CVL.setText("0");
@@ -1649,59 +1681,53 @@ Valid.tabelKosong(tabMode);
    
 
     private void getData() {
-        if(tbObat.getSelectedRow()!= -1){
-            kd_ruangan.setText(tbObat.getValueAt(tbObat.getSelectedRow(),1).toString());
-            nm_ruangan.setText(tbObat.getValueAt(tbObat.getSelectedRow(),2).toString());
-//            TPasien.setText(tbObat.getValueAt(tbObat.getSelectedRow(),3).toString());
-            ETT.setText(tbObat.getValueAt(tbObat.getSelectedRow(),3).toString());
-            CVL.setText(tbObat.getValueAt(tbObat.getSelectedRow(),4).toString());
-            IVL.setText(tbObat.getValueAt(tbObat.getSelectedRow(),5).toString());
-            UC.setText(tbObat.getValueAt(tbObat.getSelectedRow(),6).toString());
-            VAP.setText(tbObat.getValueAt(tbObat.getSelectedRow(),7).toString());
-            IAD.setText(tbObat.getValueAt(tbObat.getSelectedRow(),8).toString());
-            PLEB.setText(tbObat.getValueAt(tbObat.getSelectedRow(),9).toString());
-            ISK.setText(tbObat.getValueAt(tbObat.getSelectedRow(),10).toString());
-            ILO.setText(tbObat.getValueAt(tbObat.getSelectedRow(),11).toString());
-            HAP.setText(tbObat.getValueAt(tbObat.getSelectedRow(),12).toString());
-            Tania.setText(tbObat.getValueAt(tbObat.getSelectedRow(),13).toString());
-            Scabies.setText(tbObat.getValueAt(tbObat.getSelectedRow(),14).toString());
-            Deku.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),15).toString());
-            Sputum.setText(tbObat.getValueAt(tbObat.getSelectedRow(),16).toString());
-            Darah.setText(tbObat.getValueAt(tbObat.getSelectedRow(),17).toString());
-            Urine.setText(tbObat.getValueAt(tbObat.getSelectedRow(),18).toString());
-            Antibiotik.setText(tbObat.getValueAt(tbObat.getSelectedRow(),19).toString());
-            TirahBaring.setText(tbObat.getValueAt(tbObat.getSelectedRow(),20).toString());
-            PsOperasi.setText(tbObat.getValueAt(tbObat.getSelectedRow(),21).toString());
-//            Kamar.setText(tbObat.getValueAt(tbObat.getSelectedRow(),22).toString());
-            Valid.SetTgl(Tanggal,tbObat.getValueAt(tbObat.getSelectedRow(),0).toString());
+        if (!barisHaisDipilih()) return;
+        kd_ruangan.setText(nilaiBaris(1));
+        nm_ruangan.setText(nilaiBaris(2));
+        JTextField[] angka = {ETT, CVL, IVL, UC, VAP, IAD, PLEB, ISK, ILO, HAP, Tania, Scabies};
+        for (int i = 0; i < angka.length; i++) angka[i].setText(nilaiBaris(3 + i));
+        Deku.setSelectedItem(nilaiBaris(15));
+        Sputum.setText(nilaiBaris(16));
+        Darah.setText(nilaiBaris(17));
+        Urine.setText(nilaiBaris(18));
+        Antibiotik.setText(nilaiBaris(19));
+        TirahBaring.setText(nilaiBaris(20));
+        PsOperasi.setText(nilaiBaris(21));
+        Valid.SetTgl(Tanggal, nilaiBaris(0));
+        rincianPpi = HaisLaporanPpi.kosong();
+        rincianPpiTermuat = false;
+        try {
+            rincianPpi = HaisLaporanPpi.rincianHarian(nilaiBaris(0), nilaiBaris(1));
+            rincianPpiTermuat = true;
+        } catch (SQLException e) {
+            gagalPpi(e);
         }
     }
 
-    private void isRawat() {
-//         Sequel.cariIsi("select reg_periksa.no_rkm_medis from reg_periksa where reg_periksa.no_rawat='"+BangsalCari.getText()+"' ",BangsalCari);
-    }
-
-    private void isPsien() {
-//        Sequel.cariIsi("select pasien.nm_pasien from pasien where pasien.no_rkm_medis='"+BangsalCari.getText()+"' ",BangsalCari);
-    }
-    
     public void setNoRm(String norwt, Date tgl1, Date tgl2) {
-        kd_ruangan.setText(norwt);
-        TCari.setText(norwt);
         DTPCari1.setDate(tgl1);
         DTPCari2.setDate(tgl2);
-        isRawat();
-        isPsien();              
+        String kode = "", nama = "";
+        try (PreparedStatement cari = koneksi.prepareStatement(
+                "SELECT b.kd_bangsal,b.nm_bangsal FROM kamar_inap i JOIN kamar k ON k.kd_kamar=i.kd_kamar"
+                + " JOIN bangsal b ON b.kd_bangsal=k.kd_bangsal WHERE i.no_rawat=?"
+                + " ORDER BY i.tgl_masuk DESC,i.jam_masuk DESC LIMIT 1")) {
+            cari.setString(1, norwt);
+            try (ResultSet ruang = cari.executeQuery()) {
+                if (ruang.next()) {
+                    kode = ruang.getString(1);
+                    nama = Objects.toString(ruang.getString(2), "");
+                }
+            }
+        } catch (SQLException e) {
+            gagalPpi(e);
+        }
+        kd_ruangan.setText(kode);
+        nm_ruangan.setText(nama);
+        TCari.setText(nama);
         ChkInput.setSelected(true);
-//        isForm();
-//        norawatibu=Sequel.cariIsi("select ranap_gabung.no_rawat from ranap_gabung where ranap_gabung.no_rawat2=?",kdgudang.getText());
-//        if(!norawatibu.equals("")){
-//            kdgudang.setText(Sequel.cariIsi("select ifnull(kamar_inap.kd_kamar,'') from kamar_inap where kamar_inap.no_rawat=? order by kamar_inap.tgl_masuk desc limit 1",norawatibu));
-//        }else{
-//            kdgudang.setText(Sequel.cariIsi("select ifnull(kamar_inap.kd_kamar,'') from kamar_inap where kamar_inap.no_rawat=? order by kamar_inap.tgl_masuk desc limit 1",kdgudang.getText()));
-//        }
     }
-    
+
     private void isForm(){
         if(ChkInput.isSelected()==true){
             ChkInput.setVisible(false);
@@ -1718,7 +1744,10 @@ Valid.tabelKosong(tabMode);
     
     public void isCek(){
         BtnSimpan.setEnabled(akses.getdata_HAIs());
+        BtnEdit.setEnabled(akses.getdata_HAIs());
+        btnRincianPpi.setEnabled(akses.getdata_HAIs());
         BtnHapus.setEnabled(akses.getdata_HAIs());
+        BtnNosokomial.setEnabled(akses.getdata_HAIs());
         BtnPrint.setEnabled(akses.getdata_HAIs());        
     }
 

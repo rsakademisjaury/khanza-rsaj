@@ -1,5 +1,8 @@
 package permintaan;
 
+import fungsi.KoreksiRme.JenisKlinis;
+import java.util.List;
+import widget.PenandaKoreksi;
 import fungsi.MetadataBerkas;
 import fungsi.WarnaTable;
 import fungsi.batasInput;
@@ -58,6 +61,7 @@ import rekammedis.RMRiwayatPerawatan;
  */
 public class DlgJawabanKonsultasiMedik extends javax.swing.JDialog {
     private final DefaultTableModel tabMode;
+    private final PenandaKoreksi.Klinis koreksi;
     private Connection koneksi=koneksiDB.condb();
     private sekuel Sequel=new sekuel();
     private validasi Valid=new validasi();
@@ -142,6 +146,12 @@ public class DlgJawabanKonsultasiMedik extends javax.swing.JDialog {
             }
         }
         tbObat.setDefaultRenderer(Object.class, new WarnaTable());
+        koreksi = new PenandaKoreksi.Klinis(this, tbObat, 0, 1,
+                JenisKlinis.KONSULTASI, "Konsultasi Medik", Map.ofEntries(
+                        Map.entry("diagnosa_kerja", DiagnosaKerja),
+                        Map.entry("uraian_konsultasi", UraianKonsultasi),
+                        Map.entry("jawaban_diagnosa_kerja", JawabanDiagnosaKerja),
+                        Map.entry("jawaban_uraian_jawaban", JawabanKonsultasi)));
 
         NoRw.setDocument(new batasInput((byte)17).getKata(NoRw));
         NoPermintaan.setDocument(new batasInput((byte)20).getKata(NoPermintaan));
@@ -1730,6 +1740,7 @@ private void ChkInputActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRS
                 NoPermintaanJawaban.setText(NoPermintaan.getText());
                 adjustWindowInputToAvailableScreen(); // Panggil metode untuk menyesuaikan ukuran form
                 WindowInput.setAlwaysOnTop(false);
+                koreksi.tampilkan();
                 WindowInput.setVisible(true);
                 JawabanDiagnosaKerja.requestFocus();
             } else {
@@ -1737,6 +1748,7 @@ private void ChkInputActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRS
                     NoPermintaanJawaban.setText(NoPermintaan.getText());
                     adjustWindowInputToAvailableScreen(); // Panggil metode untuk menyesuaikan ukuran form
                     WindowInput.setAlwaysOnTop(false);
+                    koreksi.tampilkan();
                     WindowInput.setVisible(true);
                     JawabanDiagnosaKerja.requestFocus();
                 } else {
@@ -1925,23 +1937,12 @@ private void adjustWindowInputToAvailableScreen() {
     } else if(KdDokter.getText().equals(KdDokterDikonsuli.getText())){
         JOptionPane.showMessageDialog(WindowInput, "Maaf, Dokter yang dikonsuli jangan diri sendiri...!");
     } else {
-        if(Sequel.menyimpantf("jawaban_konsultasi_medik", "?,?,?,?", 4, new String[]{
-                NoPermintaan.getText(), Valid.SetTgl(TanggalJawab.getSelectedItem()+"")+" "+TanggalJawab.getSelectedItem().toString().substring(11,19), JawabanDiagnosaKerja.getText(), JawabanKonsultasi.getText()
-            }, "no_permintaan=?", "tanggal=?,diagnosa_kerja=?,uraian_jawaban=?", 4, new String[]{
-                Valid.SetTgl(TanggalJawab.getSelectedItem()+"")+" "+TanggalJawab.getSelectedItem().toString().substring(11,19), JawabanDiagnosaKerja.getText(), Valid.KarakterHaram(JawabanKonsultasi.getText()), NoPermintaan.getText()
-            }) == true) {
-            JOptionPane.showMessageDialog(WindowInput, "Jawaban konsul berhasil tersimpan");
-
-            // Menutup dialog WindowInput setelah dialog konfirmasi tampil
-            SwingUtilities.invokeLater(() -> WindowInput.dispose());
-        } else {
-            JOptionPane.showMessageDialog(WindowInput, "Maaf, gagal menyimpan atau mengedit jawaban konsultasi medik...!!!");
-        }
-        R2.setSelected(true);
-        tampil();
-        emptTeks();
+        String tanggal = Valid.SetTgl(TanggalJawab.getSelectedItem() + "") + " "
+                + TanggalJawab.getSelectedItem().toString().substring(11, 19);
+        simpanJawabanKlinis(NoPermintaanJawaban.getText().trim(), tanggal,
+                JawabanDiagnosaKerja.getText(), Valid.KarakterHaram(JawabanKonsultasi.getText()));
     }
-    
+
 //        //AUTO UPLOAD permintaan
 //        Random rand = new Random();
 //        int randomNumber = rand.nextInt(100) + 1;
@@ -2173,6 +2174,7 @@ private void adjustWindowInputToAvailableScreen() {
     // atur ukuran & tampilkan
     adjustWindowInputToAvailableScreen();
     WindowInput.setAlwaysOnTop(false);
+    koreksi.tampilkan();
     WindowInput.setVisible(true);
     JawabanDiagnosaKerja.requestFocus();
     }//GEN-LAST:event_BtnLihatJawabanKonsulActionPerformed
@@ -2507,6 +2509,7 @@ public void emptTeks() {
             JawabanKonsultasi.setText(tbObat.getValueAt(tbObat.getSelectedRow(),18).toString());
             Valid.SetTgl2(TanggalPermintaan,tbObat.getValueAt(tbObat.getSelectedRow(),8).toString());
             Valid.SetTgl2(TanggalJawab,tbObat.getValueAt(tbObat.getSelectedRow(),16).toString());
+            koreksi.tampilkan();
         }
     }
     
@@ -2605,12 +2608,38 @@ private boolean cekDokterMPP(String kodeDokter) {
     }
 
     private void ganti() {
-        if(Sequel.mengedittf("konsultasi_medik","no_permintaan=?","no_permintaan=?,no_rawat=?,tanggal=?,jenis_permintaan=?,kd_dokter=?,kd_dokter_dikonsuli=?,diagnosa_kerja=?,uraian_konsultasi=?",9,new String[]{
-                NoPermintaan.getText(),NoRw.getText(),Valid.SetTgl(TanggalPermintaan.getSelectedItem()+"")+" "+TanggalPermintaan.getSelectedItem().toString().substring(11,19),
-                Permintaan.getSelectedItem().toString(),KdDokter.getText(),KdDokterDikonsuli.getText(),DiagnosaKerja.getText(),UraianKonsultasi.getText(),tbObat.getValueAt(tbObat.getSelectedRow(),0).toString()
-             })==true){
-                tampil();
-                emptTeks();
+        String id = koreksi.kunci();
+        if (id == null || !id.equals(NoPermintaan.getText())) {
+            JOptionPane.showMessageDialog(this, "Pilih kembali permintaan yang akan dikoreksi.");
+            return;
+        }
+        boolean bolehUbahTerjawab = List.of("Admin Utama", "20031546B", "20101731").contains(akses.getkode());
+        String tanggal = Valid.SetTgl(TanggalPermintaan.getSelectedItem() + "") + " "
+                + TanggalPermintaan.getSelectedItem().toString().substring(11, 19);
+        if (koreksi.simpan(id, List.of(
+                koreksi.isian("no_rawat", 1, NoRw),
+                koreksi.isian("tanggal", 8, false, tanggal),
+                koreksi.isian("jenis_permintaan", 9, false, Permintaan.getSelectedItem().toString()),
+                koreksi.isian("kd_dokter", 10, KdDokter),
+                koreksi.isian("kd_dokter_dikonsuli", 12, KdDokterDikonsuli),
+                koreksi.isian("diagnosa_kerja", 14, DiagnosaKerja),
+                koreksi.isian("uraian_konsultasi", 15, UraianKonsultasi)), bolehUbahTerjawab)) {
+            tampil();
+            emptTeks();
+        }
+    }
+
+    private void simpanJawabanKlinis(String id, String tanggal, String diagnosa, String uraian) {
+        if (!id.equals(NoPermintaan.getText())) {
+            JOptionPane.showMessageDialog(WindowInput, "Pilih kembali permintaan yang akan dijawab.");
+            return;
+        }
+        if (koreksi.simpanJawaban(WindowInput, id, tanggal, diagnosa, uraian)) {
+            JOptionPane.showMessageDialog(WindowInput, "Jawaban konsul berhasil tersimpan");
+            WindowInput.dispose();
+            R2.setSelected(true);
+            tampil();
+            emptTeks();
         }
     }
     

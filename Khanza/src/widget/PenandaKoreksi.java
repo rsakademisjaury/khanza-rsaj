@@ -324,7 +324,7 @@ public final class PenandaKoreksi<E, K> {
 
     private static void catatKesalahan(String aksi, Throwable e) {
         String rincian = e instanceof SQLException ? ((SQLException) e).getSQLState() : e.getClass().getSimpleName();
-        System.err.println("Koreksi SOAP gagal " + aksi + " (" + rincian + ")");
+        System.err.println("Koreksi gagal " + aksi + " (" + rincian + ")");
     }
 
     private static class Rentang {
@@ -419,6 +419,116 @@ public final class PenandaKoreksi<E, K> {
                     return hasil;
                 }
             };
+
+    /** Pemetaan daftar dan dialog yang dapat dipakai oleh form klinis. */
+    public static final class Klinis {
+        private final Component induk;
+        private final JTable tabel;
+        private final int kolomKunci;
+        private final String judul;
+        private final KoreksiRme.JenisKlinis jenis;
+        private final PenandaKoreksi<String, String> penanda;
+
+        public Klinis(Component induk, JTable tabel, int kolomKunci, int kolomNoRawat,
+                KoreksiRme.JenisKlinis jenis, String judul, Map<String, JTextComponent> editor) {
+            this.induk = induk;
+            this.tabel = tabel;
+            this.kolomKunci = kolomKunci;
+            this.jenis = jenis;
+            this.judul = judul;
+            penanda = new PenandaKoreksi<>(induk, tabel, "Riwayat koreksi " + judul, this::kunci, editor,
+                    id -> KoreksiRme.bacaPenanda(jenis.tabel, id),
+                    (id, kolom) -> KoreksiRme.bacaRiwayat(jenis.tabel, id, kolom));
+            penanda.pasangPenandaDaftar(kolomNoRawat,
+                    baris -> Objects.toString(tabel.getModel().getValueAt(baris, kolomKunci), null),
+                    daftar -> KoreksiRme.bacaDaftarTerkoreksi(jenis.tabel, daftar));
+        }
+
+        public String kunci() {
+            String kunci = nilaiTabel(kolomKunci);
+            return kunci.isEmpty() ? null : kunci;
+        }
+
+        public String nilaiTabel(int indeks) {
+            int baris = tabel.getSelectedRow();
+            return baris < 0 ? "" : Objects.toString(
+                    tabel.getModel().getValueAt(tabel.convertRowIndexToModel(baris), indeks), "");
+        }
+
+        public KoreksiRme.IsianKlinis isian(String kolom, int indeks, JTextComponent editor) {
+            return isian(kolom, indeks, editor instanceof javax.swing.JTextArea, editor.getText());
+        }
+
+        public KoreksiRme.IsianKlinis isian(String kolom, int indeks, boolean narasi, String teks) {
+            return new KoreksiRme.IsianKlinis(kolom, tabel.getModel().getColumnName(indeks), narasi,
+                    nilaiTabel(indeks), teks);
+        }
+
+        public boolean simpan(String id, List<KoreksiRme.IsianKlinis> isian, boolean bolehUbahPermintaanTerjawab) {
+            return koreksi(induk, id, KoreksiRme.adaPerubahanKlinis(isian),
+                    (akun, ip, alasan) -> KoreksiRme.simpanKlinis(jenis, id, isian, akun, ip, alasan,
+                            bolehUbahPermintaanTerjawab));
+        }
+
+        public boolean simpanJawaban(Component indukDialog, String id, String tanggal, String diagnosa,
+                String uraian) {
+            if (id.isBlank() || !id.equals(kunci())) {
+                JOptionPane.showMessageDialog(indukDialog, "Pilih kembali permintaan yang akan dijawab.");
+                return false;
+            }
+            boolean sudahAda = !nilaiTabel(16).isBlank();
+            List<KoreksiRme.IsianKlinis> isian = List.of(
+                    isian("tanggal", 16, false, tanggal),
+                    isian("diagnosa_kerja", 17, true, diagnosa),
+                    isian("uraian_jawaban", 18, true, uraian));
+            if (sudahAda) {
+                return koreksi(indukDialog, id, KoreksiRme.adaPerubahanKlinis(isian),
+                        (akun, ip, alasan) -> KoreksiRme.simpanJawabanKonsultasi(id, true, isian, akun, ip, alasan));
+            }
+            try {
+                return KoreksiRme.simpanJawabanKonsultasi(id, false, isian, akses.getkode(), akses.getalamatip(), null);
+            } catch (KoreksiRme.CatatanBerubah e) {
+                JOptionPane.showMessageDialog(indukDialog, e.getMessage());
+            } catch (SQLException e) {
+                catatKesalahan("menyimpan jawaban konsultasi", e);
+                JOptionPane.showMessageDialog(indukDialog, "Jawaban konsultasi gagal disimpan. Periksa data dan koneksi.");
+            }
+            return false;
+        }
+
+        @FunctionalInterface
+        public interface SimpanKoreksi {
+            boolean jalankan(String akun, String ip, String alasan) throws SQLException;
+        }
+
+        public boolean koreksi(Component indukDialog, String id, boolean berubah, SimpanKoreksi tindakan) {
+            if (id == null || !Objects.equals(id, kunci())) return false;
+            if (!berubah) {
+                JOptionPane.showMessageDialog(indukDialog, "Belum ada perubahan pada catatan.");
+                return false;
+            }
+            String akun = akses.getkode();
+            String alasan = DialogRiwayatKoreksi.mintaAlasan(indukDialog, judul);
+            if (alasan == null || !Objects.equals(id, kunci()) || !Objects.equals(akun, akses.getkode())) {
+                return false;
+            }
+            try {
+                boolean tersimpan = tindakan.jalankan(akun, akses.getalamatip(), alasan);
+                return tersimpan;
+            } catch (KoreksiRme.CatatanBerubah e) {
+                JOptionPane.showMessageDialog(indukDialog, e.getMessage(), "Koreksi " + judul, JOptionPane.WARNING_MESSAGE);
+            } catch (SQLException | IllegalArgumentException e) {
+                catatKesalahan("menyimpan " + judul, e);
+                JOptionPane.showMessageDialog(indukDialog, "Koreksi gagal disimpan. Periksa isian dan tabel riwayat.",
+                        "Koreksi " + judul, JOptionPane.ERROR_MESSAGE);
+            }
+            return false;
+        }
+
+        public void tampilkan() {
+            penanda.tampilkan();
+        }
+    }
 
     /** Pemetaan input dan penyimpanan SOAP untuk penanda koreksi bersama. */
     public static final class Soap {

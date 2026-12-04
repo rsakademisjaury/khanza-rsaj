@@ -11,6 +11,10 @@
 
 package rekammedis;
 
+import fungsi.KoreksiRme;
+import fungsi.KoreksiRme.JenisKlinis;
+import java.util.List;
+import widget.PenandaKoreksi;
 import freehand.DlgTTDPasien;
 import fungsi.MetadataBerkas;
 import fungsi.WarnaTable;
@@ -77,6 +81,7 @@ public final class RMDataResumePasien extends javax.swing.JDialog {
     akses aksesInstance = new akses();
     
     private final DefaultTableModel tabMode;
+    private final PenandaKoreksi.Klinis koreksi;
     private Connection koneksi=koneksiDB.condb();
     private sekuel Sequel=new sekuel();
     private validasi Valid=new validasi();
@@ -181,6 +186,22 @@ public final class RMDataResumePasien extends javax.swing.JDialog {
             }
         }
         tbObat.setDefaultRenderer(Object.class, new WarnaTable());
+        koreksi = new PenandaKoreksi.Klinis(this, tbObat, 1, 1,
+                JenisKlinis.RESUME_RALAN, "Resume Rawat Jalan", Map.ofEntries(
+                        Map.entry("keluhan_utama", Keluhan),
+                        Map.entry("jalannya_penyakit", JalannyaPenyakit),
+                        Map.entry("pemeriksaan_penunjang", PemeriksaanPenunjang),
+                        Map.entry("hasil_laborat", HasilLaborat),
+                        Map.entry("diagnosa_utama", DiagnosaUtama),
+                        Map.entry("diagnosa_sekunder", DiagnosaSekunder1),
+                        Map.entry("diagnosa_sekunder2", DiagnosaSekunder2),
+                        Map.entry("diagnosa_sekunder3", DiagnosaSekunder3),
+                        Map.entry("diagnosa_sekunder4", DiagnosaSekunder4),
+                        Map.entry("prosedur_utama", ProsedurUtama),
+                        Map.entry("prosedur_sekunder", ProsedurSekunder1),
+                        Map.entry("prosedur_sekunder2", ProsedurSekunder2),
+                        Map.entry("prosedur_sekunder3", ProsedurSekunder3),
+                        Map.entry("obat_pulang", Obat2an)));
 
         TNoRw.setDocument(new batasInput((byte)17).getKata(TNoRw));
         Keluhan.setDocument(new batasInput((int)2000).getKata(Keluhan));
@@ -2710,6 +2731,7 @@ if(tbObat.getSelectedRow()>-1){
             KodeProsedurSekunder3.setText(tbObat.getValueAt(tbObat.getSelectedRow(),28).toString());  
             Obat2an.setText(tbObat.getValueAt(tbObat.getSelectedRow(),29).toString());    
             TNoSEP.setText(tbObat.getValueAt(tbObat.getSelectedRow(),30).toString());    
+            koreksi.tampilkan();
         }
     }
 
@@ -2944,16 +2966,39 @@ if(tbObat.getSelectedRow()>-1){
 }
 
     private void ganti() {
-        if(Sequel.mengedittf("resume_pasien","no_rawat=?","no_rawat=?,kd_dokter=?,keluhan_utama=?,jalannya_penyakit=?,pemeriksaan_penunjang=?,hasil_laborat=?,diagnosa_utama=?,kd_diagnosa_utama=?,diagnosa_sekunder=?,kd_diagnosa_sekunder=?,diagnosa_sekunder2=?,kd_diagnosa_sekunder2=?,diagnosa_sekunder3=?,kd_diagnosa_sekunder3=?,diagnosa_sekunder4=?,kd_diagnosa_sekunder4=?,prosedur_utama=?,kd_prosedur_utama=?,prosedur_sekunder=?,kd_prosedur_sekunder=?,prosedur_sekunder2=?,kd_prosedur_sekunder2=?,prosedur_sekunder3=?,kd_prosedur_sekunder3=?,kondisi_pulang=?,obat_pulang=?",27,new String[]{
-                TNoRw.getText(),KodeDokter.getText(),Keluhan.getText(),JalannyaPenyakit.getText(),PemeriksaanPenunjang.getText(),HasilLaborat.getText(), 
-                DiagnosaUtama.getText(),KodeDiagnosaUtama.getText(),DiagnosaSekunder1.getText(),KodeDiagnosaSekunder1.getText(),DiagnosaSekunder2.getText(), 
-                KodeDiagnosaSekunder2.getText(),DiagnosaSekunder3.getText(),KodeDiagnosaSekunder3.getText(),DiagnosaSekunder4.getText(),KodeDiagnosaSekunder4.getText(), 
-                ProsedurUtama.getText(),KodeProsedurUtama.getText(),ProsedurSekunder1.getText(),KodeProsedurSekunder1.getText(),ProsedurSekunder2.getText(), 
-                KodeProsedurSekunder2.getText(),ProsedurSekunder3.getText(),KodeProsedurSekunder3.getText(),Kondisi.getSelectedItem().toString(),Obat2an.getText(),
-                tbObat.getValueAt(tbObat.getSelectedRow(),1).toString()
-            })==true){
-               tampil();
-               emptTeks();
+        String noRawat = koreksi.kunci();
+        if (noRawat == null || !noRawat.equals(TNoRw.getText())) {
+            JOptionPane.showMessageDialog(this, "Pilih kembali resume yang akan dikoreksi.");
+            return;
+        }
+        if (koreksi.simpan(noRawat, List.of(
+                koreksi.isian("kd_dokter", 4, KodeDokter),
+                koreksi.isian("keluhan_utama", 7, Keluhan),
+                koreksi.isian("jalannya_penyakit", 8, JalannyaPenyakit),
+                koreksi.isian("pemeriksaan_penunjang", 9, PemeriksaanPenunjang),
+                koreksi.isian("hasil_laborat", 10, HasilLaborat),
+                koreksi.isian("diagnosa_utama", 11, DiagnosaUtama),
+                koreksi.isian("kd_diagnosa_utama", 12, KodeDiagnosaUtama),
+                koreksi.isian("diagnosa_sekunder", 13, DiagnosaSekunder1),
+                koreksi.isian("kd_diagnosa_sekunder", 14, KodeDiagnosaSekunder1),
+                koreksi.isian("diagnosa_sekunder2", 15, DiagnosaSekunder2),
+                koreksi.isian("kd_diagnosa_sekunder2", 16, KodeDiagnosaSekunder2),
+                koreksi.isian("diagnosa_sekunder3", 17, DiagnosaSekunder3),
+                koreksi.isian("kd_diagnosa_sekunder3", 18, KodeDiagnosaSekunder3),
+                koreksi.isian("diagnosa_sekunder4", 19, DiagnosaSekunder4),
+                koreksi.isian("kd_diagnosa_sekunder4", 20, KodeDiagnosaSekunder4),
+                koreksi.isian("prosedur_utama", 21, ProsedurUtama),
+                koreksi.isian("kd_prosedur_utama", 22, KodeProsedurUtama),
+                koreksi.isian("prosedur_sekunder", 23, ProsedurSekunder1),
+                koreksi.isian("kd_prosedur_sekunder", 24, KodeProsedurSekunder1),
+                koreksi.isian("prosedur_sekunder2", 25, ProsedurSekunder2),
+                koreksi.isian("kd_prosedur_sekunder2", 26, KodeProsedurSekunder2),
+                koreksi.isian("prosedur_sekunder3", 27, ProsedurSekunder3),
+                koreksi.isian("kd_prosedur_sekunder3", 28, KodeProsedurSekunder3),
+                koreksi.isian("kondisi_pulang", 6, false, Kondisi.getSelectedItem().toString()),
+                koreksi.isian("obat_pulang", 29, Obat2an)), false)) {
+            tampil();
+            emptTeks();
         }
     }
 
