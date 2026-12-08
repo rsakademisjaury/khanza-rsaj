@@ -34,10 +34,14 @@ import java.io.FileWriter;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import javax.swing.JOptionPane;
 import javax.swing.JTable;
 import javax.swing.Timer;
@@ -800,10 +804,13 @@ private void ChkJlnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:
     }//GEN-LAST:event_BtnSimpanKeyPressed
 
     private void BtnSimpanActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BtnSimpanActionPerformed
-        jml=0;
-        for(i=0;i<tbPemeriksaan.getRowCount();i++){
-            if(tbPemeriksaan.getValueAt(i,0).toString().equals("true")){
-                jml++;
+        if(tbPemeriksaan.isEditing() && !tbPemeriksaan.getCellEditor().stopCellEditing()){
+            return;
+        }
+        Map<String, String> tindakan = new LinkedHashMap<>();
+        for(int baris=0;baris<tbPemeriksaan.getRowCount();baris++){
+            if(Boolean.TRUE.equals(tbPemeriksaan.getValueAt(baris,0))){
+                tindakan.put(tbPemeriksaan.getValueAt(baris,1).toString(),tbPemeriksaan.getValueAt(baris,2).toString());
             }
         }
         if(TNoRw.getText().equals("")||TNoRM.getText().equals("")||TPasien.getText().equals("")){
@@ -814,30 +821,19 @@ private void ChkJlnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:
             Valid.textKosong(InformasiTambahan,"Informasi Tambahan");
         }else if(DiagnosisKlinis.getText().equals("")){
             Valid.textKosong(DiagnosisKlinis,"Diagnosis Klinis");
-        }else if(tabMode.getRowCount()==0){
+        }else if(tindakan.isEmpty()){
             Valid.textKosong(TCariPeriksa,"Data Permintaan");
-        }else if(jml==0){
-            Valid.textKosong(TCariPeriksa,"Data Permintaan");
-        }else if(jml>1){
-            JOptionPane.showMessageDialog(rootPane,
-                    "Maaf, untuk keperluan satu sehat 1 permintaan hanya dibolehkan 1 pemeriksaan,\n"+
-                    "silahkan membuat permintaan baru untuk pemeriksaan berikutnya.");
-            TCariPeriksa.requestFocus();
         }else{
             jmlparsial=0;
             if(aktifkanparsial.equals("yes")){
                 jmlparsial=Sequel.cariInteger("select count(set_input_parsial.kd_pj) from set_input_parsial where set_input_parsial.kd_pj=?",Penjab.getText());
             }
-            if(jmlparsial>0){    
-                simpan(); 
+            if(jmlparsial==0 && Sequel.cariRegistrasi(TNoRw.getText())>0){
+                JOptionPane.showMessageDialog(rootPane,"Data billing sudah terverifikasi, data tidak boleh dihapus.\nSilahkan hubungi bagian kasir/keuangan ..!!");
+                TCariPeriksa.requestFocus();
             }else{
-                if(Sequel.cariRegistrasi(TNoRw.getText())>0){
-                    JOptionPane.showMessageDialog(rootPane,"Data billing sudah terverifikasi, data tidak boleh dihapus.\nSilahkan hubungi bagian kasir/keuangan ..!!");
-                    TCariPeriksa.requestFocus();
-                }else{
-                    simpan();              
-                }
-            }   
+                simpan(tindakan);
+            }
         }
     }//GEN-LAST:event_BtnSimpanActionPerformed
 
@@ -1344,7 +1340,7 @@ private void ChkJlnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:
 //        Valid.autoNomer3("select ifnull(MAX(CONVERT(RIGHT(permintaan_radiologi.noorder,4),signed)),0) from permintaan_radiologi where permintaan_radiologi.tgl_permintaan='"+Valid.SetTgl(Tanggal.getSelectedItem()+"")+"' ","PR"+Valid.SetTgl(Tanggal.getSelectedItem()+"").replaceAll("-",""),4,TNoPermintaan);           
     }
 
-    private void simpan() {
+    private void simpan(Map<String, String> tindakan) {
 //        int reply = JOptionPane.showConfirmDialog(rootPane,"Eeiiiiiits, udah bener belum data yang mau disimpan..??","Konfirmasi",JOptionPane.YES_NO_OPTION);
 //        if (reply == JOptionPane.YES_OPTION) {
 //            ChkJln.setSelected(false);
@@ -1430,131 +1426,84 @@ private void ChkJlnActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:
 //            ChkJln.setSelected(true);            
 //        }
 
-// MODIF MUSTAFA
+        Optional<Set<String>> validasi = ValidasiPermintaanRadiologi.konfirmasi(
+                rootPane, koneksi, TNoRw.getText(), tindakan, false);
+        if(!validasi.isPresent()){
+            return;
+        }
+        Set<String> diizinkan = validasi.get();
+        for(int baris=0;baris<tbPemeriksaan.getRowCount();baris++){
+            if(!diizinkan.contains(tbPemeriksaan.getValueAt(baris,1).toString())){
+                tbPemeriksaan.setValueAt(false,baris,0);
+            }
+        }
+        if(diizinkan.size()>1){
+            JOptionPane.showMessageDialog(rootPane,
+                    "Maaf, untuk keperluan satu sehat 1 permintaan hanya dibolehkan 1 pemeriksaan,\n"+
+                    "silahkan membuat permintaan baru untuk pemeriksaan berikutnya.");
+            TCariPeriksa.requestFocus();
+            return;
+        }
 
-    int reply = JOptionPane.showConfirmDialog(rootPane, "Eeiiiiiits, udah bener belum data yang mau disimpan..??", "Konfirmasi", JOptionPane.YES_NO_OPTION);
-    if (reply == JOptionPane.YES_OPTION) {
+        int jawaban = JOptionPane.showConfirmDialog(rootPane, "Eeiiiiiits, udah bener belum data yang mau disimpan..??",
+                "Konfirmasi", JOptionPane.YES_NO_OPTION);
+        if(jawaban!=JOptionPane.YES_OPTION){
+            return;
+        }
+
+        String tanggal = Valid.SetTgl(Tanggal.getSelectedItem()+"");
+        String jam = CmbJam.getSelectedItem()+":"+CmbMenit.getSelectedItem()+":"+CmbDetik.getSelectedItem();
+        String kode = diizinkan.iterator().next();
         ChkJln.setSelected(false);
         try {
             koneksi.setAutoCommit(false);
-
-            // Cek jika TNoPermintaan kosong, maka generate nomor permintaan
-            if (TNoPermintaan.getText().trim().isEmpty()) {
-                Valid.autoNomer3(
-                    "select ifnull(MAX(CONVERT(RIGHT(permintaan_radiologi.noorder,4),signed)),0) from permintaan_radiologi where permintaan_radiologi.tgl_permintaan='" + Valid.SetTgl(Tanggal.getSelectedItem() + "") + "' ",
-                    "PR" + Valid.SetTgl(Tanggal.getSelectedItem() + "").replaceAll("-", ""), 4, TNoPermintaan
-                );
-            }
-
-            // Simpan data ke tabel permintaan_radiologi
-            if (Sequel.menyimpantf2("permintaan_radiologi", "?,?,?,?,?,?,?,?,?,?,?,?", "No.Permintaan", 12, new String[] {
-                    TNoPermintaan.getText(), TNoRw.getText(), Valid.SetTgl(Tanggal.getSelectedItem() + ""),
-                    CmbJam.getSelectedItem() + ":" + CmbMenit.getSelectedItem() + ":" + CmbDetik.getSelectedItem(),
-                    "0000-00-00", "00:00:00", "0000-00-00", "00:00:00", KodePerujuk.getText(), status.replaceAll("R", "r"),
-                    InformasiTambahan.getText(), DiagnosisKlinis.getText()
-                }) == true) {
-
-                // Simpan data pemeriksaan radiologi
-                for (i = 0; i < tbPemeriksaan.getRowCount(); i++) {
-                    if (tbPemeriksaan.getValueAt(i, 0).toString().equals("true")) {
-                        Sequel.menyimpan2("permintaan_pemeriksaan_radiologi", "?,?,?", "pemeriksaan lab", 3, new String[] {
-                            TNoPermintaan.getText(), tbPemeriksaan.getValueAt(i, 1).toString(), "Belum"
-                        });
+            String nomorTersimpan = null;
+            try {
+                for(int percobaan=0;percobaan<4;percobaan++){
+                    String nomor = Valid.autoNomer3(
+                            "select ifnull(MAX(CONVERT(RIGHT(noorder,4),signed)),0) from permintaan_radiologi where tgl_permintaan='"+tanggal+"'",
+                            "PR"+tanggal.replace("-",""),4);
+                    if(nomor.isEmpty()){
+                        break;
                     }
+                    if(!Sequel.menyimpantf2("permintaan_radiologi","?,?,?,?,?,?,?,?,?,?,?,?","No.Permintaan",12,new String[]{
+                            nomor,TNoRw.getText(),tanggal,jam,"0000-00-00","00:00:00","0000-00-00","00:00:00",
+                            KodePerujuk.getText(),status.replace("R","r"),InformasiTambahan.getText(),DiagnosisKlinis.getText()
+                    })){
+                        koneksi.rollback();
+                        continue;
+                    }
+                    if(!Sequel.menyimpantf2("permintaan_pemeriksaan_radiologi","?,?,?","Pemeriksaan Radiologi",3,new String[]{
+                            nomor,kode,"Belum"
+                    })){
+                        break;
+                    }
+                    koneksi.commit();
+                    nomorTersimpan = nomor;
+                    break;
                 }
-
+            } finally {
+                if(nomorTersimpan==null){
+                    koneksi.rollback();
+                }
+                koneksi.setAutoCommit(true);
+            }
+            if(nomorTersimpan!=null){
+                TNoPermintaan.setText(nomorTersimpan);
                 isReset();
                 emptTeks();
-            } else {
-                // Jika proses simpan gagal, coba lagi dengan generate nomor dan simpan data                
-                if (TNoPermintaan.getText().trim().isEmpty()) {
-                    Valid.autoNomer3(
-                        "select ifnull(MAX(CONVERT(RIGHT(permintaan_radiologi.noorder,4),signed)),0) from permintaan_radiologi where permintaan_radiologi.tgl_permintaan='" + Valid.SetTgl(Tanggal.getSelectedItem() + "") + "' ",
-                        "PR" + Valid.SetTgl(Tanggal.getSelectedItem() + "").replaceAll("-", ""), 4, TNoPermintaan
-                    );
-                }
-
-                if (Sequel.menyimpantf2("permintaan_radiologi", "?,?,?,?,?,?,?,?,?,?,?,?", "No.Permintaan", 12, new String[] {
-                        TNoPermintaan.getText(), TNoRw.getText(), Valid.SetTgl(Tanggal.getSelectedItem() + ""),
-                        CmbJam.getSelectedItem() + ":" + CmbMenit.getSelectedItem() + ":" + CmbDetik.getSelectedItem(),
-                        "0000-00-00", "00:00:00", "0000-00-00", "00:00:00", KodePerujuk.getText(), status.replaceAll("R", "r"),
-                        InformasiTambahan.getText(), DiagnosisKlinis.getText()
-                    }) == true) {
-                    for (i = 0; i < tbPemeriksaan.getRowCount(); i++) {
-                        if (tbPemeriksaan.getValueAt(i, 0).toString().equals("true")) {
-                            Sequel.menyimpan2("permintaan_pemeriksaan_radiologi", "?,?,?", "pemeriksaan lab", 3, new String[] {
-                                TNoPermintaan.getText(), tbPemeriksaan.getValueAt(i, 1).toString(), "Belum"
-                            });
-                        }
-                    }
-                    isReset();
-                    emptTeks();
-                } else {
-                    // Coba lagi dengan generate nomor dan simpan data
-                    if (TNoPermintaan.getText().trim().isEmpty()) {
-                    Valid.autoNomer3(
-                            "select ifnull(MAX(CONVERT(RIGHT(permintaan_radiologi.noorder,4),signed)),0) from permintaan_radiologi where permintaan_radiologi.tgl_permintaan='" + Valid.SetTgl(Tanggal.getSelectedItem() + "") + "' ",
-                            "PR" + Valid.SetTgl(Tanggal.getSelectedItem() + "").replaceAll("-", ""), 4, TNoPermintaan
-                        );
-                    }
-                    if (Sequel.menyimpantf2("permintaan_radiologi", "?,?,?,?,?,?,?,?,?,?,?,?", "No.Permintaan", 12, new String[] {
-                            TNoPermintaan.getText(), TNoRw.getText(), Valid.SetTgl(Tanggal.getSelectedItem() + ""),
-                            CmbJam.getSelectedItem() + ":" + CmbMenit.getSelectedItem() + ":" + CmbDetik.getSelectedItem(),
-                            "0000-00-00", "00:00:00", "0000-00-00", "00:00:00", KodePerujuk.getText(), status.replaceAll("R", "r"),
-                            InformasiTambahan.getText(), DiagnosisKlinis.getText()
-                        }) == true) {
-                        for (i = 0; i < tbPemeriksaan.getRowCount(); i++) {
-                            if (tbPemeriksaan.getValueAt(i, 0).toString().equals("true")) {
-                                Sequel.menyimpan2("permintaan_pemeriksaan_radiologi", "?,?,?", "pemeriksaan lab", 3, new String[] {
-                                    TNoPermintaan.getText(), tbPemeriksaan.getValueAt(i, 1).toString(), "Belum"
-                                });
-                            }
-                        }
-                        isReset();
-                        emptTeks();
-                    } else {
-                        // Coba lagi dengan generate nomor dan simpan data
-                        if (TNoPermintaan.getText().trim().isEmpty()) {
-                            Valid.autoNomer3(
-                                "select ifnull(MAX(CONVERT(RIGHT(permintaan_radiologi.noorder,4),signed)),0) from permintaan_radiologi where permintaan_radiologi.tgl_permintaan='" + Valid.SetTgl(Tanggal.getSelectedItem() + "") + "' ",
-                                "PR" + Valid.SetTgl(Tanggal.getSelectedItem() + "").replaceAll("-", ""), 4, TNoPermintaan
-                            );
-                        }
-                        if (Sequel.menyimpantf2("permintaan_radiologi", "?,?,?,?,?,?,?,?,?,?,?,?", "No.Permintaan", 12, new String[] {
-                                TNoPermintaan.getText(), TNoRw.getText(), Valid.SetTgl(Tanggal.getSelectedItem() + ""),
-                                CmbJam.getSelectedItem() + ":" + CmbMenit.getSelectedItem() + ":" + CmbDetik.getSelectedItem(),
-                                "0000-00-00", "00:00:00", "0000-00-00", "00:00:00", KodePerujuk.getText(), status.replaceAll("R", "r"),
-                                InformasiTambahan.getText(), DiagnosisKlinis.getText()
-                            }) == true) {
-                            for (i = 0; i < tbPemeriksaan.getRowCount(); i++) {
-                                if (tbPemeriksaan.getValueAt(i, 0).toString().equals("true")) {
-                                    Sequel.menyimpan2("permintaan_pemeriksaan_radiologi", "?,?,?", "pemeriksaan lab", 3, new String[] {
-                                        TNoPermintaan.getText(), tbPemeriksaan.getValueAt(i, 1).toString(), "Belum"
-                                    });
-                                }
-                            }
-                            isReset();
-                            emptTeks();
-                        }
-                    }
-                }
+                JOptionPane.showMessageDialog(rootPane,"Proses simpan selesai...!");
+            }else{
+                JOptionPane.showMessageDialog(rootPane,"Permintaan radiologi gagal disimpan. Silakan coba lagi.",
+                        "Permintaan Radiologi",JOptionPane.ERROR_MESSAGE);
             }
-
-            koneksi.setAutoCommit(true);
-            JOptionPane.showMessageDialog(null, "Proses simpan selesai...!");
-        } catch (Exception e) {
-            System.out.println(e);
-            try {
-                koneksi.rollback();
-            } catch (Exception ex) {
-                System.out.println("Rollback error: " + ex);
-            }
+        } catch(SQLException e){
+            System.out.println("Simpan permintaan radiologi: "+e.getSQLState()+" / "+e.getErrorCode());
+            JOptionPane.showMessageDialog(rootPane,"Penyimpanan permintaan radiologi tidak dapat dikonfirmasi. "
+                    +"Silakan cek daftar permintaan sebelum mencoba lagi.","Permintaan Radiologi",JOptionPane.ERROR_MESSAGE);
         } finally {
             ChkJln.setSelected(true);
         }
-    }
-    
-    // END MODIF MUSTAFA
     
     }
 

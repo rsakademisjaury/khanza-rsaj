@@ -53,6 +53,10 @@ public final class RMRiwayatRadiologi extends javax.swing.JDialog {
      * @param parent
      * @param modal */
     public RMRiwayatRadiologi(java.awt.Frame parent, boolean modal) {
+        this(parent, modal ? ModalityType.APPLICATION_MODAL : ModalityType.MODELESS);
+    }
+
+    public RMRiwayatRadiologi(java.awt.Window parent, ModalityType modal) {
         super(parent, modal);
         initComponents();
         this.setLocation(8,1);
@@ -783,6 +787,12 @@ private void BtnPasienKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event
         NmPasien.setText(nama);
         isPasien();
         BtnCari1ActionPerformed(null);
+    }
+
+    public void setNoRm(String norm, String nama, String noRawat) {
+        R4.setSelected(true);
+        NoRawat.setText(noRawat);
+        setNoRm(norm, nama);
     }
 
     private void isPasien() {

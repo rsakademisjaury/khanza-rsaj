@@ -62,6 +62,10 @@ public class DlgCariPermintaanRadiologi extends javax.swing.JDialog {
      * @param parent
      * @param modal */
     public DlgCariPermintaanRadiologi(java.awt.Frame parent, boolean modal) {
+        this(parent, modal ? ModalityType.APPLICATION_MODAL : ModalityType.MODELESS, true);
+    }
+
+    DlgCariPermintaanRadiologi(java.awt.Window parent, ModalityType modal, boolean pantauAlarm) {
         super(parent, modal);
         initComponents();
 
@@ -374,7 +378,7 @@ public class DlgCariPermintaanRadiologi extends javax.swing.JDialog {
             formalarm="ralan + ranap";
         }
         
-        if(alarm.equals("yes")){
+        if(pantauAlarm && alarm.equals("yes")){
             jam();
         }
         
@@ -2582,6 +2586,14 @@ private void tbRadiologiRalanKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRS
     
     public void setPasien(String pasien){
         TCari.setText(pasien);
+    }
+
+    void tampilkanPermintaan(String nomor, java.util.Date tanggal, boolean ranap) {
+        TabPilihRawat.setSelectedIndex(ranap ? 1 : 0);
+        Tgl1.setDate(tanggal);
+        Tgl2.setDate(tanggal);
+        setPasien(nomor);
+        pilihTab();
     }
 
     public void pilihTab(){

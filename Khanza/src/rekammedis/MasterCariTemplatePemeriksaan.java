@@ -23,12 +23,17 @@ import java.awt.event.KeyEvent;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import javax.swing.JOptionPane;
 import javax.swing.JTable;
 import javax.swing.event.DocumentEvent;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableColumn;
 import keuangan.Jurnal;
+import permintaan.ValidasiPermintaanRadiologi;
 
 /**
  *
@@ -1443,6 +1448,17 @@ public final class MasterCariTemplatePemeriksaan extends javax.swing.JDialog {
             Valid.textKosong(Asesmen,"Asesmen");
         }else{
             if(tbDokter.getSelectedRow()>-1){
+                Map<String, String> tindakanRadiologi = new LinkedHashMap<>();
+                for(int baris=0;baris<tbPermintaanRadiologi.getRowCount();baris++){
+                    tindakanRadiologi.put(tbPermintaanRadiologi.getValueAt(baris,0).toString(),
+                            tbPermintaanRadiologi.getValueAt(baris,1).toString());
+                }
+                Optional<Set<String>> validasiRadiologi = ValidasiPermintaanRadiologi.konfirmasi(
+                        rootPane, koneksi, noperawatan, tindakanRadiologi, true);
+                if(!validasiRadiologi.isPresent()){
+                    return;
+                }
+                Set<String> radiologiDiizinkan = validasiRadiologi.get();
                 Sequel.AutoComitFalse();
                 sukses=true;
                 if(Sequel.menyimpantf2("pemeriksaan_ralan","?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?","Data",21,new String[]{
@@ -1474,14 +1490,14 @@ public final class MasterCariTemplatePemeriksaan extends javax.swing.JDialog {
                         }
                     }
                     
-                    if(tabModeRadiologi.getRowCount()>0){
+                    if(!radiologiDiizinkan.isEmpty()){
                         nomor=Valid.autoNomer3("select ifnull(MAX(CONVERT(RIGHT(permintaan_radiologi.noorder,4),signed)),0) from permintaan_radiologi where permintaan_radiologi.tgl_permintaan='"+tanggaldilakukan+"'","PR"+tanggaldilakukan.replaceAll("-",""),4);
                         if(Sequel.menyimpantf2("permintaan_radiologi","?,?,?,?,?,?,?,?,?,?,?,?","No.Permintaan Radiologi",12,new String[]{
                                 nomor,noperawatan,tanggaldilakukan,jamdilakukan,"0000-00-00","00:00:00","0000-00-00","00:00:00",kodedokter,"ralan","-",Asesmen.getText()
                             })==true){
-                            for(i=0;i<tbPermintaanRadiologi.getRowCount();i++){ 
-                                if(Sequel.menyimpantf2("permintaan_pemeriksaan_radiologi","?,?,?","Permintaan Radiologi "+tbPermintaanRadiologi.getValueAt(i,1).toString(),3,new String[]{
-                                        nomor,tbPermintaanRadiologi.getValueAt(i,0).toString(),"Belum"
+                            for(String kodeRadiologi : radiologiDiizinkan){
+                                if(Sequel.menyimpantf2("permintaan_pemeriksaan_radiologi","?,?,?","Permintaan Radiologi "+tindakanRadiologi.get(kodeRadiologi),3,new String[]{
+                                        nomor,kodeRadiologi,"Belum"
                                     })==false){
                                     sukses=false;
                                 }             

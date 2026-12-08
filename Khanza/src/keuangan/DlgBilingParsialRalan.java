@@ -21,6 +21,10 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import javax.swing.JOptionPane;
 import javax.swing.JTable;
 import javax.swing.event.DocumentEvent;
@@ -28,6 +32,7 @@ import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableColumn;
 import kepegawaian.DlgCariDokter;
 import kepegawaian.DlgCariPetugas;
+import permintaan.ValidasiPermintaanRadiologi;
 
 
 /**
@@ -5732,9 +5737,45 @@ public class DlgBilingParsialRalan extends javax.swing.JDialog {
         TKembali.setText(Valid.SetAngka3(kekurangan));  
     }
 
+    private boolean validasiPermintaanRadiologiBaru() {
+        if(KdDokPerujukRad.getText().isEmpty() || TDokterPerujukRad.getText().isEmpty()){
+            return true;
+        }
+        Map<String, String> tindakan = new LinkedHashMap<>();
+        Map<Integer, String> barisBaru = new LinkedHashMap<>();
+        for(int baris=0;baris<tbRadiologi.getRowCount();baris++){
+            if(Boolean.TRUE.equals(tbRadiologi.getValueAt(baris,0))
+                    && "0000-00-00".equals(tbRadiologi.getValueAt(baris,11))){
+                String kodeRadiologi = tbRadiologi.getValueAt(baris,1).toString();
+                tindakan.put(kodeRadiologi,tbRadiologi.getValueAt(baris,2).toString());
+                barisBaru.put(baris,kodeRadiologi);
+            }
+        }
+        Optional<Set<String>> validasi = ValidasiPermintaanRadiologi.konfirmasi(
+                rootPane, koneksi, TNoRw.getText(), tindakan, true);
+        if(!validasi.isPresent()){
+            return false;
+        }
+        Set<String> diizinkan = validasi.get();
+        if(diizinkan.size()==tindakan.size()){
+            return true;
+        }
+        for(Map.Entry<Integer, String> baris : barisBaru.entrySet()){
+            if(!diizinkan.contains(baris.getValue())){
+                tbRadiologi.setValueAt(false,baris.getKey(),0);
+            }
+        }
+        tampilbilling();
+        JOptionPane.showMessageDialog(rootPane,"Tagihan sudah dihitung ulang. Periksa total pembayaran sebelum menyimpan.");
+        return false;
+    }
+
     private void isSimpan() {        
         int jawab=JOptionPane.showConfirmDialog(null, "Eeiiiiiits, udah bener belum data yang mau disimpan..??","Konfirmasi",JOptionPane.YES_NO_OPTION);
         if(jawab==JOptionPane.YES_OPTION){
+            if(!validasiPermintaanRadiologiBaru()){
+                return;
+            }
             if(notaralan.equals("Yes")){
                 BtnNotaActionPerformed(null);
             }
