@@ -5,7 +5,9 @@ import bridging.BPJSCekReferensiFaskes;
 import bridging.BPJSCekReferensiPenyakit;
 import bridging.BPJSCekReferensiPoli;
 import bridging.VClaimRujukBalik;
+import bridging.VClaimRujukBalik.Data;
 import bridging.VClaimRujukBalik.Faskes;
+import bridging.VClaimRujukBalik.Rujukan;
 import bridging.VClaimRujukBalik.Tipe;
 import fungsi.akses;
 import fungsi.batasInput;
@@ -51,6 +53,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -102,6 +105,7 @@ public final class DlgRujukBalik extends JDialog {
     private static final int SUDUT_DROPDOWN = 12;
 
     private final VClaimRujukBalik.Sep sep;
+    private final Rujukan rujukanDiedit;
     private final Tanggal tanggalRujukan = tanggal("Tanggal Rujukan");
     private final Tanggal rencanaKunjungan = tanggal("Rencana Kunjungan");
     private final JComboBox<Tipe> tipeRujukan = new JComboBox<>(Tipe.values());
@@ -114,6 +118,7 @@ public final class DlgRujukBalik extends JDialog {
     private final Referensi diagnosa = new Referensi();
     private final Referensi poli = new Referensi();
     private final JButton simpan = tombol("Simpan", true);
+    private final JButton edit = tombol("Edit", false);
     private final JButton cetak = tombol("Cetak VClaim", false);
     private final JButton tutup = tombol("Tutup", false);
     private final DlgRujukBalikFolio folio;
@@ -131,6 +136,9 @@ public final class DlgRujukBalik extends JDialog {
     private String pelayananManual = RAWAT_JALAN;
     private Tipe tipeDitampilkan = Tipe.RUJUK_BALIK;
     private Date tanggalDraf;
+    private Data dataAwalEdit;
+    private DlgRujukBalikFolio.Surat suratAwalEdit;
+    private Tipe tipeHasilEdit;
 
     public static void buka(Component induk, String noRawat) {
         if (!akses.getbpjs_rujukan_keluar() && !akses.getrujukan_keluar()) {
@@ -163,7 +171,8 @@ public final class DlgRujukBalik extends JDialog {
 
             Window pemilik = induk instanceof Window ? (Window) induk
                     : induk == null ? null : SwingUtilities.getWindowAncestor(induk);
-            DlgRujukBalik dialog = new DlgRujukBalik(pemilik, sep, VClaimRujukBalik.riwayat(sep.nomor));
+            DlgRujukBalik dialog = new DlgRujukBalik(pemilik, sep, VClaimRujukBalik.riwayat(sep.nomor),
+                    Tipe.RUJUK_BALIK, null);
             dialog.setVisible(true);
             dialog.cekFktpJikaDiperlukan();
         } catch (SQLException e) {
@@ -188,10 +197,14 @@ public final class DlgRujukBalik extends JDialog {
         return "BPJ".equalsIgnoreCase(Objects.toString(kode, "").trim());
     }
 
-    private DlgRujukBalik(Window pemilik, VClaimRujukBalik.Sep sep, Map<Tipe, List<String>> riwayat) throws SQLException {
-        super(pemilik, JUDUL, ModalityType.MODELESS);
+    private DlgRujukBalik(Window pemilik, VClaimRujukBalik.Sep sep, Map<Tipe, List<String>> riwayat,
+            Tipe tipeAwal, Rujukan rujukanDiedit) throws SQLException {
+        super(pemilik, rujukanDiedit == null ? JUDUL : "Edit Rujukan", rujukanDiedit == null
+                ? ModalityType.MODELESS : ModalityType.DOCUMENT_MODAL);
         this.sep = sep;
         this.riwayat = riwayat;
+        this.rujukanDiedit = rujukanDiedit;
+        tipeDitampilkan = tipeAwal;
         folio = new DlgRujukBalikFolio(sep.noRawat, true, this::bacaTanggalBersama, ppk.nama::getText);
         tanggalDraf = folio.tanggalAwalSurat();
         if (tanggalDraf == null) {
@@ -199,11 +212,21 @@ public final class DlgRujukBalik extends JDialog {
         }
         tanggalRujukan.setDate(tanggalDraf);
 
-        diagnosa.isi(sep.kodeDiagnosa, sep.namaDiagnosa);
-        tipeRujukan.setSelectedItem(Tipe.RUJUK_BALIK);
-        muatTanggalDanPpkTerbit();
         catatan.setName("Catatan");
-        catatan.setDocument(new batasInput((byte) 50).getKata(catatan));
+        tipeRujukan.setSelectedItem(tipeAwal);
+        diagnosa.isi(sep.kodeDiagnosa, sep.namaDiagnosa);
+        if (rujukanDiedit == null) {
+            if (tipeAwal != Tipe.RUJUK_BALIK) {
+                jenisPelayanan.setModel(new DefaultComboBoxModel<>(new String[]{RAWAT_INAP, RAWAT_JALAN}));
+                jenisPelayanan.setSelectedItem(pelayananManual);
+            }
+            catatan.setDocument(new batasInput((byte) 50).getKata(catatan));
+            muatTanggalDanPpkTerbit();
+        } else {
+            isiRujukanUntukEdit(rujukanDiedit.data);
+            dataAwalEdit = bacaDataRujukan(bacaTanggalBersama());
+            suratAwalEdit = folio.isiForm();
+        }
         folio.saatKontrolBerubah(this::isiCatatanKontrol);
         cekFktp.addActionListener(e -> cekFktpJikaDiperlukan());
         ppk.pilih.addActionListener(e -> {
@@ -220,7 +243,7 @@ public final class DlgRujukBalik extends JDialog {
         });
 
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
-        JPanel isi = panelDialog(JUDUL);
+        JPanel isi = panelDialog(getTitle());
 
         JPanel form = new JPanel();
         form.setLayout(new BoxLayout(form, BoxLayout.Y_AXIS));
@@ -279,14 +302,28 @@ public final class DlgRujukBalik extends JDialog {
         isi.add(gulir, BorderLayout.CENTER);
 
         simpan.setMnemonic('S');
-        simpan.addActionListener(e -> simpan());
-        cetak.addActionListener(e -> cetak());
+        simpan.addActionListener(e -> {
+            if (rujukanDiedit == null) {
+                simpan();
+            } else {
+                simpanPerubahan();
+            }
+        });
         tutup.addActionListener(e -> dispose());
         JPanel tombol = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         tombol.setOpaque(false);
-        tombol.add(simpan);
-        tombol.add(cetak);
-        folio.tambahTombolFolio(tombol);
+        if (rujukanDiedit == null) {
+            edit.addActionListener(e -> bukaEdit());
+            cetak.addActionListener(e -> cetak());
+            tombol.add(edit);
+            tombol.add(simpan);
+            tombol.add(cetak);
+            folio.tambahTombolFolio(tombol);
+        } else {
+            simpan.setText("Simpan Perubahan");
+            tutup.setText("Batal");
+            tombol.add(simpan);
+        }
         tombol.add(tutup);
         isi.add(tombol, BorderLayout.SOUTH);
 
@@ -322,6 +359,32 @@ public final class DlgRujukBalik extends JDialog {
         return (Tipe) tipeRujukan.getSelectedItem();
     }
 
+    private void isiRujukanUntukEdit(Data data) {
+        tipeRujukan.setModel(new DefaultComboBoxModel<>(new Tipe[]{Tipe.PENUH, Tipe.RUJUK_BALIK}));
+        tipeRujukan.setSelectedItem(data.tipe);
+        if (data.tipe == Tipe.PENUH) {
+            kodePpkManual = data.kodeFaskes;
+            namaPpkManual = data.namaFaskes;
+            kodePoliManual = data.kodePoli;
+            namaPoliManual = data.namaPoli;
+            pelayananManual = "1".equals(data.pelayanan) ? RAWAT_INAP : RAWAT_JALAN;
+            jenisPelayanan.setModel(new DefaultComboBoxModel<>(new String[]{RAWAT_INAP, RAWAT_JALAN}));
+            jenisPelayanan.setSelectedItem(pelayananManual);
+        }
+        Date tanggal = data.tanggal == null ? tanggalDraf : data.tanggal;
+        tanggalRujukan.setDate(tanggal);
+        rencanaKunjungan.setDate(data.kunjungan == null ? tanggal : data.kunjungan);
+        String namaFaskes = data.namaFaskes.isEmpty()
+                ? (data.kodeFaskes.isEmpty() ? folio.tujuanTersimpan() : data.kodeFaskes) : data.namaFaskes;
+        ppk.isi(data.kodeFaskes, namaFaskes);
+        if (data.tipe == Tipe.PENUH) {
+            namaPpkManual = namaFaskes;
+        }
+        diagnosa.isi(data.kodeDiagnosa, data.namaDiagnosa);
+        poli.isi(data.kodePoli, data.namaPoli);
+        catatan.setText(data.catatan);
+    }
+
     boolean rujukPenuhTerpilih() {
         return tipeTerpilih() == Tipe.PENUH;
     }
@@ -335,7 +398,7 @@ public final class DlgRujukBalik extends JDialog {
         if (tipe == null || tipe == tipeDitampilkan) {
             return;
         }
-        if (riwayat.getOrDefault(tipeDitampilkan, List.of()).isEmpty()) {
+        if (rujukanDiedit == null && riwayat.getOrDefault(tipeDitampilkan, List.of()).isEmpty()) {
             Date tanggal = bacaTanggalBersama();
             if (tanggal != null) {
                 tanggalDraf = tanggal;
@@ -350,18 +413,28 @@ public final class DlgRujukBalik extends JDialog {
             jenisPelayanan.setSelectedItem(pelayananManual);
         }
         tipeDitampilkan = tipe;
-        tanggalRujukan.setDate(tanggalDraf);
+        if (rujukanDiedit == null) {
+            tanggalRujukan.setDate(tanggalDraf);
+        }
         if (balik) {
-            isiPpkDariFktp();
+            if (rujukanDiedit != null && dataAwalEdit.tipe == Tipe.RUJUK_BALIK && fktp == null) {
+                ppk.isi(dataAwalEdit.kodeFaskes, dataAwalEdit.namaFaskes);
+            } else {
+                isiPpkDariFktp();
+            }
         } else {
             ppk.isi(kodePpkManual, namaPpkManual);
         }
         poli.isi(kodePoliManual, namaPoliManual);
-        refreshTanggalDanPpkTerbit();
+        if (rujukanDiedit == null) {
+            refreshTanggalDanPpkTerbit();
+        }
         tampilkanIsianPelayanan();
         tampilkanStatus();
         isiCatatanKontrol();
-        cekFktpJikaDiperlukan();
+        if (rujukanDiedit == null || ppk.kode.getText().isBlank()) {
+            cekFktpJikaDiperlukan();
+        }
     }
 
     private void refreshTanggalDanPpkTerbit() {
@@ -454,6 +527,9 @@ public final class DlgRujukBalik extends JDialog {
         cetakDaftar.addActionListener(e -> cetakSumber.doClick(0));
         try {
             tampilkanPemilih(this, judul, inputSumber, cariSumber, tabel, 1, cetakDaftar, (kode, nama) -> {
+                if (referensi == ppk) {
+                    nama = namaTujuanEdit(kode, nama);
+                }
                 referensi.isi(kode, nama);
                 if (referensi == ppk) {
                     kodePpkManual = kode;
@@ -704,7 +780,7 @@ public final class DlgRujukBalik extends JDialog {
 
     private void cekFktpJikaDiperlukan() {
         if (tipeTerpilih() != Tipe.RUJUK_BALIK || sedangCekFktp || fktp != null
-                || perluCekVClaim || !nomorRujukanTerpilih().isEmpty()) {
+                || perluCekVClaim || (rujukanDiedit == null && !nomorRujukanTerpilih().isEmpty())) {
             return;
         }
         sedangCekFktp = true;
@@ -729,8 +805,11 @@ public final class DlgRujukBalik extends JDialog {
                     pesanFktp = sebab instanceof VClaimRujukBalik.Ditolak ? sebab.getMessage()
                             : "Gagal mengambil FKTP dari BPJS. Klik Cek FKTP untuk mencoba lagi.";
                 }
-                if (isDisplayable() && tipeTerpilih() == Tipe.RUJUK_BALIK && nomorRujukanTerpilih().isEmpty()) {
-                    isiPpkDariFktp();
+                if (isDisplayable() && tipeTerpilih() == Tipe.RUJUK_BALIK
+                        && (rujukanDiedit != null || nomorRujukanTerpilih().isEmpty())) {
+                    if (fktp != null) {
+                        isiPpkDariFktp();
+                    }
                     tampilkanStatus();
                 }
             }
@@ -738,11 +817,20 @@ public final class DlgRujukBalik extends JDialog {
     }
 
     private void isiPpkDariFktp() {
-        ppk.isi(fktp == null ? "" : fktp.kode, fktp == null ? "" : fktp.nama);
+        if (fktp == null) {
+            ppk.isi("", "");
+        } else {
+            ppk.isi(fktp.kode, namaTujuanEdit(fktp.kode, fktp.nama));
+        }
+    }
+
+    private String namaTujuanEdit(String kode, String nama) {
+        return dataAwalEdit != null && kode.equals(dataAwalEdit.kodeFaskes)
+                && !dataAwalEdit.namaFaskes.isEmpty() ? dataAwalEdit.namaFaskes : nama;
     }
 
     private void isiCatatanKontrol() {
-        if (sibuk || !nomorRujukanTerpilih().isEmpty() || perluCekVClaim) {
+        if (rujukanDiedit != null || sibuk || !nomorRujukanTerpilih().isEmpty() || perluCekVClaim) {
             return;
         }
         Date tanggal = folio.tanggalKontrolTerpilih();
@@ -810,12 +898,9 @@ public final class DlgRujukBalik extends JDialog {
             return;
         }
 
-        Tipe tipe = tipeTerpilih();
-        String pelayanan = kodePelayanan();
-        boolean adaRencana = tipe.tampilKunjungan(pelayanan);
-        Date kunjungan;
+        Data data;
         try {
-            kunjungan = adaRencana ? bacaTanggal(rencanaKunjungan) : tanggal;
+            data = bacaDataRujukan(tanggal);
         } catch (DateTimeParseException e) {
             pesanFolioTersimpan("Isi tanggal rencana kunjungan dengan benar.");
             return;
@@ -826,14 +911,7 @@ public final class DlgRujukBalik extends JDialog {
             pesanFolioTersimpan("Alamat layanan BPJS VClaim belum tersedia.");
             return;
         }
-        String user = akses.getkode();
-        String tanpaSpasi = user.replace(" ", "");
-        if (tanpaSpasi.length() >= 9) {
-            user = tanpaSpasi.substring(0, 9);
-        }
-        VClaimRujukBalik.Data data = new VClaimRujukBalik.Data(tipe, tanggal, kunjungan, ppk.kode.getText(),
-                ppk.nama.getText(), pelayanan, isiCatatan,
-                diagnosa.kode.getText(), diagnosa.nama.getText(), poli.kode.getText(), poli.nama.getText(), user);
+        Tipe tipe = data.tipe;
         aturSibuk(true);
         status.setText("Surat folio tersimpan. Mengirim rujukan ke BPJS…");
         new SwingWorker<String, Void>() {
@@ -855,6 +933,179 @@ public final class DlgRujukBalik extends JDialog {
                 }
             }
         }.execute();
+    }
+
+    private Data bacaDataRujukan(Date tanggal) {
+        Tipe tipe = tipeTerpilih();
+        String pelayanan = kodePelayanan();
+        Date kunjungan = tipe.tampilKunjungan(pelayanan) ? bacaTanggal(rencanaKunjungan) : tanggal;
+        String user = akses.getkode();
+        String tanpaSpasi = user.replace(" ", "");
+        if (tanpaSpasi.length() >= 9) {
+            user = tanpaSpasi.substring(0, 9);
+        }
+        return new Data(tipe, tanggal, kunjungan, ppk.kode.getText(), ppk.nama.getText(),
+                pelayanan, catatan.getText().trim(), diagnosa.kode.getText(), diagnosa.nama.getText(),
+                poli.kode.getText(), poli.nama.getText(), user);
+    }
+
+    private void bukaEdit() {
+        if (sibuk || perluCekVClaim || !akses.getbpjs_rujukan_keluar() || tipeTerpilih() == Tipe.PARTIAL) {
+            return;
+        }
+        String nomor = pilihNomorRujukan("Pilih nomor rujukan yang akan diedit.");
+        if (nomor == null) {
+            return;
+        }
+        DlgRujukBalik editor;
+        try {
+            Rujukan rujukan = VClaimRujukBalik.bacaRujukan(sep, nomor);
+            if (rujukan.data.tipe != tipeTerpilih()) {
+                JOptionPane.showMessageDialog(this, "Tipe rujukan sudah berubah. Buka kembali form untuk memuat ulang.");
+                return;
+            }
+            editor = new DlgRujukBalik(this, sep, riwayat, rujukan.data.tipe, rujukan);
+        } catch (SQLException e) {
+            String pesan = e instanceof VClaimRujukBalik.RujukanBerubah ? e.getMessage()
+                    : "Data rujukan gagal dimuat. Buka kembali form untuk mencoba lagi.";
+            JOptionPane.showMessageDialog(this, pesan);
+            return;
+        }
+        editor.setVisible(true);
+        if (editor.perluCekVClaim) {
+            perluCekVClaim = true;
+            tampilkanStatus();
+        }
+        if (editor.tipeHasilEdit != null) {
+            bukaHasilEdit(editor.tipeHasilEdit, nomor);
+        }
+    }
+
+    private void bukaHasilEdit(Tipe tipe, String nomor) {
+        try {
+            Map<Tipe, List<String>> terbaru = VClaimRujukBalik.riwayat(sep.nomor);
+            List<String> daftar = new ArrayList<>(terbaru.getOrDefault(tipe, List.of()));
+            if (!daftar.remove(nomor)) {
+                throw new SQLException("Rujukan tidak ditemukan setelah edit.");
+            }
+            daftar.add(0, nomor);
+            terbaru.put(tipe, daftar);
+            DlgRujukBalik form = new DlgRujukBalik(getOwner(), sep, terbaru, tipe, null);
+            form.setVisible(true);
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(this, "Perubahan sudah tersimpan. Buka kembali form untuk memuat data terbaru.");
+        } finally {
+            dispose();
+        }
+    }
+
+    private void simpanPerubahan() {
+        if (sibuk || perluCekVClaim || !akses.getbpjs_rujukan_keluar()) {
+            return;
+        }
+        Date tanggal = bacaTanggalBersama();
+        if (tanggal == null) {
+            JOptionPane.showMessageDialog(this, "Isi tanggal rujukan / surat dengan benar.");
+            return;
+        }
+        Data data;
+        try {
+            data = bacaDataRujukan(tanggal);
+        } catch (DateTimeParseException e) {
+            JOptionPane.showMessageDialog(this, "Isi tanggal rencana kunjungan dengan benar.");
+            return;
+        }
+        DlgRujukBalikFolio.Surat surat = folio.isiForm();
+        boolean ubahSurat = folio.perluSimpanPerubahan(suratAwalEdit, surat);
+        boolean ubahBpjs = !dataAwalEdit.samaUntukBpjs(data);
+        if (!ubahSurat && !ubahBpjs) {
+            JOptionPane.showMessageDialog(this, "Belum ada perubahan yang perlu disimpan.");
+            return;
+        }
+        if (ubahBpjs) {
+            if (sedangCekFktp && data.tipe == Tipe.RUJUK_BALIK) {
+                JOptionPane.showMessageDialog(this, "Tunggu pencarian FKTP selesai, lalu simpan kembali.");
+                return;
+            }
+            if (ppk.kosong() || diagnosa.kosong() || data.catatan.isEmpty()) {
+                JOptionPane.showMessageDialog(this, "Isi PPK rujukan, diagnosa rujuk, dan catatan VClaim.");
+                return;
+            }
+            if (data.tipe.tampilPoli(data.pelayanan) && poli.kosong()) {
+                JOptionPane.showMessageDialog(this, "Pilih Poli Tujuan terlebih dahulu.");
+                return;
+            }
+            if (data.catatan.length() > 50) {
+                JOptionPane.showMessageDialog(this, "Catatan VClaim maksimal 50 karakter.");
+                return;
+            }
+        }
+        if (ubahSurat && !folio.periksaIsi(surat)) {
+            return;
+        }
+        String link = ubahBpjs ? Objects.toString(koneksiDB.URLAPIBPJS(), "").trim() : "";
+        if (ubahBpjs && link.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Alamat layanan BPJS VClaim belum tersedia.");
+            return;
+        }
+        aturSibuk(true);
+        status.setText(ubahBpjs ? "Memperbarui rujukan di BPJS…" : "Menyimpan perubahan surat folio…");
+        new SwingWorker<Void, Void>() {
+            @Override protected Void doInBackground() throws Exception {
+                VClaimRujukBalik.ubah(sep, rujukanDiedit, dataAwalEdit, data, link, koneksi -> {
+                    if (ubahSurat) {
+                        folio.tulisSurat(koneksi, surat);
+                    }
+                });
+                return null;
+            }
+
+            @Override protected void done() {
+                try {
+                    get();
+                    tipeHasilEdit = data.tipe;
+                    JOptionPane.showMessageDialog(DlgRujukBalik.this, ubahBpjs
+                            ? "Perubahan rujukan tersimpan di BPJS dan SIMRS."
+                            : "Perubahan surat folio tersimpan di SIMRS.");
+                    dispose();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    if (ubahBpjs) {
+                        statusEditTidakPasti();
+                    } else {
+                        JOptionPane.showMessageDialog(DlgRujukBalik.this,
+                                "Status penyimpanan belum dapat dipastikan. Buka kembali surat untuk memeriksa hasilnya.");
+                    }
+                } catch (ExecutionException e) {
+                    tanganiGagalEdit(e.getCause());
+                } finally {
+                    aturSibuk(false);
+                }
+            }
+        }.execute();
+    }
+
+    private void tanganiGagalEdit(Throwable sebab) {
+        String pesan;
+        if (sebab instanceof VClaimRujukBalik.PeriksaVClaim) {
+            statusEditTidakPasti();
+            return;
+        }
+        if (sebab instanceof VClaimRujukBalik.Ditolak) {
+            pesan = "Pembaruan rujukan ditolak. " + sebab.getMessage();
+        } else if (sebab instanceof VClaimRujukBalik.RujukanBerubah
+                || sebab instanceof BerkasRujukBalikFolio.SuratBerubah) {
+            pesan = "Data rujukan atau surat sudah berubah. Tutup form edit dan buka kembali untuk memuat ulang.";
+        } else {
+            pesan = "Gagal menyimpan perubahan. Periksa koneksi database dan coba kembali.";
+        }
+        JOptionPane.showMessageDialog(this, pesan);
+    }
+
+    private void statusEditTidakPasti() {
+        perluCekVClaim = true;
+        JOptionPane.showMessageDialog(this, "Status perubahan belum dapat dipastikan. Periksa rujukan "
+                + rujukanDiedit.nomor + " di VClaim sebelum mencoba lagi.");
     }
 
     private void pesanFolioTersimpan(String pesan) {
@@ -904,23 +1155,31 @@ public final class DlgRujukBalik extends JDialog {
     private void tampilkanStatus() {
         List<String> nomorRujukan = nomorRujukanTerpilih();
         boolean terbit = !nomorRujukan.isEmpty();
-        boolean aktif = !sibuk && !terbit && !perluCekVClaim;
+        boolean sedangEdit = rujukanDiedit != null;
+        boolean aktif = !sibuk && (sedangEdit || !terbit) && !perluCekVClaim;
         boolean balik = tipeTerpilih() == Tipe.RUJUK_BALIK;
-        tipeRujukan.setEnabled(!sibuk);
+        tipeRujukan.setEnabled(!sibuk && (!sedangEdit || !perluCekVClaim));
         ppk.pilih.setVisible(!balik);
-        cekFktp.setVisible(balik && !terbit && fktp == null);
+        cekFktp.setVisible(balik && (sedangEdit || !terbit) && fktp == null);
         setFormAktif(aktif);
-        simpan.setEnabled(!sibuk);
+        edit.setEnabled(!sibuk && !perluCekVClaim && terbit && tipeTerpilih() != Tipe.PARTIAL);
+        simpan.setEnabled(!sibuk && (!sedangEdit || !perluCekVClaim));
         cetak.setEnabled(!sibuk && terbit);
         tutup.setEnabled(!sibuk);
         folio.aturTombolFolio(sibuk);
+        if (sedangEdit) {
+            folio.aturIsianEdit(aktif);
+        }
         if (sibuk) {
             return;
         }
-        if (terbit) {
-            status.setText("No. Rujukan BPJS  " + nomorRujukan.get(0));
-        } else if (perluCekVClaim) {
+        if (perluCekVClaim) {
             status.setText("Periksa status rujukan di VClaim.");
+        } else if (sedangEdit) {
+            status.setText("Edit No. Rujukan " + rujukanDiedit.nomor
+                    + (balik && !pesanFktp.isEmpty() ? "  |  " + pesanFktp : ""));
+        } else if (terbit) {
+            status.setText("No. Rujukan BPJS  " + nomorRujukan.get(0));
         } else {
             status.setText(balik ? pesanFktp : "");
         }
@@ -928,13 +1187,10 @@ public final class DlgRujukBalik extends JDialog {
     }
 
     private void cetak() {
-        List<String> nomorRujukan = nomorRujukanTerpilih();
-        if (!akses.getbpjs_rujukan_keluar() || nomorRujukan.isEmpty()) {
+        if (!akses.getbpjs_rujukan_keluar()) {
             return;
         }
-        String nomor = nomorRujukan.size() == 1 ? nomorRujukan.get(0)
-                : (String) JOptionPane.showInputDialog(this, "Pilih nomor rujukan untuk mencetak ulang.",
-                        JUDUL, JOptionPane.QUESTION_MESSAGE, null, nomorRujukan.toArray(), nomorRujukan.get(0));
+        String nomor = pilihNomorRujukan("Pilih nomor rujukan untuk mencetak ulang.");
         if (nomor == null) {
             return;
         }
@@ -947,6 +1203,15 @@ public final class DlgRujukBalik extends JDialog {
         param.put("norujuk", nomor);
         param.put("logo", new sekuel().cariGambar("select gambar.bpjs from gambar"));
         new validasi().MyReport("rptBridgingRujukanBPJS.jasper", param, "::[ Surat Rujukan BPJS VClaim ]::");
+    }
+
+    private String pilihNomorRujukan(String pesan) {
+        List<String> nomor = nomorRujukanTerpilih();
+        if (nomor.isEmpty()) {
+            return null;
+        }
+        return nomor.size() == 1 ? nomor.get(0) : (String) JOptionPane.showInputDialog(this, pesan,
+                JUDUL, JOptionPane.QUESTION_MESSAGE, null, nomor.toArray(), nomor.get(0));
     }
 
     private static Tanggal tanggal(String nama) {

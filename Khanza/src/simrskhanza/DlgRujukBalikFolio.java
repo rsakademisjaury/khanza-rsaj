@@ -92,6 +92,8 @@ final class DlgRujukBalikFolio extends JPanel {
     private final JComboBox<TindakLanjut> tindakLanjut = new JComboBox<>(TindakLanjut.values());
     private final Tanggal tanggalKontrol = new Tanggal();
     private final JTextField keteranganLain = new JTextField();
+    private final JButton tarik = tombol("Tarik Data Klinis", false);
+    private final JButton pilihDokter = tombol("Pilih DPJP", false);
     private final JButton simpan = tombol("Simpan", true);
     private final JButton cetak = tombol("Cetak Folio", false);
     private final JButton unggah = tombol("Upload", false);
@@ -156,7 +158,6 @@ final class DlgRujukBalikFolio extends JPanel {
         if (!gabungan) {
             isi.setBorder(BorderFactory.createEmptyBorder(16, 20, 15, 20));
         }
-        JButton tarik = tombol("Tarik Data Klinis", false);
         tarik.setToolTipText("Ambil diagnosa, terapi CPPT, dan obat yang tercatat diberikan pada kunjungan ini");
         tarik.addActionListener(e -> tarikDataKlinis());
         JPanel judul = new JPanel(new BorderLayout(12, 0));
@@ -182,7 +183,6 @@ final class DlgRujukBalikFolio extends JPanel {
                     bidang("Tanggal Surat", DlgRujukBalik.gayaDropdown(tanggal)),
                     bidang("Faskes / Dokter Tujuan", inputTeks(tujuan, true))), 0);
         }
-        JButton pilihDokter = tombol("Pilih DPJP", false);
         pilihDokter.addActionListener(e -> DlgRujukBalik.pilihDokter(SwingUtilities.getWindowAncestor(this), this::setDpjp));
         JPanel dokter = new JPanel(new BorderLayout(8, 0));
         dokter.setOpaque(false);
@@ -232,6 +232,18 @@ final class DlgRujukBalikFolio extends JPanel {
         if (bpjs) {
             tindakan.add(unggah);
         }
+    }
+
+    void aturIsianEdit(boolean aktif) {
+        tarik.setEnabled(aktif);
+        pilihDokter.setEnabled(aktif);
+        diagnosa.setEditable(aktif);
+        terapi.setEditable(aktif);
+        obat.setEditable(aktif);
+        tindakLanjut.setEnabled(aktif);
+        tanggalKontrol.setEnabled(aktif);
+        keteranganLain.setEditable(aktif);
+        statusUnggah.setVisible(false);
     }
 
     private static JLabel label(String teks, int ukuran, int gaya) {
@@ -646,7 +658,7 @@ final class DlgRujukBalikFolio extends JPanel {
         aksi.run();
     }
 
-    private Surat isiForm() {
+    Surat isiForm() {
         TindakLanjut pilihan = (TindakLanjut) tindakLanjut.getSelectedItem();
         Date kontrol = tanggalKontrolTerpilih();
         String lain = pilihan == TindakLanjut.LAIN_LAIN ? keteranganLain.getText().strip() : null;
@@ -661,6 +673,45 @@ final class DlgRujukBalikFolio extends JPanel {
             return false;
         }
         Surat isi = isiForm();
+        if (!periksaIsi(isi)) {
+            return false;
+        }
+        boolean berubah = tersimpan == null || !tersimpan.isiSama(isi);
+        try (Connection koneksi = koneksiDB.condbTransaksi()) {
+            if (berubah) {
+                tulisSurat(koneksi, isi);
+            } else {
+                BerkasRujukBalikFolio.periksaRevisi(koneksi, noRawat, isi.revisi);
+            }
+        } catch (BerkasRujukBalikFolio.SuratBerubah e) {
+            tampilkanKonflik();
+            return false;
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(this, pesanDatabase(e, berubah ? "menyimpan" : "memeriksa"));
+            return false;
+        }
+        if (berubah) {
+            isi.revisi++;
+            tersimpan = isi;
+            aturTombolFolio(false);
+        }
+        if (tampilPesan) {
+            JOptionPane.showMessageDialog(this, berubah ? "Surat folio berhasil disimpan."
+                    : "Surat folio sudah tersimpan.");
+        }
+        return true;
+    }
+
+    boolean perluSimpanPerubahan(Surat awalEdit, Surat isi) {
+        if (tersimpan == null) {
+            return !awalEdit.isiKlinisSama(isi);
+        }
+        // Membuka nomor lain pada kunjungan yang sama belum mengubah surat folio.
+        return !tersimpan.isiSama(isi)
+                && (!tersimpan.isiKlinisSama(isi) || !awalEdit.isiSama(isi));
+    }
+
+    boolean periksaIsi(Surat isi) {
         if (isi.kodeDokter.isEmpty() || dpjp.getText().trim().isEmpty() || isi.tanggal == null
                 || isi.tujuan.isEmpty() || isi.diagnosa.isEmpty() || isi.terapi.isEmpty()) {
             JOptionPane.showMessageDialog(this, "Isi tanggal, tujuan, DPJP, diagnosa, serta terapi atau obat yang diberikan.");
@@ -675,29 +726,17 @@ final class DlgRujukBalikFolio extends JPanel {
             JOptionPane.showMessageDialog(this, pesan);
             return false;
         }
-        if (tersimpan != null && tersimpan.isiSama(isi)) {
-            try (Connection koneksi = koneksiDB.condbTransaksi()) {
-                BerkasRujukBalikFolio.periksaRevisi(koneksi, noRawat, isi.revisi);
-                if (tampilPesan) {
-                    JOptionPane.showMessageDialog(this, "Surat folio sudah tersimpan.");
-                }
-                return true;
-            } catch (BerkasRujukBalikFolio.SuratBerubah e) {
-                tampilkanKonflik();
-                return false;
-            } catch (SQLException e) {
-                JOptionPane.showMessageDialog(this, pesanDatabase(e, "memeriksa"));
-                return false;
-            }
-        }
+        return true;
+    }
+
+    void tulisSurat(Connection koneksi, Surat isi) throws SQLException, BerkasRujukBalikFolio.SuratBerubah {
         String sql = isi.revisi == 0
                 ? "insert into surat_rujuk_balik (kd_dokter,tanggal_surat,tujuan,diagnosa,terapi,"
                   + "tindak_lanjut,tanggal_kontrol,keterangan_lain,no_rawat) values (?,?,?,?,?,?,?,?,?)"
                 : "update surat_rujuk_balik set kd_dokter=?,tanggal_surat=?,tujuan=?,diagnosa=?,terapi=?,"
                   + "tindak_lanjut=?,tanggal_kontrol=?,keterangan_lain=?,revisi=revisi+1 "
                   + "where no_rawat=? and revisi=?";
-        try (Connection koneksi = koneksiDB.condbTransaksi();
-             PreparedStatement ps = koneksi.prepareStatement(sql)) {
+        try (PreparedStatement ps = koneksi.prepareStatement(sql)) {
             ps.setString(1, isi.kodeDokter);
             ps.setDate(2, isi.tanggal);
             ps.setString(3, isi.tujuan);
@@ -711,24 +750,14 @@ final class DlgRujukBalikFolio extends JPanel {
                 ps.setInt(10, isi.revisi);
             }
             if (ps.executeUpdate() == 0) {
-                tampilkanKonflik();
-                return false;
+                throw new BerkasRujukBalikFolio.SuratBerubah();
             }
         } catch (SQLException e) {
             if (e.getErrorCode() == 1062) {
-                tampilkanKonflik();
-            } else {
-                JOptionPane.showMessageDialog(this, pesanDatabase(e, "menyimpan"));
+                throw new BerkasRujukBalikFolio.SuratBerubah();
             }
-            return false;
+            throw e;
         }
-        isi.revisi++;
-        tersimpan = isi;
-        aturTombolFolio(false);
-        if (tampilPesan) {
-            JOptionPane.showMessageDialog(this, "Surat folio berhasil disimpan.");
-        }
-        return true;
     }
 
     private void cetak() {
@@ -897,7 +926,7 @@ final class DlgRujukBalikFolio extends JPanel {
         }
     }
 
-    private static final class Surat {
+    static final class Surat {
         final String kodeDokter;
         final Date tanggal;
         final String tujuan, diagnosa, terapi;
@@ -920,8 +949,11 @@ final class DlgRujukBalikFolio extends JPanel {
         }
 
         boolean isiSama(Surat lain) {
-            return kodeDokter.equals(lain.kodeDokter) && Objects.equals(tanggal, lain.tanggal)
-                    && tujuan.equals(lain.tujuan) && diagnosa.equals(lain.diagnosa) && terapi.equals(lain.terapi)
+            return Objects.equals(tanggal, lain.tanggal) && tujuan.equals(lain.tujuan) && isiKlinisSama(lain);
+        }
+
+        private boolean isiKlinisSama(Surat lain) {
+            return kodeDokter.equals(lain.kodeDokter) && diagnosa.equals(lain.diagnosa) && terapi.equals(lain.terapi)
                     && tindakLanjut == lain.tindakLanjut && Objects.equals(tanggalKontrol, lain.tanggalKontrol)
                     && Objects.equals(keteranganLain, lain.keteranganLain);
         }

@@ -25,11 +25,13 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
+import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestTemplate;
 
 public final class VClaimRujukBalik {
     private static final ZoneId WITA = ZoneId.of("Asia/Makassar");
     private static final String INSERT = "/Rujukan/2.0/insert";
+    private static final String UPDATE = "/Rujukan/2.0/Update";
     private static final Set<String> PERLU_CEK_VCLAIM = ConcurrentHashMap.newKeySet();
 
     private VClaimRujukBalik() {
@@ -104,6 +106,154 @@ public final class VClaimRujukBalik {
         });
     }
 
+    public static Rujukan bacaRujukan(Sep sep, String nomor) throws SQLException {
+        try (Connection koneksi = koneksiDB.condbTransaksi()) {
+            return bacaRujukan(koneksi, sep, nomor, false);
+        }
+    }
+
+    private static Rujukan bacaRujukan(Connection koneksi, Sep sep, String nomor, boolean kunci)
+            throws SQLException {
+        try (PreparedStatement ps = koneksi.prepareStatement(
+                "select tipeRujukan,tglRujukan,tglRencanaKunjungan,ppkDirujuk,nm_ppkDirujuk,jnsPelayanan,"
+                + "catatan,diagRujukan,nama_diagRujukan,poliRujukan,nama_poliRujukan "
+                + "from bridging_rujukan_bpjs where no_sep=? and no_rujukan=?" + (kunci ? " for update" : ""))) {
+            ps.setString(1, sep.nomor);
+            ps.setString(2, nomor);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    throw new RujukanBerubah();
+                }
+                Tipe tipe = Tipe.dariLabel(rs.getString("tipeRujukan"));
+                if (tipe == null) {
+                    throw new RujukanBerubah();
+                }
+                Data data = new Data(tipe, rs.getDate("tglRujukan"), rs.getDate("tglRencanaKunjungan"),
+                        nilai(rs, "ppkDirujuk"), nilai(rs, "nm_ppkDirujuk"), nilai(rs, "jnsPelayanan"),
+                        nilai(rs, "catatan"), nilai(rs, "diagRujukan"), nilai(rs, "nama_diagRujukan"),
+                        nilai(rs, "poliRujukan"), nilai(rs, "nama_poliRujukan"), "");
+                return new Rujukan(nomor, data);
+            }
+        }
+    }
+
+    private static String nilai(ResultSet rs, String kolom) throws SQLException {
+        return Objects.toString(rs.getString(kolom), "").trim();
+    }
+
+    public static void ubah(Sep sep, Rujukan asli, Data awalForm, Data data,
+            String link, PenyimpanSurat surat) throws Exception {
+        boolean kirimKeBpjs = !awalForm.samaUntukBpjs(data);
+        try (Connection koneksi = koneksiDB.condbTransaksi()) {
+            koneksi.setAutoCommit(false);
+            try {
+                kunciSep(koneksi, sep);
+                Data sekarang = bacaRujukan(koneksi, sep, asli.nomor, true).data;
+                if (!asli.data.samaUntukBpjs(sekarang)
+                        || !asli.data.namaFaskes.equals(sekarang.namaFaskes)
+                        || !asli.data.namaDiagnosa.equals(sekarang.namaDiagnosa)
+                        || !asli.data.namaPoli.equals(sekarang.namaPoli)) {
+                    throw new RujukanBerubah();
+                }
+                if (kirimKeBpjs && PERLU_CEK_VCLAIM.contains(sep.nomor)) {
+                    throw new PeriksaVClaim(asli.nomor, null);
+                }
+                if (kirimKeBpjs && data.tipe != asli.data.tipe
+                        && !riwayat(koneksi, sep.nomor).getOrDefault(data.tipe, List.of()).isEmpty()) {
+                    throw new Ditolak("SEP ini sudah memiliki rujukan dengan tipe yang dipilih.");
+                }
+                surat.simpan(koneksi);
+                if (kirimKeBpjs) {
+                    perbaruiRujukanLokal(koneksi, sep, asli.nomor, data);
+                    try {
+                        kirimPerubahan(asli.nomor, data, link);
+                        koneksi.commit();
+                    } catch (Ditolak e) {
+                        throw e;
+                    } catch (Exception e) {
+                        PERLU_CEK_VCLAIM.add(sep.nomor);
+                        throw new PeriksaVClaim(asli.nomor, e);
+                    }
+                } else {
+                    koneksi.commit();
+                }
+            } catch (Exception e) {
+                try {
+                    koneksi.rollback();
+                } catch (SQLException rollback) {
+                    e.addSuppressed(rollback);
+                }
+                throw e;
+            }
+        }
+    }
+
+    private static void kirimPerubahan(String nomor, Data data, String link) throws Exception {
+        ApiBPJS api = new ApiBPJS();
+        ObjectMapper mapper = new ObjectMapper();
+        String payload = buatPermintaan(mapper, "noRujukan", nomor, data);
+        String timestamp = String.valueOf(api.GetUTCdatetimeAsString());
+        HttpHeaders headers = header(api, timestamp, MediaType.APPLICATION_FORM_URLENCODED);
+        String body;
+        try {
+            body = restVClaim(api).exchange(link + UPDATE, HttpMethod.PUT,
+                    new HttpEntity<String>(payload, headers), String.class).getBody();
+        } catch (HttpStatusCodeException e) {
+            body = e.getResponseBodyAsString();
+            JsonNode root = mapper.readTree(body);
+            String kode = root == null ? "" : teks(root.path("metaData").path("code"));
+            if (!kode.isEmpty() && !"200".equals(kode)) {
+                throw new Ditolak(root.path("metaData").path("message").asText());
+            }
+            throw e;
+        }
+        JsonNode root = mapper.readTree(body);
+        String kode = root == null ? "" : teks(root.path("metaData").path("code"));
+        if (kode.isEmpty()) {
+            throw new IllegalStateException("Kode respons VClaim kosong.");
+        }
+        if (!"200".equals(kode)) {
+            throw new Ditolak(root.path("metaData").path("message").asText());
+        }
+    }
+
+    private static void perbaruiRujukanLokal(Connection koneksi, Sep sep, String nomor, Data data)
+            throws SQLException {
+        try (PreparedStatement ps = koneksi.prepareStatement(
+                "update bridging_rujukan_bpjs set tglRujukan=?,tglRencanaKunjungan=?,ppkDirujuk=?,"
+                + "nm_ppkDirujuk=?,jnsPelayanan=?,catatan=?,diagRujukan=?,nama_diagRujukan=?,"
+                + "tipeRujukan=?,poliRujukan=?,nama_poliRujukan=?,user=? where no_rujukan=? and no_sep=?")) {
+            ps.setDate(1, data.tanggal);
+            ps.setDate(2, data.kunjungan);
+            ps.setString(3, data.kodeFaskes);
+            ps.setString(4, data.namaFaskes);
+            ps.setString(5, data.pelayanan);
+            ps.setString(6, data.catatan);
+            ps.setString(7, data.kodeDiagnosa);
+            ps.setString(8, data.namaDiagnosa);
+            ps.setString(9, data.tipe.label);
+            ps.setString(10, data.kodePoli);
+            ps.setString(11, data.namaPoli);
+            ps.setString(12, data.user);
+            ps.setString(13, nomor);
+            ps.setString(14, sep.nomor);
+            if (ps.executeUpdate() != 1) {
+                throw new RujukanBerubah();
+            }
+        }
+        try (PreparedStatement ps = koneksi.prepareStatement(
+                "update rujuk set rujuk_ke=?,tgl_rujuk=?,keterangan_diagnosa=?,keterangan=? "
+                + "where no_rawat=? and no_rujuk=?")) {
+            ps.setString(1, data.namaFaskes);
+            ps.setDate(2, data.tanggal);
+            ps.setString(3, data.namaDiagnosa);
+            ps.setString(4, data.catatan);
+            ps.setString(5, sep.noRawat);
+            ps.setString(6, nomor);
+            ps.executeUpdate();
+        }
+    }
+
     public static Faskes cariFaskesPeserta(Sep sep, String link, ApiBPJS api) throws Exception {
         String kartu = sep.kartu.trim();
         if (!kartu.matches("[0-9]+")) {
@@ -173,9 +323,13 @@ public final class VClaimRujukBalik {
     }
 
     static String buatPermintaan(ObjectMapper mapper, Sep sep, Data data) throws Exception {
+        return buatPermintaan(mapper, "noSep", sep.nomor, data);
+    }
+
+    private static String buatPermintaan(ObjectMapper mapper, String kunci, String nomor, Data data) throws Exception {
         ObjectNode root = mapper.createObjectNode();
         ObjectNode rujukan = root.putObject("request").putObject("t_rujukan");
-        rujukan.put("noSep", sep.nomor);
+        rujukan.put(kunci, nomor);
         rujukan.put("tglRujukan", data.tanggal.toString());
         rujukan.put("tglRencanaKunjungan", data.kunjungan.toString());
         rujukan.put("ppkDirujuk", data.kodeFaskes);
@@ -285,6 +439,21 @@ public final class VClaimRujukBalik {
         String kirim() throws Exception;
     }
 
+    @FunctionalInterface
+    public interface PenyimpanSurat {
+        void simpan(Connection koneksi) throws Exception;
+    }
+
+    public static final class Rujukan {
+        public final String nomor;
+        public final Data data;
+
+        private Rujukan(String nomor, Data data) {
+            this.nomor = nomor;
+            this.data = data;
+        }
+    }
+
     public static final class Faskes {
         public final String kode, nama;
 
@@ -355,9 +524,10 @@ public final class VClaimRujukBalik {
     }
 
     public static final class Data {
-        final Tipe tipe;
-        final Date tanggal, kunjungan;
-        final String kodeFaskes, namaFaskes, pelayanan, catatan, kodeDiagnosa, namaDiagnosa, kodePoli, namaPoli, user;
+        public final Tipe tipe;
+        public final Date tanggal, kunjungan;
+        public final String kodeFaskes, namaFaskes, pelayanan, catatan, kodeDiagnosa, namaDiagnosa, kodePoli, namaPoli;
+        final String user;
 
         public Data(Tipe tipe, Date tanggal, Date kunjungan, String kodeFaskes, String namaFaskes, String pelayanan,
                 String catatan, String kodeDiagnosa, String namaDiagnosa, String kodePoli, String namaPoli, String user) {
@@ -373,6 +543,19 @@ public final class VClaimRujukBalik {
             this.kodePoli = tipe.tampilPoli(this.pelayanan) ? kodePoli : "";
             this.namaPoli = tipe.tampilPoli(this.pelayanan) ? namaPoli : "";
             this.user = user;
+        }
+
+        public boolean samaUntukBpjs(Data lain) {
+            return tipe == lain.tipe && Objects.equals(tanggal, lain.tanggal)
+                    && Objects.equals(kunjungan, lain.kunjungan) && kodeFaskes.equals(lain.kodeFaskes)
+                    && pelayanan.equals(lain.pelayanan) && catatan.equals(lain.catatan)
+                    && kodeDiagnosa.equals(lain.kodeDiagnosa) && kodePoli.equals(lain.kodePoli);
+        }
+    }
+
+    public static final class RujukanBerubah extends SQLException {
+        RujukanBerubah() {
+            super("Data rujukan sudah berubah. Buka kembali form untuk memuat ulang.");
         }
     }
 
