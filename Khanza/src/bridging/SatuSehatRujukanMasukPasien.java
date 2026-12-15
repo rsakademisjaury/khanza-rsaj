@@ -6,7 +6,6 @@ import fungsi.akses;
 import fungsi.koneksiDB;
 import java.awt.*;
 import java.io.IOException;
-import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.sql.*;
@@ -14,11 +13,6 @@ import java.time.LocalDate;
 import java.util.*;
 import java.util.function.Consumer;
 import javax.swing.*;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
-import org.springframework.web.client.RestTemplate;
 import simrskhanza.DlgPasien;
 
 /** Membuka master pasien. Tidak membuat kunjungan atau menulis reg_periksa. */
@@ -128,7 +122,7 @@ public final class SatuSehatRujukanMasukPasien {
         final String operator=safe(akses.getkode());
         new SwingWorker<Prepared,Void>(){
             @Override protected Prepared doInBackground()throws Exception{
-                SatuSehatRujukanIGDRanapApi api=new SatuSehatRujukanIGDRanapApi();
+                SatuSehatRujukanIGDRanapApi api=SatuSehatRujukanIGDRanapApi.untukRujukanMasuk();
                 JsonNode task=api.cekTask(detail.taskId);api.validateIncomingTask(task);
                 if(!"accepted".equals(SatuSehatRujukanIGDRanapApi.parseDecision(task)))throw new SQLException("Rujukan belum diterima atau status telah berubah.");
                 Map<String,String> data=mapDetailPatient(detail,task);
@@ -234,26 +228,15 @@ public final class SatuSehatRujukanMasukPasien {
     }
 
     private static JsonNode searchPatientByNik(String nik,String expectedIhs)throws Exception{
-        ApiSatuSehat api=new ApiSatuSehat();
-        HttpHeaders headers=new HttpHeaders();
-        headers.add("Accept","application/fhir+json, application/json");
-        String token=safe(api.getValidToken());
-        if(token.isEmpty())throw new IOException("Token SATUSEHAT belum tersedia.");
-        headers.add("Authorization","Bearer "+token);
         String base=koneksiDB.URLFHIRSATUSEHAT().replaceFirst("/+$","");
         String identifier=URLEncoder.encode("https://fhir.kemkes.go.id/id/nik|"+nik,"UTF-8");
         URI uri=URI.create(base+"/Patient?identifier="+identifier);
         if(!"https".equalsIgnoreCase(uri.getScheme())||uri.getHost()==null)throw new IOException("URL FHIR SATUSEHAT harus memakai HTTPS.");
-        SimpleClientHttpRequestFactory factory=new SimpleClientHttpRequestFactory(){
-            @Override protected void prepareConnection(HttpURLConnection connection,String method)throws IOException{
-                super.prepareConnection(connection,method);
-                // Spring 3.1.0.M2 belum menyediakan setter timeout pada factory.
-                connection.setConnectTimeout(5000);
-                connection.setReadTimeout(12000);
-            }
-        };
-        String body=new RestTemplate(factory).exchange(uri,HttpMethod.GET,new HttpEntity<String>(headers),String.class).getBody();
-        return body==null?null:patientFromNikSearch(new ObjectMapper().readTree(body),expectedIhs);
+        java.net.http.HttpResponse<String> respons=SatuSehatRujukanMasukHttp.kirim(
+                "GET",uri.toString(),null,"application/json","");
+        if(respons.statusCode()<200||respons.statusCode()>=300)
+            throw new IOException("Pencarian Patient SATUSEHAT gagal (HTTP "+respons.statusCode()+").");
+        return patientFromNikSearch(new ObjectMapper().readTree(respons.body()),expectedIhs);
     }
 
     static JsonNode patientFromNikSearch(JsonNode bundle,String expectedIhs){

@@ -294,6 +294,7 @@ public final class DlgKasirRalan extends javax.swing.JDialog {
     // RSAJ: penanda frozen khusus Registrasi Awal; indeks model lama tetap.
     private KasirRalanFrozenColumns kolomFrozenKasirRSAJ;
     private boolean sedangRefreshPenandaRSAJ = false;
+    private final PemuatanDaftarPasien pemuatanKonsultasi = new PemuatanDaftarPasien();
     private volatile long versiDaftarFrozenRSAJ = 0;
     private boolean muatUlangKasirRSAJ = false;
 
@@ -8299,6 +8300,14 @@ private void initMenuKFR() {
     MnTindakanRalan.add(MnLembarKFR);        
 }    
     
+    @Override
+    public void dispose() {
+        pemuatanKonsultasi.batalkanHasil();
+        versiDaftarFrozenRSAJ++;
+        muatUlangKasirRSAJ = false;
+        super.dispose();
+    }
+
     private void BtnKeluarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BtnKeluarActionPerformed
         Window[] wins = Window.getWindows();
         for (Window win : wins) {
@@ -18123,7 +18132,7 @@ private void tampilkasir() {
     if(sedangMemuatData){
         muatUlangKasirRSAJ=true;
         Valid.tabelKosong(tabModekasir);
-        LCount.setText("0");
+        if (TabRawat.getSelectedIndex() == 0) LCount.setText("0");
         DlgHasilPenunjang.batalkanRefreshTombol(BtnHasilLabKasir, BtnHasilRadKasir, panelGlass8);
         return;
     }
@@ -18168,7 +18177,7 @@ private void tampilkasir() {
             try {
                 final long mulaiQuery=System.nanoTime();
                 perintah=koneksi.prepareStatement(
-                    "select DISTINCT reg_periksa.no_reg,"
+                    "select reg_periksa.no_reg,"
                     + "reg_periksa.no_rawat,"
                     + "reg_periksa.tgl_registrasi,"
                     + "reg_periksa.jam_reg,"
@@ -18189,17 +18198,22 @@ private void tampilkasir() {
                     + "reg_periksa.kd_pj,"
                     + "reg_periksa.kd_poli,"
                     + "pasien.no_tlp,"
-                    + "bsr.no_sep,"
+                    + "(SELECT MAX(bs.no_sep) FROM bridging_sep bs "
+                    + "WHERE bs.no_rawat=reg_periksa.no_rawat AND bs.jnspelayanan='2') AS no_sep,"
                     + "DATE_FORMAT(pasien.tgl_lahir,'%d-%m-%Y') AS tgl_lahir,"
-                    + "IF(rmb.validasi='0000-00-00 00:00:00','Belum Check In',IF(rmb.validasi IS NULL,"
-                    + "CONCAT(reg_periksa.tgl_registrasi,' ',reg_periksa.jam_reg,' - Antrian Onsite'),"
-                    + "CONCAT(rmb.validasi,' - Antrian MJKN'))) AS jam_checkin,"
-                    + "IF(rsm.no_rawat IS NULL,'Tidak Ada','Ada') AS status_resume,"
+                    + "COALESCE((SELECT IF(MAX(rmb.validasi)='0000-00-00 00:00:00','Belum Check In',"
+                    + "CONCAT(MAX(rmb.validasi),' - Antrian MJKN')) FROM referensi_mobilejkn_bpjs rmb "
+                    + "WHERE rmb.no_rawat=reg_periksa.no_rawat AND rmb.norm=reg_periksa.no_rkm_medis "
+                    + "AND rmb.status NOT IN ('Batal','Gagal') AND rmb.tanggalperiksa BETWEEN ? AND ?),"
+                    + "CONCAT(reg_periksa.tgl_registrasi,' ',reg_periksa.jam_reg,' - Antrian Onsite')) AS jam_checkin,"
+                    + "IF(EXISTS(SELECT 1 FROM resume_pasien rsm WHERE rsm.no_rawat=reg_periksa.no_rawat),"
+                    + "'Ada','Tidak Ada') AS status_resume,"
                     + "IF(reg_periksa.kd_pj='BPJ',IF(sdk.no_rawat IS NULL,'Belum Sidik Jari',sdk.jam_val),'-') AS jam_sidik_jari,"
-                    + "IF(reg_periksa.kd_pj='BPJ',IF(rbsr.no_rawat IS NULL,'Belum Ada Data',rbsr.waktu),'-') AS jam_sep,"
-                    + "latest_rujukan.tglrujukan_terbaru AS tgl_rujukan,"
-                    + "CONCAT(DATEDIFF(DATE_SUB(DATE_ADD(latest_rujukan.tglrujukan_terbaru,INTERVAL 3 MONTH),INTERVAL 3 DAY),CURDATE()),"
-                    + "' Hari - ',DATE_FORMAT(DATE_SUB(DATE_ADD(latest_rujukan.tglrujukan_terbaru,INTERVAL 3 MONTH),INTERVAL 3 DAY),'%d/%m/%Y')) AS info_habis_rujukan,"
+                    + "IF(reg_periksa.kd_pj='BPJ',(SELECT IF(COUNT(*)=0,'Belum Ada Data',MAX(rbs.waktu)) "
+                    + "FROM sep_bpjs rbs WHERE rbs.no_rawat=reg_periksa.no_rawat AND rbs.jnspelayanan='2'),'-') AS jam_sep,"
+                    + "latest_rujukan.tglrujukan AS tgl_rujukan,"
+                    + "CONCAT(DATEDIFF(DATE_SUB(DATE_ADD(latest_rujukan.tglrujukan,INTERVAL 3 MONTH),INTERVAL 3 DAY),CURDATE()),"
+                    + "' Hari - ',DATE_FORMAT(DATE_SUB(DATE_ADD(latest_rujukan.tglrujukan,INTERVAL 3 MONTH),INTERVAL 3 DAY),'%d/%m/%Y')) AS info_habis_rujukan,"
                     + "pasien.no_peserta,"
                     // SKDP menyusul melalui batch setelah baris pasien dipublish.
                     + "IF(reg_periksa.kd_pj='BPJ' AND reg_periksa.stts<>'Batal','Menunggu','-') AS status_skdp,"
@@ -18209,22 +18223,12 @@ private void tampilkasir() {
                     + "inner join pasien on reg_periksa.no_rkm_medis=pasien.no_rkm_medis "
                     + "inner join poliklinik on reg_periksa.kd_poli=poliklinik.kd_poli "
                     + "inner join penjab on reg_periksa.kd_pj=penjab.kd_pj "
-                    + "LEFT JOIN (SELECT bs.no_rawat,MAX(bs.no_sep) AS no_sep FROM bridging_sep bs "
-                    + "WHERE bs.jnspelayanan='2' GROUP BY bs.no_rawat) bsr ON bsr.no_rawat=reg_periksa.no_rawat "
-                    + "LEFT JOIN (SELECT no_rawat,norm,MAX(validasi) AS validasi FROM referensi_mobilejkn_bpjs "
-                    + "WHERE status NOT IN ('Batal','Gagal') AND tanggalperiksa BETWEEN ? and ? "
-                    + "GROUP BY no_rawat,norm) rmb ON reg_periksa.no_rawat=rmb.no_rawat "
-                    + "AND reg_periksa.no_rkm_medis=rmb.norm "
-                    + "LEFT JOIN (SELECT DISTINCT rs.no_rawat FROM resume_pasien rs) rsm "
-                    + "ON reg_periksa.no_rawat=rsm.no_rawat "
                     + "LEFT JOIN (SELECT sj.no_rawat,MAX(sj.validasi) AS jam_val FROM sidik_jari_bpjs sj "
                     + "WHERE sj.validasi>=? AND sj.validasi<DATE_ADD(?,INTERVAL 1 DAY) GROUP BY sj.no_rawat) sdk "
                     + "ON reg_periksa.no_rawat=sdk.no_rawat "
-                    + "LEFT JOIN (SELECT rbs.no_rawat,MAX(rbs.no_sep) AS no_sep,MAX(rbs.waktu) AS waktu "
-                    + "FROM sep_bpjs rbs WHERE rbs.jnspelayanan='2' GROUP BY rbs.no_rawat) rbsr "
-                    + "ON rbsr.no_rawat=reg_periksa.no_rawat "
-                    + "LEFT JOIN (SELECT no_rawat,MAX(tglrujukan) AS tglrujukan_terbaru FROM bridging_sep "
-                    + "GROUP BY no_rawat) latest_rujukan ON reg_periksa.no_rawat=latest_rujukan.no_rawat "
+                    + "LEFT JOIN bridging_sep latest_rujukan ON latest_rujukan.no_sep=("
+                    + "SELECT br.no_sep FROM bridging_sep br WHERE br.no_rawat=reg_periksa.no_rawat "
+                    + "ORDER BY br.tglrujukan DESC LIMIT 1) "
                     + "WHERE reg_periksa.tgl_registrasi between ? and ? "
                     + "and reg_periksa.status_lanjut='Ralan' "
                     + diagnosaSaatIni
@@ -18369,7 +18373,7 @@ private void tampilkasir() {
                     }
                 }
             }
-            LCount.setText(""+tabModekasir.getRowCount());
+            if (TabRawat.getSelectedIndex() == 0) LCount.setText(""+tabModekasir.getRowCount());
         }
 
         @Override
@@ -18381,7 +18385,7 @@ private void tampilkasir() {
                 return;
             }
             if(versiMuat!=versiDaftarFrozenRSAJ) return;
-            LCount.setText(""+jumlahBaris);
+            if (TabRawat.getSelectedIndex() == 0) LCount.setText(""+jumlahBaris);
             refreshTombolHasilLabRadKasir();
             System.out.println("[PERFORMA MODUL] Data Rawat Jalan selesai dalam "+
                     ((System.nanoTime()-mulaiMuat)/1_000_000L)+" ms ("+jumlahBaris+" baris)"+
@@ -18390,12 +18394,13 @@ private void tampilkasir() {
     }.execute();
 }
     
-    private void tampilkasir2() {         
-        Valid.tabelKosong(tabModekasir2);
-    try {
-        semua = CrPoli.getText().trim().equals("") && CrPtg.getText().trim().equals("") &&
-                cmbStatus.getSelectedItem().toString().equals("Semua") && TCari.getText().trim().equals("");
-        
+    private void tampilkasir2() {
+        String poli = CrPoli.getText().trim();
+        String dokter = CrPtg.getText().trim();
+        String status = cmbStatus.getSelectedItem().toString();
+        String kataCari = TCari.getText().trim();
+        boolean tanpaFilter = poli.isEmpty() && dokter.isEmpty() && status.equals("Semua") && kataCari.isEmpty();
+
         String query = "SELECT DISTINCT reg_periksa.no_rawat, reg_periksa.no_reg," +
                        "DATE_FORMAT(reg_periksa.tgl_registrasi, '%d-%m-%Y') AS tgl_registrasi," +
                        "reg_periksa.jam_reg, konsultasi_medik.kd_dokter_dikonsuli, dokter.nm_dokter, " +
@@ -18403,7 +18408,7 @@ private void tampilkasir() {
                        "jadwal.kd_poli, reg_periksa.p_jawab, reg_periksa.almt_pj, reg_periksa.hubunganpj, " +
                        "reg_periksa.biaya_reg, reg_periksa.status_bayar, reg_periksa.status_poli, reg_periksa.stts, " +
                        "penjab.png_jawab, CONCAT(reg_periksa.umurdaftar, ' ', reg_periksa.sttsumur) AS umur, " +
-                       "reg_periksa.kd_pj, pasien.no_tlp, bridging_sep.no_sep, " +
+                       "reg_periksa.kd_pj, pasien.no_tlp, " +
                        "CASE WHEN jawaban_konsultasi_medik.no_permintaan IS NULL THEN 'Belum dijawab' ELSE 'Sudah dijawab' END AS `Status Jawab` " +
                        "FROM reg_periksa " +
                        "INNER JOIN konsultasi_medik ON konsultasi_medik.no_rawat = reg_periksa.no_rawat " +
@@ -18412,11 +18417,10 @@ private void tampilkasir() {
                        "INNER JOIN dokter ON konsultasi_medik.kd_dokter_dikonsuli = dokter.kd_dokter " +
                        "INNER JOIN pasien ON reg_periksa.no_rkm_medis = pasien.no_rkm_medis " +
                        "INNER JOIN penjab ON reg_periksa.kd_pj = penjab.kd_pj " +
-                       "LEFT JOIN bridging_sep ON reg_periksa.no_rawat = bridging_sep.no_rawat " +
                        "LEFT JOIN jawaban_konsultasi_medik ON konsultasi_medik.no_permintaan = jawaban_konsultasi_medik.no_permintaan " +
                        "WHERE reg_periksa.status_lanjut = 'Ralan' " +
                        "AND reg_periksa.tgl_registrasi BETWEEN ? AND ? ";
-        if (!semua) {
+        if (!tanpaFilter) {
             query += "AND poliklinik.nm_poli LIKE ? " +
                      "AND dokter.nm_dokter LIKE ? " +
                      "AND reg_periksa.status_bayar LIKE ? " +
@@ -18426,68 +18430,32 @@ private void tampilkasir() {
                      "OR dokter.nm_dokter LIKE ?)";
         }
         query += " ORDER BY " + order;
-        
-        pskasir = koneksi.prepareStatement(query);
-        int paramIndex = 1; // Awal parameter
 
-        // Set parameter untuk tgl_registrasi
-        pskasir.setString(paramIndex++, Valid.SetTgl(DTPCari1.getSelectedItem() + ""));
-        pskasir.setString(paramIndex++, Valid.SetTgl(DTPCari2.getSelectedItem() + ""));
-
-        // Set parameter tambahan jika semua == false
-        if (!semua) {
-            pskasir.setString(paramIndex++, "%" + CrPoli.getText().trim() + "%");       // Poliklinik
-            pskasir.setString(paramIndex++, "%" + CrPtg.getText().trim() + "%");        // Dokter
-            pskasir.setString(paramIndex++, "%" + cmbStatus.getSelectedItem().toString().replaceAll("Semua", "") + "%"); // Status Bayar
-            pskasir.setString(paramIndex++, "%" + TCari.getText().trim() + "%");        // no_rawat
-            pskasir.setString(paramIndex++, "%" + TCari.getText().trim() + "%");        // no_rkm_medis
-            pskasir.setString(paramIndex++, "%" + TCari.getText().trim() + "%");        // nm_pasien
-            pskasir.setString(paramIndex++, "%" + TCari.getText().trim() + "%");        // nm_dokter
+        List<String> parameter = parameterTanggalKonsultasi();
+        if (!tanpaFilter) {
+            parameter.add("%"+poli+"%");
+            parameter.add("%"+dokter+"%");
+            parameter.add("%"+status.replace("Semua", "")+"%");
+            parameter.addAll(java.util.Collections.nCopies(4, "%"+kataCari+"%"));
         }
-        rskasir = pskasir.executeQuery();
-            
-        Set<String> existingData = new HashSet<>();
-        while (rskasir.next()) {
-            String uniqueKey = rskasir.getString("no_rawat");
-            if (!existingData.contains(uniqueKey)) {
-                tabModekasir2.addRow(new String[] {                 
-                    rskasir.getString("kd_dokter_dikonsuli"),
-                    rskasir.getString("nm_dokter"),
-                    rskasir.getString("no_rkm_medis"),
-                    rskasir.getString("nm_pasien") + " (" + rskasir.getString("umur") + ")",
-                    rskasir.getString("nm_poli"),
-                    rskasir.getString("p_jawab"),
-                    rskasir.getString("almt_pj"),
-                    rskasir.getString("hubunganpj"),
-                    rskasir.getString("biaya_reg"),
-                    rskasir.getString("png_jawab"),
-                    rskasir.getString("stts"),
-                    rskasir.getString("no_rawat"),
-                    rskasir.getString("tgl_registrasi"),
-                    rskasir.getString("jam_reg"),
-                    rskasir.getString("no_reg"),
-                    rskasir.getString("status_bayar"),
-                    rskasir.getString("status_poli"),
-                    rskasir.getString("kd_pj"),
-                    rskasir.getString("kd_poli"),
-                    rskasir.getString("no_tlp"),                    
-                    rskasir.getString("Status Jawab")
-                });
-                existingData.add(uniqueKey);
-            }
-        }
-    } catch (Exception e) {
-        System.out.println("Notifikasi : " + e);
-    }
-    LCount.setText("" + tabModekasir2.getRowCount());
+        Set<String> kunjungan = new HashSet<>();
+        pemuatanKonsultasi.muat("Konsultasi Rawat Jalan", tabModekasir2, query, parameter,
+                hasil -> kunjungan.add(hasil.getString("no_rawat")) ? barisKonsultasi(hasil, false) : null,
+                jumlah -> {
+                    if (TabRawat.getSelectedIndex() == 1) LCount.setText(Integer.toString(jumlah));
+                }, () -> {});
+        if (TabRawat.getSelectedIndex() == 1) LCount.setText("Memuat...");
     }
 
-    private void tampilkasir3() {             
-    Valid.tabelKosong(tabModekasir3);
-    try{   
-        semua = CrPoli.getText().trim().equals("") && CrPtg.getText().trim().equals("") && cmbStatus.getSelectedItem().toString().equals("Semua") && TCari.getText().trim().equals("");
-        
-        pskasir = koneksi.prepareStatement(
+    private void tampilkasir3() {
+        String poli = CrPoli.getText();
+        String dokter = CrPtg.getText();
+        String status = cmbStatus.getSelectedItem().toString();
+        String kataCari = TCari.getText().trim();
+        boolean tanpaFilter = poli.trim().isEmpty() && dokter.trim().isEmpty()
+                && status.equals("Semua") && kataCari.isEmpty();
+
+        String query =
             "SELECT reg_periksa.no_rawat, reg_periksa.no_reg, " 
             + "konsultasi_medik.tanggal, "
             + "TIME(konsultasi_medik.tanggal) AS jam, "
@@ -18519,81 +18487,61 @@ private void tampilkasir() {
             + "INNER JOIN penjab ON reg_periksa.kd_pj = penjab.kd_pj "
             + "WHERE reg_periksa.status_lanjut = 'Ranap' AND "
             + "konsultasi_medik.tanggal BETWEEN ? AND ? "
-            + (semua ? "" : 
+            + (tanpaFilter ? "" :
                 "AND poliklinik.nm_poli LIKE ? AND "
                 + "dokter.nm_dokter LIKE ? AND reg_periksa.stts LIKE ? AND "
                 + "(reg_periksa.no_reg LIKE ? OR reg_periksa.no_rawat LIKE ? OR konsultasi_medik.tanggal LIKE ? OR konsultasi_medik.kd_dokter_dikonsuli LIKE ? "
                 + "OR dokter.nm_dokter LIKE ? OR reg_periksa.no_rkm_medis LIKE ? OR pasien.nm_pasien LIKE ? OR poliklinik.nm_poli LIKE ? "
                 + "OR reg_periksa.p_jawab LIKE ? OR penjab.png_jawab LIKE ? OR reg_periksa.almt_pj LIKE ? OR reg_periksa.hubunganpj LIKE ?) ")
-            + "ORDER BY " + order);
+            + "ORDER BY " + order;
 
-        try {
-            pskasir.setString(1, Valid.SetTgl(DTPCari1.getSelectedItem() + ""));
-            pskasir.setString(2, Valid.SetTgl(DTPCari2.getSelectedItem() + ""));
-            if (!semua) {
-                pskasir.setString(3, "%" + CrPoli.getText() + "%");
-                pskasir.setString(4, "%" + CrPtg.getText() + "%");
-                pskasir.setString(5, "%" + cmbStatus.getSelectedItem().toString().replaceAll("Semua", "") + "%");
-                pskasir.setString(6, "%" + TCari.getText().trim() + "%");
-                pskasir.setString(7, "%" + TCari.getText().trim() + "%");
-                pskasir.setString(8, "%" + TCari.getText().trim() + "%");
-                pskasir.setString(9, "%" + TCari.getText().trim() + "%");
-                pskasir.setString(10, "%" + TCari.getText().trim() + "%");
-                pskasir.setString(11, "%" + TCari.getText().trim() + "%");
-                pskasir.setString(12, "%" + TCari.getText().trim() + "%");
-                pskasir.setString(13, "%" + TCari.getText().trim() + "%");
-                pskasir.setString(14, "%" + TCari.getText().trim() + "%");
-                pskasir.setString(15, "%" + TCari.getText().trim() + "%");
-                pskasir.setString(16, "%" + TCari.getText().trim() + "%");
-                pskasir.setString(17, "%" + TCari.getText().trim() + "%");
-            }
-            
-            rskasir = pskasir.executeQuery();
-            Set<String> uniqueEntries = new HashSet<>();
-            
-            while (rskasir.next()) {
-                String rowKey = rskasir.getString("no_rawat") + "_" + rskasir.getString("tanggal") + "_" + rskasir.getString("jam");
-                if (!uniqueEntries.contains(rowKey)) {
-                    uniqueEntries.add(rowKey);
-                    tabModekasir3.addRow(new String[] {
-                        rskasir.getString("kd_dokter_dikonsuli"),
-                        rskasir.getString("nm_dokter"),
-                        rskasir.getString("no_rkm_medis"),
-                        rskasir.getString("nm_pasien") + " (" + rskasir.getString("umur") + ")",
-                        rskasir.getString("nm_poli"),
-                        rskasir.getString("p_jawab"),
-                        rskasir.getString("almt_pj"),
-                        rskasir.getString("hubunganpj"),
-                        rskasir.getString("biaya_reg"),
-                        rskasir.getString("png_jawab"),
-                        rskasir.getString("stts"),
-                        rskasir.getString("no_rawat"),
-                        rskasir.getString("tanggal"),
-                        rskasir.getString("jam"),
-                        rskasir.getString("no_reg"),
-                        rskasir.getString("status_bayar"),
-                        rskasir.getString("status_poli"),
-                        rskasir.getString("kd_pj"),
-                        rskasir.getString("kd_poli"),
-                        rskasir.getString("no_tlp"),
-                        rskasir.getString("Status Jawab")
-                    });
-                }
-            }                
-        } catch (Exception e) {
-            System.out.println("Notifikasi : " + e);
-        } finally {
-            if (rskasir != null) {
-                rskasir.close();
-            }
-            if (pskasir != null) {
-                pskasir.close();
-            }
-        }            
-    } catch (Exception e) {
-        System.out.println("Notifikasi : " + e);
+        List<String> parameter = parameterTanggalKonsultasi();
+        if (!tanpaFilter) {
+            parameter.add("%"+poli+"%");
+            parameter.add("%"+dokter+"%");
+            parameter.add("%"+status.replace("Semua", "")+"%");
+            parameter.addAll(java.util.Collections.nCopies(12, "%"+kataCari+"%"));
+        }
+        Set<String> kunjungan = new HashSet<>();
+        pemuatanKonsultasi.muat("Konsultasi Rawat Inap", tabModekasir3, query, parameter, hasil -> {
+            String kunci = hasil.getString("no_rawat") + "_" + hasil.getString("tanggal") + "_" + hasil.getString("jam");
+            return kunjungan.add(kunci) ? barisKonsultasi(hasil, true) : null;
+        }, jumlah -> {
+            if (TabRawat.getSelectedIndex() == 2) LCount.setText(Integer.toString(jumlah));
+        }, () -> {});
+        if (TabRawat.getSelectedIndex() == 2) LCount.setText("Memuat...");
     }
-    LCount.setText("" + tabModekasir3.getRowCount());        
+
+    private List<String> parameterTanggalKonsultasi() {
+        return new java.util.ArrayList<>(java.util.Arrays.asList(
+                Valid.SetTgl(DTPCari1.getSelectedItem() + ""),
+                Valid.SetTgl(DTPCari2.getSelectedItem() + "")));
+    }
+
+    private Object[] barisKonsultasi(ResultSet hasil, boolean rawatInap) throws java.sql.SQLException {
+        return new String[] {
+            hasil.getString("kd_dokter_dikonsuli"),
+            hasil.getString("nm_dokter"),
+            hasil.getString("no_rkm_medis"),
+            hasil.getString("nm_pasien") + " (" + hasil.getString("umur") + ")",
+            hasil.getString("nm_poli"),
+            hasil.getString("p_jawab"),
+            hasil.getString("almt_pj"),
+            hasil.getString("hubunganpj"),
+            hasil.getString("biaya_reg"),
+            hasil.getString("png_jawab"),
+            hasil.getString("stts"),
+            hasil.getString("no_rawat"),
+            hasil.getString(rawatInap ? "tanggal" : "tgl_registrasi"),
+            hasil.getString(rawatInap ? "jam" : "jam_reg"),
+            hasil.getString("no_reg"),
+            hasil.getString("status_bayar"),
+            hasil.getString("status_poli"),
+            hasil.getString("kd_pj"),
+            hasil.getString("kd_poli"),
+            hasil.getString("no_tlp"),
+            hasil.getString("Status Jawab")
+        };
     }
 
     private void getDatakasir() {

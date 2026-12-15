@@ -31,7 +31,7 @@ public final class SatuSehatRujukanMasukPanel extends JPanel {
     private static final ZoneId WITA=ZoneId.of("Asia/Makassar");
     private static final DateTimeFormatter SENT_FORMAT=DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss").withZone(WITA);
     private final SatuSehatRujukanMasukService service;
-    private SatuSehatRujukanIGDRanapApi apiClient=new SatuSehatRujukanIGDRanapApi();
+    private SatuSehatRujukanIGDRanapApi apiClient=SatuSehatRujukanIGDRanapApi.untukRujukanMasuk();
     private final JPanel pages=new JPanel(new CardLayout()),detailHost=new JPanel(new BorderLayout(0,12)),apiHost=new JPanel(new BorderLayout(0,10));
     private final JLabel status=label("Memuat rujukan masuk...",SMALL,MUTED),listCount=label("0 rujukan",SMALL,MUTED);
     private final JTextArea message=readOnly(2);
@@ -56,7 +56,7 @@ public final class SatuSehatRujukanMasukPanel extends JPanel {
     private SatuSehatRujukanIGDRanapApi.IncomingReferralDetail currentDetail;
     private final SatuSehatRujukanMasukService.Listener listener=(snapshot,error,fresh,first)->updateList(snapshot,error);
 
-    public SatuSehatRujukanMasukPanel(SatuSehatRujukanMasukService service){
+    public SatuSehatRujukanMasukPanel(SatuSehatRujukanMasukService service,Runnable pengaturan){
         this.service=service;setLayout(new BorderLayout());setBackground(BG);
         add(filterBar(),BorderLayout.WEST);
         JPanel main=new JPanel(new BorderLayout(0,12));main.setOpaque(false);main.setBorder(BorderFactory.createEmptyBorder(23,24,14,24));
@@ -67,7 +67,13 @@ public final class SatuSehatRujukanMasukPanel extends JPanel {
         JPanel footer=new JPanel(new BorderLayout(12,8));footer.setOpaque(false);footer.add(status,BorderLayout.NORTH);
         JPanel actions=flow();apiButton.setIcon(new LineIcon("code",BLUE,16));apiButton.addActionListener(e->showApi());
         close.setIcon(new LineIcon("exit",MUTED,15));close.addActionListener(e->requestClose());
-        actions.add(apiButton);actions.add(Box.createHorizontalStrut(8));actions.add(close);footer.add(actions,BorderLayout.WEST);footer.add(listCount,BorderLayout.EAST);main.add(footer,BorderLayout.SOUTH);
+        actions.add(apiButton);actions.add(Box.createHorizontalStrut(8));
+        if(pengaturan!=null){
+            JButton penerima=button("Pengaturan Penerima",Color.WHITE,BLUE);
+            penerima.addActionListener(e->pengaturan.run());
+            actions.add(penerima);actions.add(Box.createHorizontalStrut(8));
+        }
+        actions.add(close);footer.add(actions,BorderLayout.WEST);footer.add(listCount,BorderLayout.EAST);main.add(footer,BorderLayout.SOUTH);
         add(main,BorderLayout.CENTER);service.addListener(listener);service.refresh();
     }
 
@@ -270,7 +276,7 @@ public final class SatuSehatRujukanMasukPanel extends JPanel {
         if(JOptionPane.showConfirmDialog(this,(accepted?"Terima":"Tolak")+" rujukan untuk "+selected.patient+" dari "+selected.referrer+"?","Konfirmasi rujukan",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION)return;
         selected=findRow(taskId);if(selected==null||!selected.pending()||!taskId.equals(selectedTaskId)||busy||disposed)return;
         setBusy(true,(accepted?"Menerima":"Menolak")+" rujukan...");
-        final SatuSehatRujukanIGDRanapApi responseApi=new SatuSehatRujukanIGDRanapApi();
+        final SatuSehatRujukanIGDRanapApi responseApi=SatuSehatRujukanIGDRanapApi.untukRujukanMasuk();
         new SwingWorker<JsonNode,Void>(){
             @Override protected JsonNode doInBackground()throws Exception{return responseApi.responRujukanMasuk(taskId,accepted);}
             @Override protected void done(){
@@ -292,7 +298,7 @@ public final class SatuSehatRujukanMasukPanel extends JPanel {
         if(busy||disposed||!taskId.equals(selectedTaskId))return;
         SatuSehatRujukanMasukService.Row row=findRow(taskId);if(row==null||!row.accepted())return;
         cancelDetail();currentDetail=null;final long run=detailGeneration;
-        final SatuSehatRujukanIGDRanapApi detailApi=new SatuSehatRujukanIGDRanapApi();
+        final SatuSehatRujukanIGDRanapApi detailApi=SatuSehatRujukanIGDRanapApi.untukRujukanMasuk();
         detailWorker=new SwingWorker<SatuSehatRujukanIGDRanapApi.IncomingReferralDetail,Void>(){
             @Override protected SatuSehatRujukanIGDRanapApi.IncomingReferralDetail doInBackground()throws Exception{
                 SatuSehatRujukanIGDRanapApi.IncomingReferralDetail detail=detailApi.detailRujukanMasuk(taskId);

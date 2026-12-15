@@ -10,20 +10,41 @@ import javax.swing.*;
 
 /** Tombol inbox tanpa judul, badge dan toast. Tidak mengubah notifier konsul/ranap yang lain. */
 public final class SatuSehatRujukanMasukNotifier {
-    private final Window owner;private final Component anchor;private final BooleanSupplier allowed;
+    private final Window owner;private final Component anchor;private final BooleanSupplier allowed,admin;
     private final BiConsumer<String,Runnable> toast;private final InboxButton button=new InboxButton();
     private final SatuSehatRujukanMasukService service=new SatuSehatRujukanMasukService();
     private SatuSehatRujukanMasuk dialog;private boolean active;
-    public SatuSehatRujukanMasukNotifier(Window owner,Component anchor,BooleanSupplier allowed,BiConsumer<String,Runnable> toast){
-        this.owner=owner;this.anchor=anchor;this.allowed=allowed;this.toast=toast;
+    public SatuSehatRujukanMasukNotifier(Window owner,Component anchor,BooleanSupplier allowed,BooleanSupplier admin,BiConsumer<String,Runnable> toast){
+        this.owner=owner;this.anchor=anchor;this.allowed=allowed;this.admin=admin;this.toast=toast;
         button.setName("BtnRujukanMasukSatuSehat");button.setText("");button.setToolTipText("Rujukan masuk IGD / Rawat Inap");button.getAccessibleContext().setAccessibleName("Rujukan masuk IGD dan rawat inap");
         button.setEnabled(false);button.addActionListener(e->open());service.addListener((snapshot,error,fresh,first)->changed(snapshot,error,fresh,first));
     }
     public JButton button(){return button;}
-    public void start(String operator){stop();if(!allowed.getAsBoolean())return;active=true;button.setEnabled(true);service.start(operator);}
-    public void stop(){active=false;service.stop();button.count=0;button.repaint();button.setEnabled(false);button.setToolTipText("Rujukan masuk IGD / Rawat Inap");if(dialog!=null){dialog.dispose();dialog=null;}}
+    public void start(String operator,String login){
+        stop();
+        if(!allowed.getAsBoolean())return;
+        active=true;
+        button.setEnabled(true);
+        button.setToolTipText("Buka Rujukan Masuk");
+        if(admin.getAsBoolean()){
+            JPopupMenu menu=new JPopupMenu();
+            JMenuItem pengaturan=new JMenuItem("Pengaturan Penerima");
+            pengaturan.addActionListener(e->bukaPengaturan());
+            menu.add(pengaturan);
+            button.setComponentPopupMenu(menu);
+        }
+        service.start(operator,login,admin.getAsBoolean());
+    }
+    public void stop(){active=false;service.stop();button.setComponentPopupMenu(null);button.count=0;button.repaint();button.setEnabled(false);button.setToolTipText("Rujukan masuk IGD / Rawat Inap");if(dialog!=null){dialog.dispose();dialog=null;}}
     private void changed(SatuSehatRujukanMasukService.Snapshot snapshot,String error,List<SatuSehatRujukanMasukService.Row> fresh,boolean first){
         if(!active||!allowed.getAsBoolean())return;
+        if(!service.penerimaAktif()){
+            button.count=0;
+            button.repaint();
+            button.getAccessibleContext().setAccessibleDescription("Daftar Rujukan Masuk untuk diperiksa manual");
+            button.setToolTipText("Buka Rujukan Masuk");
+            return;
+        }
         if(snapshot!=null){button.count=snapshot.pending;button.repaint();button.getAccessibleContext().setAccessibleDescription(snapshot.pending+" rujukan menunggu keputusan");}
         if(error!=null&&!error.isEmpty()){button.setToolTipText(error);return;}
         button.setToolTipText(button.count+" rujukan menunggu keputusan • pemeriksaan setiap "+SatuSehatRujukanMasukService.pollSeconds()+" detik");
@@ -36,10 +57,22 @@ public final class SatuSehatRujukanMasukNotifier {
     public void open(){
         if(!active||!allowed.getAsBoolean())return;
         if(dialog!=null&&dialog.isDisplayable()){dialog.toFront();dialog.requestFocus();return;}
-        SatuSehatRujukanMasuk opened=new SatuSehatRujukanMasuk(owner,anchor,service);dialog=opened;
-        opened.addWindowListener(new java.awt.event.WindowAdapter(){@Override public void windowClosed(java.awt.event.WindowEvent e){if(dialog==opened)dialog=null;if(active)service.refresh();}});
+        Runnable pengaturan=admin.getAsBoolean()?this::bukaPengaturan:null;
+        SatuSehatRujukanMasuk opened=new SatuSehatRujukanMasuk(owner,anchor,service,pengaturan);dialog=opened;
+        opened.addWindowListener(new java.awt.event.WindowAdapter(){@Override public void windowClosed(java.awt.event.WindowEvent e){if(dialog==opened)dialog=null;}});
         opened.setVisible(true);
     }
+    private void bukaPengaturan(){
+        if(!active||!allowed.getAsBoolean()||!admin.getAsBoolean())return;
+        DlgPenerimaRujukanMasuk pengaturan=new DlgPenerimaRujukanMasuk(
+                dialog==null?owner:dialog,this::pengaturanDiizinkan,service::perbaruiAturan);
+        pengaturan.setVisible(true);
+    }
+
+    private boolean pengaturanDiizinkan(){
+        return active&&allowed.getAsBoolean()&&admin.getAsBoolean();
+    }
+
     private static final class InboxButton extends JButton {
         private int count;private final Icon inbox;
         InboxButton(){

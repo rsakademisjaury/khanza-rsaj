@@ -39,9 +39,26 @@ public final class SatuSehatRujukanMasukService {
     private final List<Listener> listeners=new ArrayList<Listener>();
     private final Set<String> seen=new HashSet<String>();
     private final Map<String,JsonNode> cache=new LinkedHashMap<String,JsonNode>();
-    private Timer timer;private SwingWorker<Snapshot,Void> worker;
-    private boolean active,again,loaded;private long generation,revision;
-    private Snapshot snapshot;private String lastError="";private String operator="";
+    private Timer timer;
+    private SwingWorker<Pemeriksaan,Void> worker;
+    private boolean active, penerima, ulangManual, cekAturanLagi, loaded;
+    private long generation, revision;
+    private Snapshot snapshot;
+    private String lastError="", operator="", jenisAkun="", login="", logKonfigurasi="";
+
+    private static final class Pemeriksaan {
+        final Boolean penerima;
+        final Snapshot snapshot;
+        final Exception error;
+        final boolean periksaKonfigurasi;
+
+        Pemeriksaan(Boolean penerima, Snapshot snapshot, Exception error, boolean periksaKonfigurasi) {
+            this.penerima=penerima;
+            this.snapshot=snapshot;
+            this.error=error;
+            this.periksaKonfigurasi=periksaKonfigurasi;
+        }
+    }
 
     public static int pollSeconds(){
         try{return Math.max(30,Math.min(3600,Integer.parseInt(System.getProperty("rsaj.rujukan.masuk.poll.seconds","60"))));}
@@ -50,44 +67,146 @@ public final class SatuSehatRujukanMasukService {
     public String operator(){return operator;}
     public Snapshot snapshot(){return snapshot;}
     public boolean loading(){return worker!=null;}
+    public boolean penerimaAktif(){return penerima;}
     public void addListener(Listener l){listeners.add(l);if(snapshot!=null||!lastError.isEmpty())l.changed(snapshot,lastError,Collections.<Row>emptyList(),false);}
     public void removeListener(Listener l){listeners.remove(l);}
-    public void start(String operator){
-        stop();this.operator=operator==null?"":operator;active=true;
-        timer=new Timer(pollSeconds()*1000,e->refresh());timer.setInitialDelay(1500);timer.setCoalesce(true);timer.start();
+
+    public void start(String operator, String login, boolean admin){
+        stop();
+        this.operator=operator==null?"":operator;
+        this.login=login==null?"":login;
+        this.jenisAkun=admin?PenerimaNotifikasiRujukanMasuk.ADMIN:PenerimaNotifikasiRujukanMasuk.PENGGUNA;
+        active=true;
+        timer=new Timer(pollSeconds()*1000,e->refresh(true));
+        timer.setInitialDelay(1500);
+        timer.setCoalesce(true);
+        timer.start();
     }
+
     public void stop(){
-        generation++;active=false;again=false;loaded=false;operator="";snapshot=null;lastError="";seen.clear();
+        generation++;
+        active=false;
+        penerima=false;
+        ulangManual=false;
+        cekAturanLagi=false;
+        loaded=false;
+        operator="";
+        jenisAkun="";
+        login="";
+        snapshot=null;
+        lastError="";
+        logKonfigurasi="";
+        seen.clear();
         synchronized(cache){cache.clear();}
-        if(timer!=null){timer.stop();timer=null;}if(worker!=null){worker.cancel(true);worker=null;}
+        if(timer!=null){timer.stop();timer=null;}
+        if(worker!=null){worker.cancel(true);worker=null;}
     }
+
     /** Setelah keputusan berubah, hasil polling lama tidak boleh mengembalikan tombol Terima/Tolak. */
     public void decisionChanged(){revision++;refresh();}
-    public void refresh(){
-        if(!SwingUtilities.isEventDispatchThread()){SwingUtilities.invokeLater(()->refresh());return;}
-        if(!active)return;if(worker!=null){again=true;return;}
-        final long run=generation,version=revision;
-        final SwingWorker<Snapshot,Void> task=new SwingWorker<Snapshot,Void>(){
-            @Override protected Snapshot doInBackground()throws Exception{return load();}
-            @Override protected void done(){
-                if(run!=generation||worker!=this)return;worker=null;
-                if(version!=revision){again=false;refresh();return;}
-                try{
-                    Snapshot next=get();boolean first=!loaded;List<Row> fresh=new ArrayList<Row>();
-                    for(Row r:next.rows){if(r.pending()&&!seen.contains(r.id))fresh.add(r);seen.add(r.id);}
-                    snapshot=next;lastError="";loaded=true;notifyListeners(fresh,first);
-                }catch(Exception ex){
-                    // Jangan mengubah jumlah menjadi nol saat koneksi/API gagal.
-                    lastError="Pemeriksaan rujukan belum berhasil. Jumlah terakhir tetap ditampilkan; coba Perbarui.";
-                    notifyListeners(Collections.<Row>emptyList(),false);
-                }
-                if(again){again=false;refresh();}
-            }
-        };worker=task;task.execute();
+    public void refresh(){refresh(false);}
+
+    void perbaruiAturan(){
+        if(worker!=null) cekAturanLagi=true;
+        else refresh(true);
     }
+
+    private void refresh(boolean otomatis){
+        if(!SwingUtilities.isEventDispatchThread()){SwingUtilities.invokeLater(()->refresh(otomatis));return;}
+        if(!active||fungsi.koneksiDB.sesiDatabaseTerkunci())return;
+        if(worker!=null){
+            if(!otomatis)ulangManual=true;
+            return;
+        }
+        final long run=generation, version=revision, sesi=fungsi.koneksiDB.versiSesiDatabase();
+        final String akun=login, jenis=jenisAkun;
+        final SwingWorker<Pemeriksaan,Void> task=new SwingWorker<Pemeriksaan,Void>(){
+            @Override protected Pemeriksaan doInBackground(){
+                Boolean diizinkan=null;
+                if(otomatis){
+                    try{
+                        diizinkan=!akun.isEmpty()&&PenerimaNotifikasiRujukanMasuk.aktif(jenis,akun);
+                    }catch(java.sql.SQLException ex){
+                        return new Pemeriksaan(false,null,ex,true);
+                    }
+                    if(!diizinkan) return new Pemeriksaan(false,null,null,true);
+                }
+                try{
+                    if(Thread.currentThread().isInterrupted()||sesi!=fungsi.koneksiDB.versiSesiDatabase())throw new InterruptedException();
+                    return new Pemeriksaan(diizinkan,load(),null,false);
+                }catch(Exception ex){
+                    return new Pemeriksaan(diizinkan,null,ex,false);
+                }
+            }
+
+            @Override protected void done(){
+                if(run!=generation||worker!=this)return;
+                worker=null;
+                if(sesi!=fungsi.koneksiDB.versiSesiDatabase()){ulangManual=false;cekAturanLagi=false;return;}
+                try{
+                    Pemeriksaan hasil=get();
+                    boolean berubah=hasil.penerima!=null&&penerima!=hasil.penerima;
+                    if(hasil.penerima!=null) penerima=hasil.penerima;
+                    if(otomatis) catatKonfigurasi(hasil.periksaKonfigurasi?hasil.error:null);
+                    if(!penerima&&otomatis){
+                        loaded=false;
+                        seen.clear();
+                        if(berubah) notifyListeners(Collections.<Row>emptyList(),false);
+                    }else if(version==revision){
+                        terapkan(hasil,otomatis);
+                    }else{
+                        ulangManual=true;
+                    }
+                }catch(InterruptedException ex){
+                    Thread.currentThread().interrupt();
+                }catch(java.util.concurrent.ExecutionException ex){
+                    lastError="Pemeriksaan rujukan gagal. Daftar terakhir tetap ditampilkan.";
+                    notifyListeners(Collections.<Row>emptyList(),false);
+                }finally{
+                    if(ulangManual){ulangManual=false;refresh();}
+                    else if(cekAturanLagi){cekAturanLagi=false;refresh(true);}
+                }
+            }
+        };
+        worker=task;
+        task.execute();
+    }
+
+    private void terapkan(Pemeriksaan hasil, boolean otomatis){
+        if(hasil.snapshot==null){
+            lastError=hasil.error instanceof SatuSehatRujukanMasukHttp.JedaPermintaan
+                    ? hasil.error.getMessage()
+                    : "Pemeriksaan rujukan belum berhasil. Jumlah terakhir tetap ditampilkan; coba Perbarui.";
+            notifyListeners(Collections.<Row>emptyList(),false);
+            return;
+        }
+        List<Row> fresh=new ArrayList<>();
+        boolean pertama=otomatis&&!loaded;
+        if(otomatis){
+            for(Row r:hasil.snapshot.rows){
+                if(r.pending()&&!seen.contains(r.id)) fresh.add(r);
+                seen.add(r.id);
+            }
+            loaded=true;
+        }
+        snapshot=hasil.snapshot;
+        lastError="";
+        notifyListeners(fresh,pertama);
+    }
+
+    private void catatKonfigurasi(Exception ex){
+        if(ex==null){logKonfigurasi="";return;}
+        String pesan=ex instanceof java.sql.SQLException
+                && PenerimaNotifikasiRujukanMasuk.tabelBelumAda((java.sql.SQLException)ex)
+                ? "Tabel penerima belum tersedia. Jalankan rsaj_akun_notifikasi_rujukan_masuk.sql."
+                : "Pengaturan penerima belum terbaca. Pemeriksaan otomatis ditunda.";
+        if(!pesan.equals(logKonfigurasi)) System.out.println("[Rujukan Masuk SATUSEHAT] "+pesan);
+        logKonfigurasi=pesan;
+    }
+
     private void notifyListeners(List<Row> fresh,boolean first){for(Listener l:new ArrayList<Listener>(listeners))l.changed(snapshot,lastError,fresh,first);}
     private Snapshot load()throws Exception{
-        SatuSehatRujukanIGDRanapApi api=new SatuSehatRujukanIGDRanapApi();
+        SatuSehatRujukanIGDRanapApi api=SatuSehatRujukanIGDRanapApi.untukRujukanMasuk();
         String org=api.organizationId();JsonNode bundle=api.cariRujukanMasuk();Map<String,JsonNode> included=new HashMap<String,JsonNode>();
         for(JsonNode entry:bundle.path("entry")){JsonNode r=entry.path("resource");included.put(r.path("resourceType").asText()+"/"+r.path("id").asText(),r);}
         List<Row> rows=new ArrayList<Row>();
@@ -114,10 +233,11 @@ public final class SatuSehatRujukanMasukService {
         Collections.sort(rows,(a,b)->{if(a.pending()!=b.pending())return a.pending()?-1:1;return b.time.compareTo(a.time);});
         return new Snapshot(rows);
     }
-    private JsonNode resource(SatuSehatRujukanIGDRanapApi api,String key,Map<String,JsonNode> included,boolean mutable){
+    private JsonNode resource(SatuSehatRujukanIGDRanapApi api,String key,Map<String,JsonNode> included,boolean mutable) throws SatuSehatRujukanMasukHttp.JedaPermintaan, InterruptedException{
         if(key==null||key.isEmpty())return null;JsonNode value=included.get(key);if(value!=null)return value;
         if(!mutable)synchronized(cache){value=cache.get(key);if(value!=null)return value;}
-        try{value=api.incomingReference(key);if(value!=null&&!mutable)synchronized(cache){if(cache.size()>1500)cache.clear();cache.put(key,value);}return value;}
+        try{value=api.incomingReference(key);if(value!=null&&!mutable&&!Thread.currentThread().isInterrupted())synchronized(cache){if(cache.size()>1500)cache.clear();cache.put(key,value);}return value;}
+        catch(SatuSehatRujukanMasukHttp.JedaPermintaan|InterruptedException ex){throw ex;}
         catch(Exception ex){return null;}
     }
     static boolean isIncoming(JsonNode task,String org){

@@ -17289,12 +17289,12 @@ private void formWindowStateChanged(java.awt.event.WindowEvent evt) {//GEN-FIRST
                     akses.setData(user, new String(password));
                     if (akses.getjml1() >= 1) {
                         pemantauSesiTunggal.start(hasil.getSession());
-                        setAdminAccess();
+                        setAdminAccess(user);
                         mulaiPemantauanSesi();
                         startITServiceChat();
                     } else if (akses.getjml2() >= 1) {
                         pemantauSesiTunggal.start(hasil.getSession());
-                        setUserAccess();
+                        setUserAccess(user);
                         mulaiPemantauanSesi();
                         initBtnNotif();
                         initBtnJawaban();
@@ -17704,7 +17704,7 @@ private void formWindowStateChanged(java.awt.event.WindowEvent evt) {//GEN-FIRST
     }
 
 // Method untuk mengatur akses Admin Utama
-private void setAdminAccess() {
+private void setAdminAccess(String login) {
     BtnMenu.setEnabled(true);
     aturToolbarSetelahLogin();
     setWallpaperBlurAktif(false);
@@ -17733,11 +17733,11 @@ private void setAdminAccess() {
 
     updateLoginStatus("Admin : ", "Admin Utama", "/picture/user.png");
     logTracker("Admin Utama");
-    mulaiRujukanMasukSatuSehat();
+    mulaiRujukanMasukSatuSehat(login);
 }
 
 // Method untuk mengatur akses Pengguna
-private void setUserAccess() {
+private void setUserAccess(String login) {
     BtnMenu.setEnabled(true);
     aturToolbarSetelahLogin();
     sembunyikanBackdropLogin();
@@ -17764,7 +17764,7 @@ private void setUserAccess() {
     muatAksesToolbarUtama();
 
     logTracker(edAdmin.getText());
-    mulaiRujukanMasukSatuSehat();
+    mulaiRujukanMasukSatuSehat(login);
 }
 
 /**
@@ -53133,7 +53133,9 @@ private void stopITServiceChat() {
         if (rujukanMasukNotifier != null) return;
         rujukanMasukNotifier = new bridging.SatuSehatRujukanMasukNotifier(this, this,
             () -> "Log Out".equals(BtnLog.getText().trim()) &&
+                (kunciSesi == null || !kunciSesi.isLocked()) &&
                 (akses.getjml1() >= 1 || akses.getigd() || akses.getkamar_inap() || akses.getregistrasi()),
+            () -> akses.getjml1() >= 1,
             (pesan, buka) -> tampilkanToastRujukanMasuk(pesan, buka));
 
         // CATATAN: jangan memanggil setIcon() pada button notifier.
@@ -53189,11 +53191,11 @@ private void stopITServiceChat() {
                    .replace(">", "&gt;");
     }
 
-    private void mulaiRujukanMasukSatuSehat() {
+    private void mulaiRujukanMasukSatuSehat(String login) {
         if (rujukanMasukNotifier != null) {
             String operator = akses.getkode();
             if (operator == null || operator.trim().isEmpty()) operator = "Admin Utama";
-            rujukanMasukNotifier.start(operator);
+            rujukanMasukNotifier.start(operator,login);
             rujukanMasukNotifier.button().setVisible(rujukanMasukNotifier.button().isEnabled());
             panelKanan.revalidate(); panelKanan.repaint();
             setToolbar();

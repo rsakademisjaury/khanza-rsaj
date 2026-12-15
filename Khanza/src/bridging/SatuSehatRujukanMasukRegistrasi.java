@@ -71,7 +71,7 @@ public final class SatuSehatRujukanMasukRegistrasi {
         if(!allowed()){failed.accept("Akun ini tidak memiliki hak pendaftaran IGD.");return;}
         new SwingWorker<Context,Void>(){
             @Override protected Context doInBackground()throws Exception{
-                SatuSehatRujukanIGDRanapApi api=new SatuSehatRujukanIGDRanapApi();JsonNode task=api.cekTask(detail.taskId);api.validateIncomingTask(task);
+                SatuSehatRujukanIGDRanapApi api=SatuSehatRujukanIGDRanapApi.untukRujukanMasuk();JsonNode task=api.cekTask(detail.taskId);api.validateIncomingTask(task);
                 if(!"accepted".equals(SatuSehatRujukanIGDRanapApi.parseDecision(task)))throw new SQLException("Rujukan belum diterima atau status telah berubah.");
                 State existing=state(detail.taskId);if(!existing.available())throw new SQLException(existing.message());
                 Context ctx=context(detail,operator);

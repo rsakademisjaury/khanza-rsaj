@@ -45,7 +45,22 @@ public final class SatuSehatRujukanIGDRanapApi {
     public static final String RANAP_CARE_CODE = "737481003"; // Inpatient care management
     public static final String IGD_CARE_CODE = "385868005";   // Emergency treatment management
 
-    private final ApiSatuSehat api = new ApiSatuSehat();
+    private final ApiSatuSehat api;
+    private final boolean klienRujukanMasuk;
+
+    public SatuSehatRujukanIGDRanapApi() {
+        this(false);
+    }
+
+    private SatuSehatRujukanIGDRanapApi(boolean klienRujukanMasuk) {
+        this.klienRujukanMasuk = klienRujukanMasuk;
+        this.api = klienRujukanMasuk ? null : new ApiSatuSehat();
+    }
+
+    static SatuSehatRujukanIGDRanapApi untukRujukanMasuk() {
+        return new SatuSehatRujukanIGDRanapApi(true);
+    }
+
     private final ObjectMapper mapper = new ObjectMapper();
     // Untuk panel "Respon API". Token/Authorization tidak pernah disimpan.
     private volatile String lastMethod = "", lastUrl = "", lastRequest = "", lastResponse = "";
@@ -1106,6 +1121,8 @@ public final class SatuSehatRujukanIGDRanapApi {
      * PATCH tanpa mengubah konfigurasi RestTemplate/API SatuSehat yang lama.
      */
     private JsonNode patch(String path,JsonNode body)throws Exception{
+        if (klienRujukanMasuk) return kirimRujukanMasuk("PATCH", path, body, "application/json-patch+json", "");
+
         final String url=baseUrl()+path;
         final String requestText=body==null?"":mapper.writerWithDefaultPrettyPrinter().writeValueAsString(body);
         final String requestJson=body==null?"":mapper.writeValueAsString(body);
@@ -1174,6 +1191,8 @@ public final class SatuSehatRujukanIGDRanapApi {
 
     private JsonNode exchange(HttpMethod method, String path, JsonNode body,
                               MediaType contentType, String ifNoneExist) throws Exception {
+        if (klienRujukanMasuk) return kirimRujukanMasuk(method.name(), path, body, contentType.toString(), ifNoneExist);
+
         HttpHeaders h=new HttpHeaders();h.setContentType(contentType);h.add("Accept","application/fhir+json, application/json");h.add("Authorization","Bearer "+api.TokenSatuSehat());
         if (!ifNoneExist.isEmpty()) h.set("If-None-Exist", ifNoneExist);
         String requestText=body==null?"":mapper.writerWithDefaultPrettyPrinter().writeValueAsString(body);
@@ -1203,4 +1222,31 @@ public final class SatuSehatRujukanIGDRanapApi {
             lastResponse=detail;appendTrace();throw ex;
         }
     }
+    private JsonNode kirimRujukanMasuk(String metode, String path, JsonNode body,
+            String tipe, String ifNoneExist) throws Exception {
+        lastMethod = metode;
+        lastUrl = baseUrl() + path;
+        lastRequest = body == null ? "" : mapper.writerWithDefaultPrettyPrinter().writeValueAsString(body);
+        lastResponse = "";
+        try {
+            java.net.http.HttpResponse<String> respons = SatuSehatRujukanMasukHttp.kirim(
+                    metode, lastUrl, body == null ? null : mapper.writeValueAsString(body), tipe, ifNoneExist);
+            lastResponse = respons.body();
+            if (respons.statusCode() < 200 || respons.statusCode() >= 300) {
+                throw new IOException("HTTP " + respons.statusCode() + " dari SATUSEHAT: " + lastResponse);
+            }
+            JsonNode hasil = notEmpty(lastResponse) ? mapper.readTree(lastResponse) : mapper.createObjectNode();
+            if (hasil != null && hasil.isObject() && !notEmpty(hasil.path("id").asText())) {
+                String id = resourceIdFromLocation(respons.headers().firstValue("Location").orElse(""));
+                if (notEmpty(id)) ((ObjectNode) hasil).put("id", id);
+            }
+            return hasil;
+        } catch (Exception ex) {
+            if (!notEmpty(lastResponse)) lastResponse = ex.getMessage();
+            throw ex;
+        } finally {
+            appendTrace();
+        }
+    }
+
 }

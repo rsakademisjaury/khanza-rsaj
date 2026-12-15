@@ -74,6 +74,7 @@ import java.io.Writer;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.List;
 import java.util.Set;
 import javax.swing.ImageIcon;
 import javax.swing.AbstractButton;
@@ -272,12 +273,15 @@ public final class DlgReg extends javax.swing.JDialog {
     private PreparedStatement ps,ps3,pscaripiutang;
     private ResultSet rs;
     private int pilihan=0,i=0,kuota=0,jmlparsial=0;
-    private boolean ceksukses=false,sedangMemuatDaftar=false,sedangMenyiapkanPembukaan=false;
+    private boolean ceksukses=false,sedangMenyiapkanPembukaan=false;
     private String nosisrute="",aktifkanparsial="no",BASENOREG="",finger="",TANGGALMUNDUR="yes",
             URUTNOREG="",status="Baru",order="reg_periksa.tgl_registrasi,reg_periksa.jam_reg desc",alamatperujuk="-",aktifjadwal="",IPPRINTERTRACER="",umur="0",sttsumur="Th",terbitsep="",
             validasiregistrasi=Sequel.cariIsi("select set_validasi_registrasi.wajib_closing_kasir from set_validasi_registrasi"),
             validasicatatan=Sequel.cariIsi("select set_validasi_catatan.tampilkan_catatan from set_validasi_catatan"),norawatdipilih="",normdipilih="",variabel="";
     private SimpleDateFormat dateformat = new SimpleDateFormat("yyyy/MM/dd");
+    private final PemuatanDaftarPasien pemuatanDaftar = new PemuatanDaftarPasien();
+    private final Timer timerCariDaftar = new Timer(300, e -> BtnCariActionPerformed(null));
+    private Timer timerJam;
     private Timer timerPantauFinger;
     private static final int INTERVAL_PANTAU_FINGER = 15000;
 
@@ -761,30 +765,37 @@ public final class DlgReg extends javax.swing.JDialog {
                 setBiayaRegistrasiSesuaiJenisBayar();
             }
         });
+        timerCariDaftar.setRepeats(false);
         if(koneksiDB.CARICEPAT().equals("aktif")){
             TCari.getDocument().addDocumentListener(new javax.swing.event.DocumentListener(){
                 @Override
                 public void insertUpdate(DocumentEvent e) {
                     if(TCari.getText().length()>2){
-                        tampil();
+                        timerCariDaftar.restart();
+                    } else {
+                        timerCariDaftar.stop();
                     }
                 }
                 @Override
                 public void removeUpdate(DocumentEvent e) {
                     if(TCari.getText().length()>2){
-                        tampil();
+                        timerCariDaftar.restart();
+                    } else {
+                        timerCariDaftar.stop();
                     }
                 }
                 @Override
                 public void changedUpdate(DocumentEvent e) {
                     if(TCari.getText().length()>2){
-                        tampil();
+                        timerCariDaftar.restart();
+                    } else {
+                        timerCariDaftar.stop();
                     }
                 }
             });
-        }  
+        }
         pasangPencarianLangsungPoliDokter();
-        jam();
+
         pasangPemantauNoRMFotoKTP();
         tampilkanFotoKTPKosong();
 
@@ -8363,6 +8374,28 @@ public final class DlgReg extends javax.swing.JDialog {
         }
 }//GEN-LAST:event_BtnPrintKeyPressed
 
+    @Override
+    public void setVisible(boolean visible) {
+        if (visible && CmbJam != null) jam();
+        else if (timerJam != null) timerJam.stop();
+        super.setVisible(visible);
+    }
+
+    @Override
+    public void dispose() {
+        if (timerJam != null) timerJam.stop();
+        timerCariDaftar.stop();
+        if (timerPantauFinger != null) timerPantauFinger.stop();
+        if (timerCariAutocompletePoli != null) timerCariAutocompletePoli.stop();
+        if (timerCariAutocompleteDokter != null) timerCariAutocompleteDokter.stop();
+        if (timerCariAutocompletePenjab != null) timerCariAutocompletePenjab.stop();
+        if (timerCariAutocompletePerujuk != null) timerCariAutocompletePerujuk.stop();
+        if (timerMuatFotoKTP != null) timerMuatFotoKTP.stop();
+        batalkanPemuatanFotoKTP();
+        pemuatanDaftar.batalkanHasil();
+        super.dispose();
+    }
+
     private void BtnKeluarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BtnKeluarActionPerformed
         if (timerPantauFinger != null) {
             timerPantauFinger.stop();
@@ -11353,7 +11386,7 @@ private void MnLaporanRekapKunjunganBulananPoliActionPerformed(java.awt.event.Ac
     }//GEN-LAST:event_BtnKeluar3KeyPressed
 
     private void formWindowOpened(java.awt.event.WindowEvent evt) {//GEN-FIRST:event_formWindowOpened
-        tampil();
+        if (!pemuatanDaftar.sedangMemuat()) BtnCariActionPerformed(null);
     }//GEN-LAST:event_formWindowOpened
 
     private void MnPeriksaRadiologiActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_MnPeriksaRadiologiActionPerformed
@@ -11450,10 +11483,10 @@ private void MnLaporanRekapKunjunganBulananPoliActionPerformed(java.awt.event.Ac
 
     private void ppGrafikPerpoli1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_ppGrafikPerpoli1ActionPerformed
         DefaultPieDataset dpd = new DefaultPieDataset();
-        try {                
-            rs = koneksi.prepareStatement("select poliklinik.nm_poli,count(poliklinik.nm_poli) as jumlah "+
+        try (PreparedStatement grafik = koneksi.prepareStatement("select poliklinik.nm_poli,count(poliklinik.nm_poli) as jumlah "+
                 "from reg_periksa inner join poliklinik on reg_periksa.kd_poli=poliklinik.kd_poli "+
-                "where tgl_registrasi between '"+Valid.SetTgl(DTPCari1.getSelectedItem()+"")+"' and '"+Valid.SetTgl(DTPCari2.getSelectedItem()+"")+"' group by poliklinik.nm_poli").executeQuery();
+                "where tgl_registrasi between '"+Valid.SetTgl(DTPCari1.getSelectedItem()+"")+"' and '"+Valid.SetTgl(DTPCari2.getSelectedItem()+"")+"' group by poliklinik.nm_poli");
+             ResultSet rs = grafik.executeQuery()) {
             while(rs.next()) {
                 dpd.setValue(rs.getString(1)+"("+rs.getString(2)+")",rs.getDouble(2));
             }
@@ -11472,10 +11505,10 @@ private void MnLaporanRekapKunjunganBulananPoliActionPerformed(java.awt.event.Ac
 
     private void ppGrafikPerpoli2ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_ppGrafikPerpoli2ActionPerformed
         DefaultCategoryDataset dcd = new DefaultCategoryDataset();
-        try {                
-            rs = koneksi.prepareStatement("select poliklinik.nm_poli,count(poliklinik.nm_poli) as jumlah "+
+        try (PreparedStatement grafik = koneksi.prepareStatement("select poliklinik.nm_poli,count(poliklinik.nm_poli) as jumlah "+
                 "from reg_periksa inner join poliklinik on reg_periksa.kd_poli=poliklinik.kd_poli "+
-                "where tgl_registrasi between '"+Valid.SetTgl(DTPCari1.getSelectedItem()+"")+"' and '"+Valid.SetTgl(DTPCari2.getSelectedItem()+"")+"' group by poliklinik.nm_poli").executeQuery();
+                "where tgl_registrasi between '"+Valid.SetTgl(DTPCari1.getSelectedItem()+"")+"' and '"+Valid.SetTgl(DTPCari2.getSelectedItem()+"")+"' group by poliklinik.nm_poli");
+             ResultSet rs = grafik.executeQuery()) {
             while(rs.next()) {
                 dcd.setValue(rs.getDouble(2),rs.getString(1)+"("+rs.getString(2)+")",rs.getString(1));
             }
@@ -11493,10 +11526,10 @@ private void MnLaporanRekapKunjunganBulananPoliActionPerformed(java.awt.event.Ac
 
     private void ppGrafikPerdokter1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_ppGrafikPerdokter1ActionPerformed
         DefaultPieDataset dpd = new DefaultPieDataset();
-        try {                
-            rs = koneksi.prepareStatement("select dokter.nm_dokter,count(dokter.nm_dokter) as jumlah "+
+        try (PreparedStatement grafik = koneksi.prepareStatement("select dokter.nm_dokter,count(dokter.nm_dokter) as jumlah "+
                    "from reg_periksa inner join dokter on reg_periksa.kd_dokter=dokter.kd_dokter "+
-                   "where tgl_registrasi between '"+Valid.SetTgl(DTPCari1.getSelectedItem()+"")+"' and '"+Valid.SetTgl(DTPCari2.getSelectedItem()+"")+"' group by dokter.nm_dokter").executeQuery();
+                   "where tgl_registrasi between '"+Valid.SetTgl(DTPCari1.getSelectedItem()+"")+"' and '"+Valid.SetTgl(DTPCari2.getSelectedItem()+"")+"' group by dokter.nm_dokter");
+             ResultSet rs = grafik.executeQuery()) {
             while(rs.next()) {
                 dpd.setValue(rs.getString(1)+"("+rs.getString(2)+")",rs.getDouble(2));
             }
@@ -11515,10 +11548,10 @@ private void MnLaporanRekapKunjunganBulananPoliActionPerformed(java.awt.event.Ac
 
     private void ppGrafikPerdokter2ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_ppGrafikPerdokter2ActionPerformed
         DefaultCategoryDataset dcd = new DefaultCategoryDataset();
-        try {                
-            rs = koneksi.prepareStatement("select dokter.nm_dokter,count(dokter.nm_dokter) as jumlah "+
+        try (PreparedStatement grafik = koneksi.prepareStatement("select dokter.nm_dokter,count(dokter.nm_dokter) as jumlah "+
                    "from reg_periksa inner join dokter on reg_periksa.kd_dokter=dokter.kd_dokter "+
-                   "where tgl_registrasi between '"+Valid.SetTgl(DTPCari1.getSelectedItem()+"")+"' and '"+Valid.SetTgl(DTPCari2.getSelectedItem()+"")+"' group by dokter.nm_dokter").executeQuery();
+                   "where tgl_registrasi between '"+Valid.SetTgl(DTPCari1.getSelectedItem()+"")+"' and '"+Valid.SetTgl(DTPCari2.getSelectedItem()+"")+"' group by dokter.nm_dokter");
+             ResultSet rs = grafik.executeQuery()) {
             while(rs.next()) {
                 dcd.setValue(rs.getDouble(2),rs.getString(1)+"("+rs.getString(2)+")",rs.getString(1));
             }
@@ -12168,27 +12201,29 @@ private void MnCheckList9ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-
 
                 // Query untuk mengambil jam_mulai dari tabel jadwal
                 String sql = "SELECT jam_mulai FROM jadwal WHERE kd_dokter = ? AND kd_poli = ? AND hari_kerja = ?";
-                PreparedStatement ps = koneksi.prepareStatement(sql);
-                ps.setString(1, KdDokter.getText()); // Mengambil kd_dokter dari form
-                ps.setString(2, kdpoli.getText());    // Mengambil kd_poli dari form
-                ps.setInt(3, today.getDayOfWeek().getValue()); // Menggunakan hari sekarang
+                try (PreparedStatement ps = koneksi.prepareStatement(sql)) {
+                    ps.setString(1, KdDokter.getText()); // Mengambil kd_dokter dari form
+                    ps.setString(2, kdpoli.getText());    // Mengambil kd_poli dari form
+                    ps.setInt(3, today.getDayOfWeek().getValue()); // Menggunakan hari sekarang
 
-                ResultSet rs = ps.executeQuery();
+                    try (ResultSet rs = ps.executeQuery()) {
 
-                if (rs.next()) {
-                    LocalTime jamMulai = LocalTime.parse(rs.getString("jam_mulai")); // Ambil jam_mulai dari database
+                        if (rs.next()) {
+                            LocalTime jamMulai = LocalTime.parse(rs.getString("jam_mulai")); // Ambil jam_mulai dari database
 
-                    // Hitung selisih waktu dalam menit
-                    long selisihMenit = Duration.between(LocalTime.now(), jamMulai).toMinutes();
+                            // Hitung selisih waktu dalam menit
+                            long selisihMenit = Duration.between(LocalTime.now(), jamMulai).toMinutes();
 
-                    // Jika selisih waktu kurang dari 15 menit, tampilkan pesan validasi
-                    if (selisihMenit > 30) {
-                        JOptionPane.showMessageDialog(null, "Maaf, SEP hanya dapat dicetak 30 menit sebelum jam poli.");
-                        return; // Hentikan proses jika validasi tidak lolos
+                            // Jika selisih waktu kurang dari 15 menit, tampilkan pesan validasi
+                            if (selisihMenit > 30) {
+                                JOptionPane.showMessageDialog(null, "Maaf, SEP hanya dapat dicetak 30 menit sebelum jam poli.");
+                                return; // Hentikan proses jika validasi tidak lolos
+                            }
+                        } else {
+                            JOptionPane.showMessageDialog(null, "Maaf, Tidak ada jadwal yang sesuai untuk dokter dan poli untuk hari ini.");
+                            return; // Hentikan proses jika tidak ada jadwal
+                        }
                     }
-                } else {
-                    JOptionPane.showMessageDialog(null, "Maaf, Tidak ada jadwal yang sesuai untuk dokter dan poli untuk hari ini.");
-                    return; // Hentikan proses jika tidak ada jadwal
                 }
             } catch (Exception e) {
                 e.printStackTrace();
@@ -14148,27 +14183,29 @@ private void MnCheckList9ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-
 
                     // Query untuk mengambil jam_mulai dari tabel jadwal
                     String sql = "SELECT jam_mulai FROM jadwal WHERE kd_dokter = ? AND kd_poli = ? AND hari_kerja = ?";
-                    PreparedStatement ps = koneksi.prepareStatement(sql);
-                    ps.setString(1, KdDokter.getText()); // Mengambil kd_dokter dari form
-                    ps.setString(2, kdpoli.getText());    // Mengambil kd_poli dari form
-                    ps.setInt(3, today.getDayOfWeek().getValue()); // Menggunakan hari sekarang
+                    try (PreparedStatement ps = koneksi.prepareStatement(sql)) {
+                        ps.setString(1, KdDokter.getText()); // Mengambil kd_dokter dari form
+                        ps.setString(2, kdpoli.getText());    // Mengambil kd_poli dari form
+                        ps.setInt(3, today.getDayOfWeek().getValue()); // Menggunakan hari sekarang
 
-                    ResultSet rs = ps.executeQuery();
+                        try (ResultSet rs = ps.executeQuery()) {
 
-                    if (rs.next()) {
-                        LocalTime jamMulai = LocalTime.parse(rs.getString("jam_mulai")); // Ambil jam_mulai dari database
+                            if (rs.next()) {
+                                LocalTime jamMulai = LocalTime.parse(rs.getString("jam_mulai")); // Ambil jam_mulai dari database
 
-                        // Hitung selisih waktu dalam menit
-                        long selisihMenit = Duration.between(LocalTime.now(), jamMulai).toMinutes();
+                                // Hitung selisih waktu dalam menit
+                                long selisihMenit = Duration.between(LocalTime.now(), jamMulai).toMinutes();
 
-                        // Jika selisih waktu kurang dari 15 menit, tampilkan pesan validasi
-                        if (selisihMenit > 30) {
-                            JOptionPane.showMessageDialog(null, "Maaf, SEP hanya dapat dicetak 30 menit sebelum jam poli.");
-                            return; // Hentikan proses jika validasi tidak lolos
+                                // Jika selisih waktu kurang dari 15 menit, tampilkan pesan validasi
+                                if (selisihMenit > 30) {
+                                    JOptionPane.showMessageDialog(null, "Maaf, SEP hanya dapat dicetak 30 menit sebelum jam poli.");
+                                    return; // Hentikan proses jika validasi tidak lolos
+                                }
+                            } else {
+                                JOptionPane.showMessageDialog(null, "Maaf, Tidak ada jadwal yang sesuai untuk dokter dan poli untuk hari ini.");
+                                return; // Hentikan proses jika tidak ada jadwal
+                            }
                         }
-                    } else {
-                        JOptionPane.showMessageDialog(null, "Maaf, Tidak ada jadwal yang sesuai untuk dokter dan poli untuk hari ini.");
-                        return; // Hentikan proses jika tidak ada jadwal
                     }
                 } catch (Exception e) {
                     e.printStackTrace();
@@ -16923,27 +16960,29 @@ private void MnHasilPemeriksaanUSGGynecologiActionPerformed(java.awt.event.Actio
 
             // Query untuk mengambil jam_mulai dari tabel jadwal
             String sql = "SELECT jam_mulai FROM jadwal WHERE kd_dokter = ? AND kd_poli = ? AND hari_kerja = ?";
-            PreparedStatement ps = koneksi.prepareStatement(sql);
-            ps.setString(1, KdDokter.getText()); // Mengambil kd_dokter dari form
-            ps.setString(2, kdpoli.getText());    // Mengambil kd_poli dari form
-            ps.setInt(3, today.getDayOfWeek().getValue()); // Menggunakan hari sekarang
+            try (PreparedStatement ps = koneksi.prepareStatement(sql)) {
+                ps.setString(1, KdDokter.getText()); // Mengambil kd_dokter dari form
+                ps.setString(2, kdpoli.getText());    // Mengambil kd_poli dari form
+                ps.setInt(3, today.getDayOfWeek().getValue()); // Menggunakan hari sekarang
 
-            ResultSet rs = ps.executeQuery();
+                try (ResultSet rs = ps.executeQuery()) {
 
-            if (rs.next()) {
-                LocalTime jamMulai = LocalTime.parse(rs.getString("jam_mulai")); // Ambil jam_mulai dari database
+                    if (rs.next()) {
+                        LocalTime jamMulai = LocalTime.parse(rs.getString("jam_mulai")); // Ambil jam_mulai dari database
 
-                // Hitung selisih waktu dalam menit
-                long selisihMenit = Duration.between(LocalTime.now(), jamMulai).toMinutes();
+                        // Hitung selisih waktu dalam menit
+                        long selisihMenit = Duration.between(LocalTime.now(), jamMulai).toMinutes();
 
-                // Jika selisih waktu kurang dari 15 menit, tampilkan pesan validasi
-                if (selisihMenit > 30) {
-                    JOptionPane.showMessageDialog(null, "Maaf, Checkin hanya dapat dilakukan 30 menit sebelum jam poli.");
-                    return; // Hentikan proses jika validasi tidak lolos
+                        // Jika selisih waktu kurang dari 15 menit, tampilkan pesan validasi
+                        if (selisihMenit > 30) {
+                            JOptionPane.showMessageDialog(null, "Maaf, Checkin hanya dapat dilakukan 30 menit sebelum jam poli.");
+                            return; // Hentikan proses jika validasi tidak lolos
+                        }
+                    } else {
+                        JOptionPane.showMessageDialog(null, "Tidak ada jadwal yang sesuai untuk dokter dan poli ini.");
+                        return; // Hentikan proses jika tidak ada jadwal
+                    }
                 }
-            } else {
-                JOptionPane.showMessageDialog(null, "Tidak ada jadwal yang sesuai untuk dokter dan poli ini.");
-                return; // Hentikan proses jika tidak ada jadwal
             }
         } catch (Exception e) {
             e.printStackTrace();
@@ -17900,128 +17939,70 @@ private void MnSudahTerbitSEPActionPerformed(java.awt.event.ActionEvent evt) {
     private widget.Button BtnWa;
     
     private void tampil() {
-        if(sedangMemuatDaftar){
-            return;
+        timerCariDaftar.stop();
+        String tglAwal = Valid.SetTgl(DTPCari1.getSelectedItem()+"");
+        String tglAkhir = Valid.SetTgl(DTPCari2.getSelectedItem()+"");
+        String cariPoli = CrPoli.getText().trim();
+        String cariDokter = CrDokter.getText().trim();
+        String kataCari = TCari.getText().trim();
+        String filterSep = terbitsep;
+        String urutan = order;
+        boolean tanpaFilter = cariPoli.isEmpty() && cariDokter.isEmpty() && kataCari.isEmpty();
+        String sql="select reg_periksa.no_reg,reg_periksa.no_rawat,reg_periksa.tgl_registrasi,reg_periksa.jam_reg,"+
+                "reg_periksa.kd_dokter,dokter.nm_dokter,reg_periksa.no_rkm_medis,pasien.nm_pasien,pasien.jk,concat(reg_periksa.umurdaftar,' ',reg_periksa.sttsumur) as umur,poliklinik.nm_poli,"+
+                "reg_periksa.p_jawab,reg_periksa.almt_pj,reg_periksa.hubunganpj,reg_periksa.biaya_reg,reg_periksa.stts_daftar,penjab.png_jawab,pasien.no_tlp,reg_periksa.stts,reg_periksa.status_poli,"+
+                "reg_periksa.kd_poli,reg_periksa.kd_pj,reg_periksa.status_bayar,"+
+                "IF(reg_periksa.kd_pj='BPJ',"+
+                "IF(sdk.no_rawat IS NOT NULL,sdk.jam_val,"+
+                "IF(khadir.no_rawat IS NOT NULL,DATE_FORMAT(khadir.tanggal_konfirmasi,'%Y-%m-%d %H:%i:%s'),'Belum Sidik Jari')),'-') AS jam_sidik_jari,"+
+                "IF(reg_periksa.kd_pj='BPJ',IF(bridging_sep.no_sep IS NULL,'SEP Belum Terbit',bridging_sep.no_sep),'-') AS no_sep "+
+                "from reg_periksa inner join dokter on reg_periksa.kd_dokter=dokter.kd_dokter "+
+                "inner join pasien on reg_periksa.no_rkm_medis=pasien.no_rkm_medis "+
+                "inner join poliklinik on reg_periksa.kd_poli=poliklinik.kd_poli "+
+                "inner join penjab on reg_periksa.kd_pj=penjab.kd_pj "+
+                "left join bridging_sep on reg_periksa.no_rawat=bridging_sep.no_rawat "+
+                "left join (select sj.no_rawat,MAX(sj.validasi) as jam_val from sidik_jari_bpjs sj "+
+                "where sj.validasi>=? and sj.validasi<DATE_ADD(?,INTERVAL 1 DAY) group by sj.no_rawat) sdk "+
+                "on reg_periksa.no_rawat=sdk.no_rawat "+
+                "left join bpjs_konfirmasi_hadir khadir on reg_periksa.no_rawat=khadir.no_rawat "+
+                "where poliklinik.kd_poli<>'IGDK' and reg_periksa.tgl_registrasi between ? and ? ";
+
+        if(!tanpaFilter){
+            sql=sql+
+                "and poliklinik.nm_poli like ? and dokter.nm_dokter like ? and "+
+                "(reg_periksa.no_reg like ? or reg_periksa.no_rawat like ? or reg_periksa.tgl_registrasi like ? or reg_periksa.kd_dokter like ? or "+
+                "dokter.nm_dokter like ? or reg_periksa.no_rkm_medis like ? or reg_periksa.stts_daftar like ? or pasien.nm_pasien like ? or "+
+                "poliklinik.nm_poli like ? or reg_periksa.p_jawab like ? or reg_periksa.almt_pj like ? or reg_periksa.hubunganpj like ? or penjab.png_jawab like ?) ";
         }
 
-        sedangMemuatDaftar=true;
-        Valid.tabelKosong(tabMode);
+        sql=sql+filterSep+" order by "+urutan;
 
-        final String tglAwal=Valid.SetTgl(DTPCari1.getSelectedItem()+"");
-        final String tglAkhir=Valid.SetTgl(DTPCari2.getSelectedItem()+"");
-        final String cariPoli=CrPoli.getText().trim();
-        final String cariDokter=CrDokter.getText().trim();
-        final String kataCari=TCari.getText().trim();
-        final String filterSep=terbitsep;
-        final String urutan=order;
-        final boolean tanpaFilter=cariPoli.equals("") &&
-                cariDokter.equals("") &&
-                kataCari.equals("");
-        final long mulaiMuat=System.nanoTime();
-
-        new SwingWorker<Void,Object[]>() {
-            private int jumlahBaris=0;
-
-            @Override
-            protected Void doInBackground() {
-                PreparedStatement perintah=null;
-                ResultSet hasil=null;
-                try {
-                    String sql="select reg_periksa.no_reg,reg_periksa.no_rawat,reg_periksa.tgl_registrasi,reg_periksa.jam_reg,"+
-                            "reg_periksa.kd_dokter,dokter.nm_dokter,reg_periksa.no_rkm_medis,pasien.nm_pasien,pasien.jk,concat(reg_periksa.umurdaftar,' ',reg_periksa.sttsumur) as umur,poliklinik.nm_poli,"+
-                            "reg_periksa.p_jawab,reg_periksa.almt_pj,reg_periksa.hubunganpj,reg_periksa.biaya_reg,reg_periksa.stts_daftar,penjab.png_jawab,pasien.no_tlp,reg_periksa.stts,reg_periksa.status_poli,"+
-                            "reg_periksa.kd_poli,reg_periksa.kd_pj,reg_periksa.status_bayar,"+
-                            "IF(reg_periksa.kd_pj='BPJ',"+
-                            "IF(sdk.no_rawat IS NOT NULL,sdk.jam_val,"+
-                            "IF(khadir.no_rawat IS NOT NULL,DATE_FORMAT(khadir.tanggal_konfirmasi,'%Y-%m-%d %H:%i:%s'),'Belum Sidik Jari')),'-') AS jam_sidik_jari,"+
-                            "IF(reg_periksa.kd_pj='BPJ',IF(bridging_sep.no_sep IS NULL,'SEP Belum Terbit',bridging_sep.no_sep),'-') AS no_sep "+
-                            "from reg_periksa inner join dokter on reg_periksa.kd_dokter=dokter.kd_dokter "+
-                            "inner join pasien on reg_periksa.no_rkm_medis=pasien.no_rkm_medis "+
-                            "inner join poliklinik on reg_periksa.kd_poli=poliklinik.kd_poli "+
-                            "inner join penjab on reg_periksa.kd_pj=penjab.kd_pj "+
-                            "left join bridging_sep on reg_periksa.no_rawat=bridging_sep.no_rawat "+
-                            "left join (select sj.no_rawat,MAX(sj.validasi) as jam_val from sidik_jari_bpjs sj "+
-                            "where sj.validasi>=? and sj.validasi<DATE_ADD(?,INTERVAL 1 DAY) group by sj.no_rawat) sdk "+
-                            "on reg_periksa.no_rawat=sdk.no_rawat "+
-                            "left join bpjs_konfirmasi_hadir khadir on reg_periksa.no_rawat=khadir.no_rawat "+
-                            "where poliklinik.kd_poli<>'IGDK' and reg_periksa.tgl_registrasi between ? and ? ";
-
-                    if(!tanpaFilter){
-                        sql=sql+
-                            "and poliklinik.nm_poli like ? and dokter.nm_dokter like ? and "+
-                            "(reg_periksa.no_reg like ? or reg_periksa.no_rawat like ? or reg_periksa.tgl_registrasi like ? or reg_periksa.kd_dokter like ? or "+
-                            "dokter.nm_dokter like ? or reg_periksa.no_rkm_medis like ? or reg_periksa.stts_daftar like ? or pasien.nm_pasien like ? or "+
-                            "poliklinik.nm_poli like ? or reg_periksa.p_jawab like ? or reg_periksa.almt_pj like ? or reg_periksa.hubunganpj like ? or penjab.png_jawab like ?) ";
-                    }
-
-                    sql=sql+filterSep+" order by "+urutan;
-                    perintah=koneksi.prepareStatement(sql);
-                    perintah.setString(1,tglAwal);
-                    perintah.setString(2,tglAkhir);
-                    perintah.setString(3,tglAwal);
-                    perintah.setString(4,tglAkhir);
-
-                    if(!tanpaFilter){
-                        perintah.setString(5,"%"+cariPoli+"%");
-                        perintah.setString(6,"%"+cariDokter+"%");
-                        for(int nomorParameter=7;nomorParameter<=19;nomorParameter++){
-                            perintah.setString(nomorParameter,"%"+kataCari+"%");
-                        }
-                    }
-
-                    hasil=perintah.executeQuery();
-                    while(hasil.next()){
-                        jumlahBaris++;
-                        publish(new Object[]{
-                            false,hasil.getString(1),hasil.getString(2),hasil.getString(3),hasil.getString(4),
-                            hasil.getString(5),hasil.getString(6),hasil.getString(7),hasil.getString(8),
-                            hasil.getString(9),hasil.getString(10),hasil.getString(11),hasil.getString(17),
-                            hasil.getString(12),hasil.getString(13),hasil.getString(14),Valid.SetAngka(hasil.getDouble(15)),
-                            hasil.getString(16),hasil.getString("no_tlp"),hasil.getString("stts"),hasil.getString("status_poli"),
-                            hasil.getString("kd_poli"),hasil.getString("kd_pj"),hasil.getString("status_bayar"),
-                            hasil.getString("no_sep"),hasil.getString("jam_sidik_jari")
-                        });
-                    }
-                }catch(Exception e){
-                    System.out.println("Notifikasi tampil registrasi : "+e);
-                }finally{
-                    try{
-                        if(hasil!=null){
-                            hasil.close();
-                        }
-                        if(perintah!=null){
-                            perintah.close();
-                        }
-                    }catch(Exception e){
-                        System.out.println("Notifikasi tutup query registrasi : "+e);
-                    }
-                }
-                return null;
-            }
-
-            @Override
-            protected void process(java.util.List<Object[]> data) {
-                for(Object[] baris:data){
-                    tabMode.addRow(baris);
-                }
-                LCount.setText(""+tabMode.getRowCount());
-            }
-
-            @Override
-            protected void done() {
-                sedangMemuatDaftar=false;
-                LCount.setText(""+jumlahBaris);
-                aturTombolPantauFingerBPJS();
-                System.out.println("[PERFORMA MODUL] Data Registrasi selesai dalam "+
-                        ((System.nanoTime()-mulaiMuat)/1_000_000L)+" ms ("+jumlahBaris+" baris)");
-            }
-        }.execute();
+        List<String> parameter = new java.util.ArrayList<>(java.util.Arrays.asList(
+                tglAwal, tglAkhir, tglAwal, tglAkhir));
+        if (!tanpaFilter) {
+            parameter.add("%"+cariPoli+"%");
+            parameter.add("%"+cariDokter+"%");
+            parameter.addAll(java.util.Collections.nCopies(13, "%"+kataCari+"%"));
+        }
+        java.text.DecimalFormat formatBiaya = new java.text.DecimalFormat("###,###,###,###,###,###,###");
+        pemuatanDaftar.muat("Registrasi", tabMode, sql, parameter, hasil -> new Object[]{
+            false,hasil.getString(1),hasil.getString(2),hasil.getString(3),hasil.getString(4),
+            hasil.getString(5),hasil.getString(6),hasil.getString(7),hasil.getString(8),
+            hasil.getString(9),hasil.getString(10),hasil.getString(11),hasil.getString(17),
+            hasil.getString(12),hasil.getString(13),hasil.getString(14),formatBiaya.format(hasil.getDouble(15)),
+            hasil.getString(16),hasil.getString("no_tlp"),hasil.getString("stts"),hasil.getString("status_poli"),
+            hasil.getString("kd_poli"),hasil.getString("kd_pj"),hasil.getString("status_bayar"),
+            hasil.getString("no_sep"),hasil.getString("jam_sidik_jari")
+        },
+                jumlah -> {
+                    if (TabRawat.getSelectedIndex() == 0) LCount.setText(Integer.toString(jumlah));
+                }, this::aturTombolPantauFingerBPJS);
+        if (TabRawat.getSelectedIndex() == 0) LCount.setText("Memuat...");
     }
 
     private void tampil2() {
-    Valid.tabelKosong(tabMode2);   
-        try {
-            ps=koneksi.prepareStatement("select reg_periksa.no_rawat,reg_periksa.tgl_registrasi,reg_periksa.jam_reg,"+
+        timerCariDaftar.stop();
+        String sql = "select reg_periksa.no_rawat,reg_periksa.tgl_registrasi,reg_periksa.jam_reg,"+
                     "rujukan_internal_poli.kd_dokter,dokter.nm_dokter,reg_periksa.no_rkm_medis,pasien.nm_pasien,pasien.jk,concat(reg_periksa.umurdaftar,' ',reg_periksa.sttsumur)as umur,poliklinik.nm_poli,"+
                     "reg_periksa.p_jawab,reg_periksa.almt_pj,reg_periksa.hubunganpj,reg_periksa.stts_daftar,penjab.png_jawab,pasien.no_tlp,reg_periksa.stts,rujukan_internal_poli.kd_poli,reg_periksa.kd_pj "+
                     "from reg_periksa inner join rujukan_internal_poli on rujukan_internal_poli.no_rawat=reg_periksa.no_rawat inner join dokter on rujukan_internal_poli.kd_dokter=dokter.kd_dokter "+
@@ -18029,55 +18010,27 @@ private void MnSudahTerbitSEPActionPerformed(java.awt.event.ActionEvent evt) {
                     "where poliklinik.nm_poli like ? and  dokter.nm_dokter like ? and reg_periksa.tgl_registrasi between ? and ? and "+
                     "(reg_periksa.no_reg like ? or reg_periksa.no_rawat like ? or reg_periksa.tgl_registrasi like ? or rujukan_internal_poli.kd_dokter like ? or "+
                     "dokter.nm_dokter like ? or reg_periksa.no_rkm_medis like ? or reg_periksa.stts_daftar like ? or pasien.nm_pasien like ? or "+
-                    "poliklinik.nm_poli like ? or reg_periksa.p_jawab like ? or reg_periksa.almt_pj like ? or reg_periksa.hubunganpj like ? or penjab.png_jawab like ?) "+terbitsep+" order by "+order); 
-            try{  
-                ps.setString(1,"%"+CrPoli.getText()+"%");
-                ps.setString(2,"%"+CrDokter.getText()+"%");
-                ps.setString(3,Valid.SetTgl(DTPCari1.getSelectedItem()+""));
-                ps.setString(4,Valid.SetTgl(DTPCari2.getSelectedItem()+""));
-                ps.setString(5,"%"+TCari.getText().trim()+"%");
-                ps.setString(6,"%"+TCari.getText().trim()+"%");
-                ps.setString(7,"%"+TCari.getText().trim()+"%");
-                ps.setString(8,"%"+TCari.getText().trim()+"%");
-                ps.setString(9,"%"+TCari.getText().trim()+"%");
-                ps.setString(10,"%"+TCari.getText().trim()+"%");
-                ps.setString(11,"%"+TCari.getText().trim()+"%");
-                ps.setString(12,"%"+TCari.getText().trim()+"%");
-                ps.setString(13,"%"+TCari.getText().trim()+"%");
-                ps.setString(14,"%"+TCari.getText().trim()+"%");
-                ps.setString(15,"%"+TCari.getText().trim()+"%");
-                ps.setString(16,"%"+TCari.getText().trim()+"%");
-                ps.setString(17,"%"+TCari.getText().trim()+"%");
-                rs=ps.executeQuery();
-                while(rs.next()){
-                    tabMode2.addRow(new Object[] {false,
-                        rs.getString("no_rawat"),rs.getString("tgl_registrasi"),
-                        rs.getString("jam_reg"),rs.getString("kd_dokter"),
-                        rs.getString("nm_dokter"),rs.getString("no_rkm_medis"),
-                        rs.getString("nm_pasien"),rs.getString("jk"),
-                        rs.getString("umur"),rs.getString("nm_poli"),
-                        rs.getString("png_jawab"),rs.getString("p_jawab"),
-                        rs.getString("almt_pj"),rs.getString("hubunganpj"),
-                        rs.getString("stts_daftar"),rs.getString("no_tlp"),
-                        rs.getString("stts"),rs.getString("kd_poli"),rs.getString("kd_pj")
-                    });
-                }                    
-            }catch(Exception e){
-                System.out.println("Notifikasi : "+e);
-            }finally{
-                if(rs != null){
-                    rs.close();
-                }
-                
-                if(ps != null){
-                    ps.close();
-                }
-            }
-        } catch (Exception e) {
-            System.out.println("Notifikasi : "+e);
-        }
-    
-        LCount.setText(""+tabMode2.getRowCount());
+                    "poliklinik.nm_poli like ? or reg_periksa.p_jawab like ? or reg_periksa.almt_pj like ? or reg_periksa.hubunganpj like ? or penjab.png_jawab like ?) "+terbitsep+" order by "+order;
+        List<String> parameter = new java.util.ArrayList<>(java.util.Arrays.asList(
+                "%"+CrPoli.getText()+"%", "%"+CrDokter.getText()+"%",
+                Valid.SetTgl(DTPCari1.getSelectedItem()+""),
+                Valid.SetTgl(DTPCari2.getSelectedItem()+"")));
+        parameter.addAll(java.util.Collections.nCopies(13, "%"+TCari.getText().trim()+"%"));
+        pemuatanDaftar.muat("Rujukan Internal Registrasi", tabMode2, sql, parameter, rs -> new Object[] {false,
+                rs.getString("no_rawat"),rs.getString("tgl_registrasi"),
+                rs.getString("jam_reg"),rs.getString("kd_dokter"),
+                rs.getString("nm_dokter"),rs.getString("no_rkm_medis"),
+                rs.getString("nm_pasien"),rs.getString("jk"),
+                rs.getString("umur"),rs.getString("nm_poli"),
+                rs.getString("png_jawab"),rs.getString("p_jawab"),
+                rs.getString("almt_pj"),rs.getString("hubunganpj"),
+                rs.getString("stts_daftar"),rs.getString("no_tlp"),
+                rs.getString("stts"),rs.getString("kd_poli"),rs.getString("kd_pj")
+        },
+                jumlah -> {
+                    if (TabRawat.getSelectedIndex() == 1) LCount.setText(Integer.toString(jumlah));
+                }, () -> {});
+        if (TabRawat.getSelectedIndex() == 1) LCount.setText("Memuat...");
     }
 
     public void emptTeks() {
@@ -18127,19 +18080,38 @@ private void MnSudahTerbitSEPActionPerformed(java.awt.event.ActionEvent evt) {
             TBiaya.setText(tbPetugas.getValueAt(tbPetugas.getSelectedRow(),16).toString());
             terapkanBiayaRegistrasiPoliKhusus();
             TStatus.setText(tbPetugas.getValueAt(tbPetugas.getSelectedRow(),17).toString());  
-            isiPerujukOtomatis(
-                    Sequel.cariIsi("select rujuk_masuk.perujuk from rujuk_masuk where rujuk_masuk.no_rawat=?", tbPetugas.getValueAt(tbPetugas.getSelectedRow(),2).toString()),
-                    Sequel.cariIsi("select rujuk_masuk.alamat from rujuk_masuk where rujuk_masuk.no_rawat=?", tbPetugas.getValueAt(tbPetugas.getSelectedRow(),2).toString()));
-            TNoRw.setText(tbPetugas.getValueAt(tbPetugas.getSelectedRow(),2).toString());
-            TNoReg.setText(tbPetugas.getValueAt(tbPetugas.getSelectedRow(),1).toString());    
-            Checkin.setText(Sequel.cariIsi("select referensi_mobilejkn_bpjs.status from referensi_mobilejkn_bpjs where no_rawat=?",TNoRw.getText()));
-            Booking.setText(Sequel.cariIsi("select referensi_mobilejkn_bpjs.nobooking from referensi_mobilejkn_bpjs where no_rawat=?",TNoRw.getText()));
+            String noRawat = tbPetugas.getValueAt(tbPetugas.getSelectedRow(),2).toString();
+            String[] perujuk = bacaDuaKolomRegistrasi(
+                    "select perujuk,alamat from rujuk_masuk where no_rawat=?", noRawat);
+            isiPerujukOtomatis(perujuk[0], perujuk[1]);
+            TNoRw.setText(noRawat);
+            TNoReg.setText(tbPetugas.getValueAt(tbPetugas.getSelectedRow(),1).toString());
+            String[] mobileJkn = bacaDuaKolomRegistrasi(
+                    "select status,nobooking from referensi_mobilejkn_bpjs where no_rawat=?", noRawat);
+            Checkin.setText(mobileJkn[0]);
+            Booking.setText(mobileJkn[1]);
             aturModeTombolSimpan();
         }
     }
 
 
+    private String[] bacaDuaKolomRegistrasi(String sql, String noRawat) {
+        try (PreparedStatement perintah = koneksi.prepareStatement(sql)) {
+            perintah.setString(1, noRawat);
+            try (ResultSet hasil = perintah.executeQuery()) {
+                if (hasil.next()) return new String[] {hasil.getString(1), hasil.getString(2)};
+            }
+        } catch (java.sql.SQLException e) {
+            System.out.println("Notifikasi detail registrasi: " + e);
+        }
+        return new String[] {"", ""};
+    }
+
     private void jam(){
+        if (timerJam != null) {
+            timerJam.start();
+            return;
+        }
         ActionListener taskPerformer = new ActionListener(){
             private int nilai_jam;
             private int nilai_menit;
@@ -18189,7 +18161,8 @@ private void MnSudahTerbitSEPActionPerformed(java.awt.event.ActionEvent evt) {
             }
         };
         // Timer
-        new Timer(1000, taskPerformer).start();
+        timerJam = new Timer(1000, taskPerformer);
+        timerJam.start();
     }
 
     private void isPas(){

@@ -384,6 +384,8 @@ import rekammedis.RMRiwayatPerawatan;
     private JsonNode root;
     private JsonNode nameNode;     
     private boolean sedangMemuatForm = false;
+    private volatile long versiDaftarRawatInap;
+    private long sesiMuatUlangRawatInap;
     private boolean sedangMemuatData = false;
     private boolean muatUlangData = false;
     private boolean sudahCekStatusBayar = false;  
@@ -11935,7 +11937,19 @@ import rekammedis.RMRiwayatPerawatan;
          }
  }//GEN-LAST:event_BtnOutKeyPressed
  
-     private void BtnKeluarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BtnKeluarActionPerformed
+     @Override
+    public void dispose() {
+        if (timerPencarianRawatInap != null) timerPencarianRawatInap.stop();
+        versiDaftarRawatInap++;
+        muatUlangData = false;
+        kunciMuatDataAktif = "";
+        cacheNoKartuPasien.clear();
+        cacheKelasRawat.clear();
+        cacheKelasRawatAnak.clear();
+        super.dispose();
+    }
+
+    private void BtnKeluarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BtnKeluarActionPerformed
          WindowInputKamar.dispose();
          WindowDiagnosaAkhir.dispose();
          WindowDiagnosaMasuk.dispose();
@@ -20332,262 +20346,87 @@ import rekammedis.RMRiwayatPerawatan;
      }//GEN-LAST:event_MnPenilaianAwalKeperawatanKebidananActionPerformed
 
      private void ppSuratKontrolBtnPrintActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_ppSuratKontrolBtnPrintActionPerformed
-//MODIF MUSTAFA
-    if (tabMode.getRowCount() == 0) {
-        JOptionPane.showMessageDialog(null, "Maaf, tabel masih kosong...!!!!");
-        TCari.requestFocus();
-    } else {
-        if (tbKamIn.getSelectedRow() > -1) {
-            if (tbKamIn.getValueAt(tbKamIn.getSelectedRow(), 0).toString().equals("")) {
-                try {
-                    psanak = koneksi.prepareStatement(
-                        "SELECT ranap_gabung.no_rawat2 " +
-                        "FROM ranap_gabung " +
-                        "WHERE ranap_gabung.no_rawat = ?"
-                    );
-                    try {
-                        psanak.setString(1, tbKamIn.getValueAt(tbKamIn.getSelectedRow() - 1, 0).toString());
-                        rs2 = psanak.executeQuery();
-                        if (rs2.next()) {
-                            // Cek apakah SEP sudah ada
-                            ps = koneksi.prepareStatement(
-                                "SELECT * " +
-                                "FROM bridging_sep " +
-                                "WHERE bridging_sep.no_rawat = ?"
-                            );
-                            ps.setString(1, rs2.getString("no_rawat2"));
-                            rs = ps.executeQuery();
-                            if (rs.next()) {
-                                // Cek kondisi jnspelayanan menggunakan query CASE
-                                ps = koneksi.prepareStatement(
-                                    "SELECT * " +
-                                    "FROM bridging_sep " +
-                                    "WHERE bridging_sep.no_rawat = ? " +
-                                    "  AND bridging_sep.jnspelayanan = ( " +
-                                    "      CASE " +
-                                    "          WHEN EXISTS ( " +
-                                    "              SELECT 1 " +
-                                    "              FROM reg_periksa " +
-                                    "              WHERE reg_periksa.no_rawat = bridging_sep.no_rawat " +
-                                    "                AND reg_periksa.status_lanjut = 'Ranap' " +
-                                    "                AND reg_periksa.kd_poli = 'IGDK' " +
-                                    "          ) THEN '1' " +
-                                    "          WHEN EXISTS ( " +
-                                    "              SELECT 1 " +
-                                    "              FROM reg_periksa " +
-                                    "              WHERE reg_periksa.no_rawat = bridging_sep.no_rawat " +
-                                    "                AND reg_periksa.status_lanjut = 'Ranap' " +
-                                    "                AND reg_periksa.kd_poli <> 'IGDK' " +
-                                    "          ) THEN '1' " +
-                                    "      END " +
-                                    "  );"
-                                );
-                                ps.setString(1, rs2.getString("no_rawat2"));
-                                rs = ps.executeQuery();
-                                if (rs.next()) {
-                                    // Jika query mengembalikan data, lanjutkan membuka BPJSSuratKontrol
-                                    this.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-                                    BPJSSuratKontrol form = BPJSSuratKontrol.untukRawatInap();
-                                    form.setNoRm(
-                                        rs.getString("no_rawat"),
-                                        rs.getString("no_sep"),
-                                        rs.getString("no_kartu"),
-                                        rs.getString("nomr"),
-                                        rs.getString("nama_pasien"),
-                                        rs.getString("tanggal_lahir"),
-                                        rs.getString("jkel"),
-                                        rs.getString("nmdiagnosaawal")
-                                    );
-                                    form.setSize(internalFrame1.getWidth() - 20, internalFrame1.getHeight() - 20);
-                                    form.setLocationRelativeTo(internalFrame1);
-                                    form.setVisible(true);
-                                    this.setCursor(Cursor.getDefaultCursor());
-                                } else {
-                                    JOptionPane.showMessageDialog(null, "Pasien tersebut belum terbit SEP dengan kondisi yang sesuai, silahkan hubungi bagian terkait..!!");
-                                    TCari.requestFocus();
-                                }
-                            } else {
-                                JOptionPane.showMessageDialog(null, "Pasien tersebut belum terbit SEP, silahkan hubungi bagian terkait..!!");
-                                TCari.requestFocus();
-                            }
-                        } else {
-                            JOptionPane.showMessageDialog(null, "Maaf, Silahkan anda pilih dulu pasien...!!!");
-                            tbKamIn.requestFocus();
-                        }
-                    } catch (Exception ex) {
-                        System.out.println("Notifikasi : " + ex);
-                    } finally {
-                        if (rs2 != null) {
-                            rs2.close();
-                        }
-                        if (psanak != null) {
-                            psanak.close();
-                        }
-                    }
-                } catch (Exception e) {
-                    System.out.println(e);
-                }
-            } else {
-                // Pengecekan SEP untuk kondisi lain
-                try {
-                    ps = koneksi.prepareStatement(
-                        "SELECT * " +
-                        "FROM bridging_sep " +
-                        "WHERE bridging_sep.no_rawat = ?"
-                    );
-                    ps.setString(1, norawat.getText());
-                    rs = ps.executeQuery();
-                    if (rs.next()) {
-                        // Cek kondisi jnspelayanan menggunakan query CASE
-                        ps = koneksi.prepareStatement(
-                            "SELECT * " +
-                            "FROM bridging_sep " +
-                            "WHERE bridging_sep.no_rawat = ? " +
-                            "  AND bridging_sep.jnspelayanan = ( " +
-                            "      CASE " +
-                            "          WHEN EXISTS ( " +
-                            "              SELECT 1 " +
-                            "              FROM reg_periksa " +
-                            "              WHERE reg_periksa.no_rawat = bridging_sep.no_rawat " +
-                            "                AND reg_periksa.status_lanjut = 'Ranap' " +
-                            "                AND reg_periksa.kd_poli = 'IGDK' " +
-                            "          ) THEN '1' " +
-                            "          WHEN EXISTS ( " +
-                            "              SELECT 1 " +
-                            "              FROM reg_periksa " +
-                            "              WHERE reg_periksa.no_rawat = bridging_sep.no_rawat " +
-                            "                AND reg_periksa.status_lanjut = 'Ranap' " +
-                            "                AND reg_periksa.kd_poli <> 'IGDK' " +
-                            "          ) THEN '1' " +
-                            "      END " +
-                            "  );"
-                        );
-                        ps.setString(1, norawat.getText());
-                        rs = ps.executeQuery();
-                        if (rs.next()) {
-                            // Jika query mengembalikan data, lanjutkan membuka BPJSSuratKontrol
-                            this.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-                            BPJSSuratKontrol form = BPJSSuratKontrol.untukRawatInap();
-                            form.setNoRm(
-                                rs.getString("no_rawat"),
-                                rs.getString("no_sep"),
-                                rs.getString("no_kartu"),
-                                rs.getString("nomr"),
-                                rs.getString("nama_pasien"),
-                                rs.getString("tanggal_lahir"),
-                                rs.getString("jkel"),
-                                rs.getString("nmdiagnosaawal")
-                            );
-                            form.setSize(internalFrame1.getWidth() - 20, internalFrame1.getHeight() - 20);
-                            form.setLocationRelativeTo(internalFrame1);
-                            form.setVisible(true);
-                            this.setCursor(Cursor.getDefaultCursor());
-                        } else {
-                            JOptionPane.showMessageDialog(null, "Pasien tersebut belum terbit SEP dengan kondisi yang sesuai, silahkan hubungi bagian terkait..!!");
-                            TCari.requestFocus();
-                        }
-                    } else {
-                        JOptionPane.showMessageDialog(null, "Pasien tersebut belum terbit SEP, silahkan hubungi bagian terkait..!!");
-                        TCari.requestFocus();
-                    }
-                } catch (Exception e) {
-                    System.out.println("Notif : " + e);
-                }
-            }
-        }
-    }
-    //END MODIF MUSTAFA
-//         if(tabMode.getRowCount()==0){
-//             JOptionPane.showMessageDialog(null,"Maaf, table masih kosong...!!!!");
-//             TCari.requestFocus();
-//         }else{
-//             if(tbKamIn.getSelectedRow()>-1){
-//                 if(tbKamIn.getValueAt(tbKamIn.getSelectedRow(),0).toString().equals("")){
-//                     try {
-//                         psanak=koneksi.prepareStatement(
-//                             "select ranap_gabung.no_rawat2 from ranap_gabung where ranap_gabung.no_rawat=?");            
-//                         try {
-//                             psanak.setString(1,tbKamIn.getValueAt(tbKamIn.getSelectedRow()-1,0).toString());
-//                             rs2=psanak.executeQuery();
-//                             if(rs2.next()){
-//                                 ps=koneksi.prepareStatement("select * from bridging_sep where bridging_sep.no_rawat=? order by bridging_sep.tglsep desc limit 1");
-//                                 try {
-//                                     ps.setString(1,rs2.getString("no_rawat2"));
-//                                     rs=ps.executeQuery();
-//                                     if(rs.next()){
-//                                         this.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-//                                         BPJSSuratKontrolRanap form=new BPJSSuratKontrolRanap(null,false);
-//                                         form.setNoRm(rs.getString("no_rawat"),rs.getString("no_sep"),rs.getString("no_kartu"),rs.getString("nomr"),rs.getString("nama_pasien"),rs.getString("tanggal_lahir"),rs.getString("jkel"),rs.getString("nmdiagnosaawal"));
-//                                         form.setSize(internalFrame1.getWidth()-20,internalFrame1.getHeight()-20);
-//                                         form.setLocationRelativeTo(internalFrame1);
-//                                         form.setVisible(true);
-//                                         this.setCursor(Cursor.getDefaultCursor());
-//                                     }else{
-//                                         JOptionPane.showMessageDialog(null,"Pasien tersebut belum terbit SEP, silahkan hubungi bagian terkait..!!");
-//                                         TCari.requestFocus();
-//                                     }
-//                                 } catch (Exception e) {
-//                                     System.out.println("Notif : "+e);
-//                                 } finally{
-//                                     if(rs!=null){
-//                                         rs.close();
-//                                     }
-//                                     if(ps!=null){
-//                                         ps.close();
-//                                     }
-//                                 }
-//                             }else{
-//                                   JOptionPane.showMessageDialog(null,"Maaf, Silahkan anda pilih dulu pasien...!!!");
-//                                   tbKamIn.requestFocus();
-//                             }
-//                         } catch(Exception ex){
-//                             System.out.println("Notifikasi : "+ex);
-//                         }finally{
-//                               if(rs2 != null){
-//                                   rs2.close();
-//                               }
-//                               if(psanak != null){
-//                                   psanak.close();
-//                               }
-//                         }                    
-//                     } catch (Exception e) {
-//                         System.out.println(e);
-//                     } 
-//                 }else{
-//                     try {
-//                         ps=koneksi.prepareStatement("select * from bridging_sep where bridging_sep.no_rawat=? order by bridging_sep.tglsep desc limit 1");
-//                         try {
-//                             ps.setString(1,norawat.getText());
-//                             rs=ps.executeQuery();
-//                             if(rs.next()){
-//                                 this.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-//                                 BPJSSuratKontrolRanap form=new BPJSSuratKontrolRanap(null,false);
-//                                 form.setNoRm(rs.getString("no_rawat"),rs.getString("no_sep"),rs.getString("no_kartu"),rs.getString("nomr"),rs.getString("nama_pasien"),rs.getString("tanggal_lahir"),rs.getString("jkel"),rs.getString("nmdiagnosaawal"));
-//                                 form.setSize(internalFrame1.getWidth()-20,internalFrame1.getHeight()-20);
-//                                 form.setLocationRelativeTo(internalFrame1);
-//                                 form.setVisible(true);
-//                                 this.setCursor(Cursor.getDefaultCursor());
-//                             }else{
-//                                 JOptionPane.showMessageDialog(null,"Pasien tersebut belum terbit SEP, silahkan hubungi bagian terkait..!!");
-//                                 TCari.requestFocus();
-//                             }
-//                         } catch (Exception e) {
-//                             System.out.println("Notif : "+e);
-//                         } finally{
-//                             if(rs!=null){
-//                                 rs.close();
-//                             }
-//                             if(ps!=null){
-//                                 ps.close();
-//                             }
-//                         }
-//                     } catch (Exception e) {
-//                         System.out.println("Notif : "+e);
-//                     }
-//                 }   
-//             }
-//         } 
+         bukaSuratKontrolDariDaftar();
      }//GEN-LAST:event_ppSuratKontrolBtnPrintActionPerformed
+
+     private void bukaSuratKontrolDariDaftar() {
+         if (tabMode.getRowCount() == 0) {
+             JOptionPane.showMessageDialog(null, "Maaf, tabel masih kosong...!!!!");
+             TCari.requestFocus();
+             return;
+         }
+         int baris = tbKamIn.getSelectedRow();
+         if (baris < 0) return;
+         String noRawat = tbKamIn.getValueAt(baris, 0).toString();
+         try {
+             if (noRawat.isEmpty()) {
+                 int barisInduk = tbKamIn.convertRowIndexToModel(baris) - 1;
+                 if (barisInduk < 0) {
+                     JOptionPane.showMessageDialog(null, "Maaf, Silahkan anda pilih dulu pasien...!!!");
+                     tbKamIn.requestFocus();
+                     return;
+                 }
+                 try (PreparedStatement pasangan = koneksi.prepareStatement(
+                         "SELECT no_rawat2 FROM ranap_gabung WHERE no_rawat=?")) {
+                     pasangan.setString(1, tabMode.getValueAt(barisInduk, 0).toString());
+                     try (ResultSet anak = pasangan.executeQuery()) {
+                         if (!anak.next()) {
+                             JOptionPane.showMessageDialog(null, "Maaf, Silahkan anda pilih dulu pasien...!!!");
+                             tbKamIn.requestFocus();
+                             return;
+                         }
+                         noRawat = anak.getString("no_rawat2");
+                     }
+                 }
+             }
+
+             String[] dataSep = null;
+             boolean sepTersedia = false;
+             String sql = "SELECT bs.no_rawat,bs.no_sep,bs.no_kartu,bs.nomr,bs.nama_pasien,"
+                     + "bs.tanggal_lahir,bs.jkel,bs.nmdiagnosaawal,"
+                     + "CASE WHEN bs.jnspelayanan='1' AND EXISTS (SELECT 1 FROM reg_periksa rp "
+                     + "WHERE rp.no_rawat=bs.no_rawat AND rp.status_lanjut='Ranap' AND rp.kd_poli IS NOT NULL) "
+                     + "THEN 1 ELSE 0 END AS sep_ranap "
+                     + "FROM bridging_sep bs WHERE bs.no_rawat=?";
+             try (PreparedStatement perintah = koneksi.prepareStatement(sql)) {
+                 perintah.setString(1, noRawat);
+                 try (ResultSet sep = perintah.executeQuery()) {
+                     while (sep.next()) {
+                         sepTersedia = true;
+                         if (sep.getInt("sep_ranap") == 1) {
+                             dataSep = new String[] {
+                                 sep.getString("no_rawat"), sep.getString("no_sep"), sep.getString("no_kartu"),
+                                 sep.getString("nomr"), sep.getString("nama_pasien"), sep.getString("tanggal_lahir"),
+                                 sep.getString("jkel"), sep.getString("nmdiagnosaawal")
+                             };
+                             break;
+                         }
+                     }
+                 }
+             }
+             if (dataSep == null) {
+                 JOptionPane.showMessageDialog(null, sepTersedia
+                         ? "Pasien tersebut belum terbit SEP dengan kondisi yang sesuai, silahkan hubungi bagian terkait..!!"
+                         : "Pasien tersebut belum terbit SEP, silahkan hubungi bagian terkait..!!");
+                 TCari.requestFocus();
+                 return;
+             }
+
+             setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+             try {
+                 BPJSSuratKontrol form = BPJSSuratKontrol.untukRawatInap();
+                 form.setNoRm(dataSep[0], dataSep[1], dataSep[2], dataSep[3],
+                         dataSep[4], dataSep[5], dataSep[6], dataSep[7]);
+                 form.setSize(internalFrame1.getWidth() - 20, internalFrame1.getHeight() - 20);
+                 form.setLocationRelativeTo(internalFrame1);
+                 form.setVisible(true);
+             } finally {
+                 setCursor(Cursor.getDefaultCursor());
+             }
+         } catch (Exception e) {
+             System.out.println("Notifikasi buka surat kontrol Rawat Inap: " + e);
+         }
+     }
  
      private void MnSuratKeteranganRawatInapActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_MnSuratKeteranganRawatInapActionPerformed
 //         if(tabMode.getRowCount()==0){
@@ -25141,173 +24980,9 @@ import rekammedis.RMRiwayatPerawatan;
         // TODO add your handling code here:
     }//GEN-LAST:event_BtnResumeRI1KeyPressed
 
-    private void BtnResumeRI2ActionPerformed(java.awt.event.ActionEvent evt) {                                             
-    //MODIF MUSTAFA
-    if (tabMode.getRowCount() == 0) {
-        JOptionPane.showMessageDialog(null, "Maaf, tabel masih kosong...!!!!");
-        TCari.requestFocus();
-    } else {
-        if (tbKamIn.getSelectedRow() > -1) {
-            if (tbKamIn.getValueAt(tbKamIn.getSelectedRow(), 0).toString().equals("")) {
-                try {
-                    psanak = koneksi.prepareStatement(
-                        "SELECT ranap_gabung.no_rawat2 " +
-                        "FROM ranap_gabung " +
-                        "WHERE ranap_gabung.no_rawat = ?"
-                    );
-                    try {
-                        psanak.setString(1, tbKamIn.getValueAt(tbKamIn.getSelectedRow() - 1, 0).toString());
-                        rs2 = psanak.executeQuery();
-                        if (rs2.next()) {
-                            // Cek apakah SEP sudah ada
-                            ps = koneksi.prepareStatement(
-                                "SELECT * " +
-                                "FROM bridging_sep " +
-                                "WHERE bridging_sep.no_rawat = ?"
-                            );
-                            ps.setString(1, rs2.getString("no_rawat2"));
-                            rs = ps.executeQuery();
-                            if (rs.next()) {
-                                // Cek kondisi jnspelayanan menggunakan query CASE
-                                ps = koneksi.prepareStatement(
-                                    "SELECT * " +
-                                    "FROM bridging_sep " +
-                                    "WHERE bridging_sep.no_rawat = ? " +
-                                    "  AND bridging_sep.jnspelayanan = ( " +
-                                    "      CASE " +
-                                    "          WHEN EXISTS ( " +
-                                    "              SELECT 1 " +
-                                    "              FROM reg_periksa " +
-                                    "              WHERE reg_periksa.no_rawat = bridging_sep.no_rawat " +
-                                    "                AND reg_periksa.status_lanjut = 'Ranap' " +
-                                    "                AND reg_periksa.kd_poli = 'IGDK' " +
-                                    "          ) THEN '1' " +
-                                    "          WHEN EXISTS ( " +
-                                    "              SELECT 1 " +
-                                    "              FROM reg_periksa " +
-                                    "              WHERE reg_periksa.no_rawat = bridging_sep.no_rawat " +
-                                    "                AND reg_periksa.status_lanjut = 'Ranap' " +
-                                    "                AND reg_periksa.kd_poli <> 'IGDK' " +
-                                    "          ) THEN '1' " +
-                                    "      END " +
-                                    "  );"
-                                );
-                                ps.setString(1, rs2.getString("no_rawat2"));
-                                rs = ps.executeQuery();
-                                if (rs.next()) {
-                                    // Jika query mengembalikan data, lanjutkan membuka BPJSSuratKontrol
-                                    this.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-                                    BPJSSuratKontrol form = BPJSSuratKontrol.untukRawatInap();
-                                    form.setNoRm(
-                                        rs.getString("no_rawat"),
-                                        rs.getString("no_sep"),
-                                        rs.getString("no_kartu"),
-                                        rs.getString("nomr"),
-                                        rs.getString("nama_pasien"),
-                                        rs.getString("tanggal_lahir"),
-                                        rs.getString("jkel"),
-                                        rs.getString("nmdiagnosaawal")
-                                    );
-                                    form.setSize(internalFrame1.getWidth() - 20, internalFrame1.getHeight() - 20);
-                                    form.setLocationRelativeTo(internalFrame1);
-                                    form.setVisible(true);
-                                    this.setCursor(Cursor.getDefaultCursor());
-                                } else {
-                                    JOptionPane.showMessageDialog(null, "Pasien tersebut belum terbit SEP dengan kondisi yang sesuai, silahkan hubungi bagian terkait..!!");
-                                    TCari.requestFocus();
-                                }
-                            } else {
-                                JOptionPane.showMessageDialog(null, "Pasien tersebut belum terbit SEP, silahkan hubungi bagian terkait..!!");
-                                TCari.requestFocus();
-                            }
-                        } else {
-                            JOptionPane.showMessageDialog(null, "Maaf, Silahkan anda pilih dulu pasien...!!!");
-                            tbKamIn.requestFocus();
-                        }
-                    } catch (Exception ex) {
-                        System.out.println("Notifikasi : " + ex);
-                    } finally {
-                        if (rs2 != null) {
-                            rs2.close();
-                        }
-                        if (psanak != null) {
-                            psanak.close();
-                        }
-                    }
-                } catch (Exception e) {
-                    System.out.println(e);
-                }
-            } else {
-                // Pengecekan SEP untuk kondisi lain
-                try {
-                    ps = koneksi.prepareStatement(
-                        "SELECT * " +
-                        "FROM bridging_sep " +
-                        "WHERE bridging_sep.no_rawat = ?"
-                    );
-                    ps.setString(1, norawat.getText());
-                    rs = ps.executeQuery();
-                    if (rs.next()) {
-                        // Cek kondisi jnspelayanan menggunakan query CASE
-                        ps = koneksi.prepareStatement(
-                            "SELECT * " +
-                            "FROM bridging_sep " +
-                            "WHERE bridging_sep.no_rawat = ? " +
-                            "  AND bridging_sep.jnspelayanan = ( " +
-                            "      CASE " +
-                            "          WHEN EXISTS ( " +
-                            "              SELECT 1 " +
-                            "              FROM reg_periksa " +
-                            "              WHERE reg_periksa.no_rawat = bridging_sep.no_rawat " +
-                            "                AND reg_periksa.status_lanjut = 'Ranap' " +
-                            "                AND reg_periksa.kd_poli = 'IGDK' " +
-                            "          ) THEN '1' " +
-                            "          WHEN EXISTS ( " +
-                            "              SELECT 1 " +
-                            "              FROM reg_periksa " +
-                            "              WHERE reg_periksa.no_rawat = bridging_sep.no_rawat " +
-                            "                AND reg_periksa.status_lanjut = 'Ranap' " +
-                            "                AND reg_periksa.kd_poli <> 'IGDK' " +
-                            "          ) THEN '1' " +
-                            "      END " +
-                            "  );"
-                        );
-                        ps.setString(1, norawat.getText());
-                        rs = ps.executeQuery();
-                        if (rs.next()) {
-                            // Jika query mengembalikan data, lanjutkan membuka BPJSSuratKontrol
-                            this.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-                            BPJSSuratKontrol form = BPJSSuratKontrol.untukRawatInap();
-                            form.setNoRm(
-                                rs.getString("no_rawat"),
-                                rs.getString("no_sep"),
-                                rs.getString("no_kartu"),
-                                rs.getString("nomr"),
-                                rs.getString("nama_pasien"),
-                                rs.getString("tanggal_lahir"),
-                                rs.getString("jkel"),
-                                rs.getString("nmdiagnosaawal")
-                            );
-                            form.setSize(internalFrame1.getWidth() - 20, internalFrame1.getHeight() - 20);
-                            form.setLocationRelativeTo(internalFrame1);
-                            form.setVisible(true);
-                            this.setCursor(Cursor.getDefaultCursor());
-                        } else {
-                            JOptionPane.showMessageDialog(null, "Pasien tersebut belum terbit SEP dengan kondisi yang sesuai, silahkan hubungi bagian terkait..!!");
-                            TCari.requestFocus();
-                        }
-                    } else {
-                        JOptionPane.showMessageDialog(null, "Pasien tersebut belum terbit SEP, silahkan hubungi bagian terkait..!!");
-                        TCari.requestFocus();
-                    }
-                } catch (Exception e) {
-                    System.out.println("Notif : " + e);
-                }
-            }
-        }
+    private void BtnResumeRI2ActionPerformed(java.awt.event.ActionEvent evt) {
+        bukaSuratKontrolDariDaftar();
     }
-    //END MODIF MUSTAFA
-}
 
     private void BtnResumeRI2KeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_BtnResumeRI2KeyPressed
         // TODO add your handling code here:
@@ -25472,20 +25147,16 @@ import rekammedis.RMRiwayatPerawatan;
 
 // Fungsi untuk mengambil isi dari kolom uraian_konsultasi
 private String getUraianKonsultasi(String noRawat) {
-    String uraian = null;
-    PreparedStatement psUraian;
-    ResultSet rsUraian;
-    try {
-        psUraian = koneksi.prepareStatement("select uraian_konsultasi from konsultasi_medik where no_rawat = ?");
-        psUraian.setString(1, noRawat);
-        rsUraian = psUraian.executeQuery();
-        if(rsUraian.next()) {
-            uraian = rsUraian.getString("uraian_konsultasi");
+    try (PreparedStatement perintah = koneksi.prepareStatement(
+            "select uraian_konsultasi from konsultasi_medik where no_rawat = ?")) {
+        perintah.setString(1, noRawat);
+        try (ResultSet hasil = perintah.executeQuery()) {
+            return hasil.next() ? hasil.getString("uraian_konsultasi") : null;
         }
     } catch (SQLException e) {
-        System.out.println("Error getting uraian_konsultasi: " + e);
+        System.out.println("Notifikasi ambil uraian konsultasi: " + e);
+        return null;
     }
-    return uraian;
     }//GEN-LAST:event_MnLihatKonsulRanapActionPerformed
 
     private void MnKonsultasiMedikActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_MnKonsultasiMedikActionPerformed
@@ -27502,20 +27173,29 @@ private String buatKunciMuatData() {
 }
 
 private void tampil() {
-    final String kunciPermintaan = buatKunciMuatData();
+    if (timerPencarianRawatInap != null) timerPencarianRawatInap.stop();
+    final long sesiPermintaan = koneksiDB.versiSesiDatabase();
+    final String kunciPermintaan = sesiPermintaan + "|" + buatKunciMuatData();
     if (sedangMemuatData) {
         // isCek() dan windowOpened dapat meminta data yang sama hampir bersamaan.
         // Muat ulang hanya bila filter benar-benar berubah saat worker masih berjalan.
         if (!kunciPermintaan.equals(kunciMuatDataAktif)) {
             muatUlangData = true;
+            sesiMuatUlangRawatInap = sesiPermintaan;
+            versiDaftarRawatInap++;
+            Valid.tabelKosong(tabMode);
+            LCount.setText("Memuat...");
         }
         return;
     }
 
+    final long versiMuat = ++versiDaftarRawatInap;
+    final long sesiMuat = sesiPermintaan;
     sedangMemuatData = true;
     muatUlangData = false;
     kunciMuatDataAktif = kunciPermintaan;
     Valid.tabelKosong(tabMode);
+    cacheNoKartuPasien.clear();
     cacheKelasRawat.clear();
     cacheKelasRawatAnak.clear();
     tampilkanKelasRawat("");
@@ -27541,8 +27221,13 @@ private void tampil() {
     new SwingWorker<Void,Object[]>() {
         private int jumlahBaris = 0;
 
+        private boolean masihBerlaku() {
+            return versiMuat == versiDaftarRawatInap && sesiMuat == koneksiDB.versiSesiDatabase();
+        }
+
         @Override
         protected Void doInBackground() {
+            java.text.DecimalFormat formatBiaya = new java.text.DecimalFormat("###,###,###,###,###,###,###");
             PreparedStatement perintah = null;
             PreparedStatement perintahAnak = null;
             ResultSet hasil = null;
@@ -27672,21 +27357,18 @@ private void tampil() {
                 );
 
                 perintahAnak = koneksi.prepareStatement(
-                        "SELECT DISTINCT pasien.no_rkm_medis,pasien.nm_pasien,ranap_gabung.no_rawat2, " +
-                        "CONCAT(reg_periksa.umurdaftar,' ',reg_periksa.sttsumur) AS umur,pasien.no_peserta, " +
-                        "CONCAT(pasien.alamatpj,', ',pasien.kelurahanpj,', ',pasien.kecamatanpj,', ',pasien.kabupatenpj) AS alamat, " +
-                        "pasien.agama,bsr.no_sep,bsr.klsrawat,IF(plg.rencana_pulang IS NOT NULL,'1','0') AS rencana_pulang " +
+                        "SELECT DISTINCT pasien.no_rkm_medis,pasien.nm_pasien, " +
+                        "CONCAT(reg_periksa.umurdaftar,' ',reg_periksa.sttsumur) AS umur,pasien.no_peserta,bsr.klsrawat " +
                         "FROM reg_periksa " +
                         "INNER JOIN pasien ON pasien.no_rkm_medis=reg_periksa.no_rkm_medis " +
                         "INNER JOIN ranap_gabung ON ranap_gabung.no_rawat2=reg_periksa.no_rawat " +
-                        "LEFT JOIN (SELECT bs.no_rawat,MAX(bs.no_sep) AS no_sep,MAX(bs.klsrawat) AS klsrawat FROM bridging_sep bs " +
+                        "LEFT JOIN (SELECT bs.no_rawat,MAX(bs.klsrawat) AS klsrawat FROM bridging_sep bs " +
                         "WHERE bs.jnspelayanan='1' GROUP BY bs.no_rawat) bsr ON bsr.no_rawat=reg_periksa.no_rawat " +
-                        "LEFT JOIN perencanaan_pemulangan plg ON reg_periksa.no_rawat=plg.no_rawat " +
                         "WHERE ranap_gabung.no_rawat=?"
                 );
 
                 hasil = perintah.executeQuery();
-                while (hasil.next()) {
+                while (masihBerlaku() && hasil.next()) {
                     final String noRawat = hasil.getString("no_rawat");
                     String kelasRawat = hasil.getString("klsrawat");
                     cacheKelasRawat.put(noRawat, kelasRawat == null ? "" : kelasRawat.trim());
@@ -27703,17 +27385,17 @@ private void tampil() {
                         hasil.getString("nm_pasien")+" ("+hasil.getString("umur")+")",
                         hasil.getString("alamat"),hasil.getString("p_jawab"),
                         hasil.getString("hubunganpj"),hasil.getString("png_jawab"),
-                        hasil.getString("kamar"),Valid.SetAngka(hasil.getDouble("trf_kamar")),
+                        hasil.getString("kamar"),formatBiaya.format(hasil.getDouble("trf_kamar")),
                         hasil.getString("diagnosa_awal"),hasil.getString("diagnosa_akhir"),
                         hasil.getString("tgl_masuk"),hasil.getString("jam_masuk"),
                         hasil.getString("tgl_keluar"),hasil.getString("jam_keluar"),
-                        Valid.SetAngka(hasil.getDouble("ttl_biaya")),hasil.getString("stts_pulang"),
+                        formatBiaya.format(hasil.getDouble("ttl_biaya")),hasil.getString("stts_pulang"),
                         hasil.getString("lama_tampil"),dokterTampil,hasil.getString("kd_kamar"),
                         hasil.getString("status_bayar"),hasil.getString("agama"),
                         hasil.getString("no_sep"),hasil.getString("rencana_pulang")
                     });
 
-                    if (hasil.getInt("ada_anak") == 1) {
+                    if (masihBerlaku() && hasil.getInt("ada_anak") == 1) {
                         perintahAnak.setString(1,noRawat);
                         hasilAnak = perintahAnak.executeQuery();
                     } else {
@@ -27732,10 +27414,10 @@ private void tampil() {
                             hasil.getString("alamat"),hasil.getString("p_jawab"),
                             hasil.getString("hubunganpj"),hasil.getString("png_jawab"),
                             hasil.getString("kamar"),
-                            Valid.SetAngka(hasil.getDouble("trf_kamar")*(persenBayiSaatIni/100)),
+                            formatBiaya.format(hasil.getDouble("trf_kamar")*(persenBayiSaatIni/100)),
                             "","",hasil.getString("tgl_masuk"),hasil.getString("jam_masuk"),
                             hasil.getString("tgl_keluar"),hasil.getString("jam_keluar"),
-                            Valid.SetAngka(hasil.getDouble("ttl_biaya")*(persenBayiSaatIni/100)),
+                            formatBiaya.format(hasil.getDouble("ttl_biaya")*(persenBayiSaatIni/100)),
                             hasil.getString("stts_pulang"),hasil.getString("lama_tampil"),
                             dokterTampil,hasil.getString("kd_kamar"),hasil.getString("status_bayar"),
                             hasil.getString("agama"),hasil.getString("no_sep"),
@@ -27764,6 +27446,7 @@ private void tampil() {
 
         @Override
         protected void process(List<Object[]> data) {
+            if (!masihBerlaku()) return;
             for (Object[] baris : data) {
                 tabMode.addRow(baris);
             }
@@ -27773,17 +27456,18 @@ private void tampil() {
         @Override
         protected void done() {
             sedangMemuatData = false;
+            kunciMuatDataAktif = "";
+            if (!masihBerlaku()) {
+                cacheNoKartuPasien.clear();
+                cacheKelasRawat.clear();
+                cacheKelasRawatAnak.clear();
+                if (muatUlangData && sesiMuatUlangRawatInap == koneksiDB.versiSesiDatabase()) tampil();
+                return;
+            }
             LCount.setText("" + tabMode.getRowCount());
             System.out.println("[PERFORMA MODUL] Data Rawat Inap selesai dalam " +
                     ((System.nanoTime()-mulaiMuat)/1_000_000L) + " ms (" +
                     jumlahBaris + " baris)");
-            if (muatUlangData) {
-                muatUlangData = false;
-                kunciMuatDataAktif = "";
-                tampil();
-            } else {
-                kunciMuatDataAktif = "";
-            }
         }
     }.execute();
 }

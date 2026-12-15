@@ -287,7 +287,11 @@ public final class DlgIGD extends javax.swing.JDialog {
     private static final int IDX_IGD_NO_SEP = 23;
     private static final int IDX_IGD_FINGER = 24;
     private static final int INTERVAL_PANTAU_FINGER_IGD = 15000;
+    private final PemuatanDaftarPasien pemuatanDaftar = new PemuatanDaftarPasien();
+    private final Timer timerCariDaftar = new Timer(300, e -> tampil());
+    private Timer timerJam;
     private Timer timerPantauFingerIGD;
+    private boolean mulaiPantauSetelahMuat;
 
     // Foto KTP memakai rasio kartu elektronik 85,60 x 53,98 mm.
     private static final int FOTO_KTP_LEBAR = 250;
@@ -537,30 +541,37 @@ public final class DlgIGD extends javax.swing.JDialog {
         THbngn.setDocument(new batasInput((byte)20).getKata(THbngn));
         TAlmt.setDocument(new batasInput((byte)60).getKata(TAlmt));        
         TCari.setDocument(new batasInput((byte)100).getKata(TCari));
+        timerCariDaftar.setRepeats(false);
         if(koneksiDB.CARICEPAT().equals("aktif")){
             TCari.getDocument().addDocumentListener(new javax.swing.event.DocumentListener(){
                 @Override
                 public void insertUpdate(DocumentEvent e) {
                     if(TCari.getText().length()>2){
-                        tampil();
+                        timerCariDaftar.restart();
+                    } else {
+                        timerCariDaftar.stop();
                     }
                 }
                 @Override
                 public void removeUpdate(DocumentEvent e) {
                     if(TCari.getText().length()>2){
-                        tampil();
+                        timerCariDaftar.restart();
+                    } else {
+                        timerCariDaftar.stop();
                     }
                 }
                 @Override
                 public void changedUpdate(DocumentEvent e) {
                     if(TCari.getText().length()>2){
-                        tampil();
+                        timerCariDaftar.restart();
+                    } else {
+                        timerCariDaftar.stop();
                     }
                 }
             });
         } 
         pasangAutocompleteIGD();
-        jam();                        
+
         
         ChkInput.setSelected(true);
         isForm(); 
@@ -6516,8 +6527,29 @@ public final class DlgIGD extends javax.swing.JDialog {
         }
 }//GEN-LAST:event_BtnPrintKeyPressed
 
+    @Override
+    public void setVisible(boolean visible) {
+        if (visible && CmbJam != null) jam();
+        else if (timerJam != null) timerJam.stop();
+        super.setVisible(visible);
+    }
+
+    @Override
+    public void dispose() {
+        if (timerJam != null) timerJam.stop();
+        timerCariDaftar.stop();
+        if (timerDokterIgd != null) timerDokterIgd.stop();
+        if (timerPenjabIgd != null) timerPenjabIgd.stop();
+        if (timerPerujukIgd != null) timerPerujukIgd.stop();
+        if (timerMuatFotoKTP != null) timerMuatFotoKTP.stop();
+        mulaiPantauSetelahMuat = false;
+        hentikanAutoRefreshPantauFingerIGD();
+        batalkanPemuatanFotoKTP();
+        pemuatanDaftar.batalkanHasil();
+        super.dispose();
+    }
+
     private void BtnKeluarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BtnKeluarActionPerformed
-        if (rujukanMasukSatuSehat != null && timerJamRujukanMasukSatuSehat != null) timerJamRujukanMasukSatuSehat.stop();
         if(pasien!=null){
             pasien.dispose();
             pasien.bahasa.dispose();
@@ -6547,9 +6579,6 @@ public final class DlgIGD extends javax.swing.JDialog {
         DlgSakit2.dispose();
         DlgDemografi.dispose();
         DlgCatatan.dispose();
-        hentikanAutoRefreshPantauFingerIGD();
-        if(timerMuatFotoKTP != null){ timerMuatFotoKTP.stop(); }
-        batalkanPemuatanFotoKTP();
         akses.setAktif(false);
         dispose();
 }//GEN-LAST:event_BtnKeluarActionPerformed
@@ -8836,16 +8865,7 @@ private void MnLaporanRekapKunjunganBulananPoliActionPerformed(java.awt.event.Ac
     }//GEN-LAST:event_BtnKeluar3KeyPressed
 
     private void formWindowOpened(java.awt.event.WindowEvent evt) {//GEN-FIRST:event_formWindowOpened
-        // Beri kesempatan Swing menggambar form terlebih dahulu; query tabel
-        // tetap memakai fungsi tampil() yang sama dan tidak mengubah hasil data.
-        LCount.setText("Memuat data IGD ...");
-        javax.swing.Timer tundaMuat=new javax.swing.Timer(80, new ActionListener() {
-            @Override public void actionPerformed(ActionEvent e) {
-                tampil();
-            }
-        });
-        tundaMuat.setRepeats(false);
-        tundaMuat.start();
+        tampil();
     }//GEN-LAST:event_formWindowOpened
 
     private void MnPeriksaRadiologiActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_MnPeriksaRadiologiActionPerformed
@@ -13235,78 +13255,11 @@ private void MnLaporanRekapKunjunganBulananPoliActionPerformed(java.awt.event.Ac
     private javax.swing.JMenuItem MnPenilaianPreInduksi,MnHasilPemeriksaanEKG,MnSudahTerbitSEP,MnPenilaianPasienImunitasRendah,MnCatatanKeseimbanganCairan,MnCatatanObservasiCHBP,MnCatatanObservasiInduksiPersalinan;
     
     private void tampil() {
-//        Valid.tabelKosong(tabMode);   
-//        try{  
-//            ps=koneksi.prepareStatement("select DISTINCT reg_periksa.no_reg,reg_periksa.no_rawat,reg_periksa.tgl_registrasi,reg_periksa.jam_reg,"+
-//                   "reg_periksa.kd_dokter,dokter.nm_dokter,reg_periksa.no_rkm_medis,pasien.nm_pasien,pasien.jk,concat(reg_periksa.umurdaftar,' ',reg_periksa.sttsumur)as umur,poliklinik.nm_poli,"+
-//                   "reg_periksa.p_jawab,reg_periksa.almt_pj,reg_periksa.hubunganpj,reg_periksa.biaya_reg,reg_periksa.stts_daftar,penjab.png_jawab,reg_periksa.stts,reg_periksa.kd_pj,reg_periksa.status_bayar," +
-//                   //modif mustafa
-//                   "CASE " +
-//                   "     WHEN reg_periksa.status_lanjut = 'Ranap' "+
-//                   "          AND EXISTS ("+
-//                   "              SELECT 1 "+
-//                   "              FROM berkas_digital_perawatan "+
-//                   "              WHERE berkas_digital_perawatan.no_rawat = reg_periksa.no_rawat "+
-//                   "                AND berkas_digital_perawatan.kode = 'SOD') "+
-//                   "          THEN 'ADA SO'"+
-//                   "     WHEN reg_periksa.status_lanjut = 'Ranap' THEN 'TIDAK ADA SO' "+     
-//                   "     ELSE 'RAWAT JALAN' END AS SO "+
-//                   //end modif 
-//                   "from reg_periksa LEFT JOIN berkas_digital_perawatan ON reg_periksa.no_rawat = berkas_digital_perawatan.no_rawat inner join dokter inner join pasien inner join poliklinik inner join penjab "+
-//                   "on reg_periksa.kd_dokter=dokter.kd_dokter and reg_periksa.no_rkm_medis=pasien.no_rkm_medis "+
-//                   "and reg_periksa.kd_pj=penjab.kd_pj and reg_periksa.kd_poli=poliklinik.kd_poli  where  "+
-//                   "poliklinik.kd_poli='IGDK' and reg_periksa.tgl_registrasi between ? and ? "+
-//                   (TCari.getText().trim().equals("")?"":"and (reg_periksa.no_reg like ? or reg_periksa.no_rawat like ? or reg_periksa.tgl_registrasi like ? or "+
-//                   "reg_periksa.kd_dokter like ? or dokter.nm_dokter like ? or reg_periksa.no_rkm_medis like ? or "+
-//                   "reg_periksa.stts_daftar like ? or pasien.nm_pasien like ? or poliklinik.nm_poli like ? or "+
-//                   "reg_periksa.p_jawab like ? or reg_periksa.almt_pj like ? or reg_periksa.hubunganpj like ? or "+
-//                   "penjab.png_jawab like ?) ")+terbitsep+" order by reg_periksa.no_rawat "); 
-//            try {
-//                ps.setString(1,Valid.SetTgl(DTPCari1.getSelectedItem()+""));
-//                ps.setString(2,Valid.SetTgl(DTPCari2.getSelectedItem()+""));
-//                if(!TCari.getText().trim().equals("")){
-//                    ps.setString(3,"%"+TCari.getText().trim()+"%");
-//                    ps.setString(4,"%"+TCari.getText().trim()+"%");
-//                    ps.setString(5,"%"+TCari.getText().trim()+"%");
-//                    ps.setString(6,"%"+TCari.getText().trim()+"%");
-//                    ps.setString(7,"%"+TCari.getText().trim()+"%");
-//                    ps.setString(8,"%"+TCari.getText().trim()+"%");
-//                    ps.setString(9,"%"+TCari.getText().trim()+"%");
-//                    ps.setString(10,"%"+TCari.getText().trim()+"%");
-//                    ps.setString(11,"%"+TCari.getText().trim()+"%");
-//                    ps.setString(12,"%"+TCari.getText().trim()+"%");
-//                    ps.setString(13,"%"+TCari.getText().trim()+"%");
-//                    ps.setString(14,"%"+TCari.getText().trim()+"%");
-//                    ps.setString(15,"%"+TCari.getText().trim()+"%");
-//                }
-//                rs=ps.executeQuery();
-//                while(rs.next()){
-//                    tabMode.addRow(new Object[] {
-//                        false,rs.getString(1),rs.getString(2),rs.getString(3),rs.getString(4),
-//                        rs.getString(5),rs.getString(6),rs.getString(7),rs.getString(8),rs.getString(9),
-//                        rs.getString(10),rs.getString(11),rs.getString(12),rs.getString(13),rs.getString(14),
-//                        Valid.SetAngka(rs.getDouble(15)),rs.getString(16),rs.getString(17),rs.getString(18),
-//                        rs.getString("kd_pj"),rs.getString("status_bayar"),rs.getString("SO")
-//                    });
-//                } 
-//            } catch (Exception e) {
-//                System.out.println("Notif : "+e);
-//            } finally{
-//                if(rs!=null){
-//                    rs.close();
-//                }
-//                if(ps!=null){
-//                    ps.close();
-//                }
-//            }                   
-//        }catch(Exception e){
-//            System.out.println("Notifikasi : "+e);
-//        }
-//        LCount.setText(""+tabMode.getRowCount());
-
-    Valid.tabelKosong(tabMode);
-    try {
-        ps = koneksi.prepareStatement(
+        timerCariDaftar.stop();
+        String tglAwal = Valid.SetTgl(DTPCari1.getSelectedItem() + "");
+        String tglAkhir = Valid.SetTgl(DTPCari2.getSelectedItem() + "");
+        String kataCari = TCari.getText().trim();
+        String sql =
             "select reg_periksa.no_reg,reg_periksa.no_rawat,reg_periksa.tgl_registrasi,reg_periksa.jam_reg," +
             "reg_periksa.kd_dokter,dokter.nm_dokter,reg_periksa.no_rkm_medis,pasien.nm_pasien,pasien.jk,concat(reg_periksa.umurdaftar,' ',reg_periksa.sttsumur)as umur,poliklinik.nm_poli," +
             "reg_periksa.p_jawab,reg_periksa.almt_pj,reg_periksa.hubunganpj,reg_periksa.biaya_reg,reg_periksa.stts_daftar,penjab.png_jawab,reg_periksa.stts,reg_periksa.kd_pj,reg_periksa.status_bayar," +
@@ -13350,102 +13303,80 @@ private void MnLaporanRekapKunjunganBulananPoliActionPerformed(java.awt.event.Ac
             "on reg_periksa.no_rawat=sdk.no_rawat " +
             "left join bpjs_konfirmasi_hadir khadir on reg_periksa.no_rawat=khadir.no_rawat " +
             "where poliklinik.kd_poli='IGDK' and reg_periksa.tgl_registrasi between ? and ? " +
-            (TCari.getText().trim().equals("") ? "" :
+            (kataCari.isEmpty() ? "" :
                 "and (reg_periksa.no_reg like ? or reg_periksa.no_rawat like ? or reg_periksa.tgl_registrasi like ? or " +
                 "reg_periksa.kd_dokter like ? or dokter.nm_dokter like ? or reg_periksa.no_rkm_medis like ? or " +
                 "reg_periksa.stts_daftar like ? or pasien.nm_pasien like ? or poliklinik.nm_poli like ? or " +
                 "reg_periksa.p_jawab like ? or reg_periksa.almt_pj like ? or reg_periksa.hubunganpj like ? or " +
                 "penjab.png_jawab like ?) ") + terbitsep +
-            " order by reg_periksa.no_rawat"
-        );
-        try {
-            String tglAwalFinger = Valid.SetTgl(DTPCari1.getSelectedItem() + "");
-            String tglAkhirFinger = Valid.SetTgl(DTPCari2.getSelectedItem() + "");
-            ps.setString(1, tglAwalFinger);
-            ps.setString(2, tglAkhirFinger);
-            ps.setString(3, tglAwalFinger);
-            ps.setString(4, tglAkhirFinger);
-            if (!TCari.getText().trim().equals("")) {
-                ps.setString(5,  "%" + TCari.getText().trim() + "%");
-                ps.setString(6,  "%" + TCari.getText().trim() + "%");
-                ps.setString(7,  "%" + TCari.getText().trim() + "%");
-                ps.setString(8,  "%" + TCari.getText().trim() + "%");
-                ps.setString(9,  "%" + TCari.getText().trim() + "%");
-                ps.setString(10, "%" + TCari.getText().trim() + "%");
-                ps.setString(11, "%" + TCari.getText().trim() + "%");
-                ps.setString(12, "%" + TCari.getText().trim() + "%");
-                ps.setString(13, "%" + TCari.getText().trim() + "%");
-                ps.setString(14, "%" + TCari.getText().trim() + "%");
-                ps.setString(15, "%" + TCari.getText().trim() + "%");
-                ps.setString(16, "%" + TCari.getText().trim() + "%");
-                ps.setString(17, "%" + TCari.getText().trim() + "%");
-            }
-            rs = ps.executeQuery();
-            while (rs.next()) {
-                String tglRegStr = rs.getString(3);
-                String riwayat = "-";
+            " order by reg_periksa.no_rawat";
+        java.util.List<String> parameter = new java.util.ArrayList<>(java.util.Arrays.asList(
+                tglAwal, tglAkhir, tglAwal, tglAkhir));
+        if (!kataCari.isEmpty()) {
+            parameter.addAll(java.util.Collections.nCopies(13, "%"+kataCari+"%"));
+        }
 
-                try {
-                    java.time.LocalDate tglReg = java.time.LocalDate.parse(tglRegStr);
-                    String lastPulangStr = rs.getString("last_ranap");
-                    String lastRalanStr = rs.getString("last_ralan");
+        java.text.DecimalFormat formatBiaya = new java.text.DecimalFormat("###,###,###,###,###,###,###");
+        pemuatanDaftar.muat("IGD", tabMode, sql, parameter, rs -> {
+            String tglRegStr = rs.getString(3);
+            String riwayat = "-";
 
-                    java.time.LocalDate lastRanap = null, lastRalan = null;
-                    if (lastPulangStr != null && !lastPulangStr.trim().equals("")) {
-                        lastRanap = java.time.LocalDate.parse(lastPulangStr);
-                    }
-                    if (lastRalanStr != null && !lastRalanStr.trim().equals("")) {
-                        lastRalan = java.time.LocalDate.parse(lastRalanStr);
-                    }
+            try {
+                java.time.LocalDate tglReg = java.time.LocalDate.parse(tglRegStr);
+                String lastPulangStr = rs.getString("last_ranap");
+                String lastRalanStr = rs.getString("last_ralan");
 
-                    java.time.LocalDate lastDate = null;
-                    String sumber = "";
-                    if (lastRanap != null && (lastRalan == null || !lastRalan.isAfter(lastRanap))) {
-                        lastDate = lastRanap;
-                        sumber = "Ranap";
-                    }
-                    if (lastRalan != null && (lastRanap == null || lastRalan.isAfter(lastRanap))) {
-                        lastDate = lastRalan;
-                        sumber = "Ralan";
-                    }
-
-                    if (lastDate != null) {
-                        long hari = java.time.temporal.ChronoUnit.DAYS.between(lastDate, tglReg);
-                        if (hari >= 0) {
-                            if (hari > 60) {
-                                riwayat = "1 Tahun " + sumber;
-                            } else if (hari > 30) {
-                                riwayat = "1 Bulan " + sumber;
-                            } else {
-                                riwayat = hari + " hari " + sumber;
-                            }
-                        }
-                    }
-                } catch (Exception exHari) {
-                    System.out.println("Hitung Riwayat Terakhir: " + exHari);
+                java.time.LocalDate lastRanap = null, lastRalan = null;
+                if (lastPulangStr != null && !lastPulangStr.trim().equals("")) {
+                    lastRanap = java.time.LocalDate.parse(lastPulangStr);
+                }
+                if (lastRalanStr != null && !lastRalanStr.trim().equals("")) {
+                    lastRalan = java.time.LocalDate.parse(lastRalanStr);
                 }
 
-                tabMode.addRow(new Object[]{
-                    false, rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
-                    rs.getString(5), rs.getString(6), rs.getString(7), rs.getString(8), rs.getString(9),
-                    rs.getString(10), rs.getString(11), rs.getString(12), rs.getString(13), rs.getString(14),
-                    Valid.SetAngka(rs.getDouble(15)), rs.getString(16), rs.getString(17), rs.getString(18),
-                    rs.getString("kd_pj"), rs.getString("status_bayar"), rs.getString("SO"),
-                    riwayat, rs.getString("no_sep"), rs.getString("jam_sidik_jari")
-                });
-            }
-        } catch (Exception e) {
-            System.out.println("Notif : " + e);
-        } finally {
-            if (rs != null) { rs.close(); }
-            if (ps != null) { ps.close(); }
-        }
-    } catch (Exception e) {
-        System.out.println("Notifikasi : " + e);
-    }
-    LCount.setText("" + tabMode.getRowCount());
-    aturTombolPantauFingerBPJS();
+                java.time.LocalDate lastDate = null;
+                String sumber = "";
+                if (lastRanap != null && (lastRalan == null || !lastRalan.isAfter(lastRanap))) {
+                    lastDate = lastRanap;
+                    sumber = "Ranap";
+                }
+                if (lastRalan != null && (lastRanap == null || lastRalan.isAfter(lastRanap))) {
+                    lastDate = lastRalan;
+                    sumber = "Ralan";
+                }
 
+                if (lastDate != null) {
+                    long hari = java.time.temporal.ChronoUnit.DAYS.between(lastDate, tglReg);
+                    if (hari >= 0) {
+                        if (hari > 60) {
+                            riwayat = "1 Tahun " + sumber;
+                        } else if (hari > 30) {
+                            riwayat = "1 Bulan " + sumber;
+                        } else {
+                            riwayat = hari + " hari " + sumber;
+                        }
+                    }
+                }
+            } catch (Exception exHari) {
+                System.out.println("Hitung Riwayat Terakhir: " + exHari);
+            }
+
+            return new Object[]{
+                false, rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                rs.getString(5), rs.getString(6), rs.getString(7), rs.getString(8), rs.getString(9),
+                rs.getString(10), rs.getString(11), rs.getString(12), rs.getString(13), rs.getString(14),
+                formatBiaya.format(rs.getDouble(15)), rs.getString(16), rs.getString(17), rs.getString(18),
+                rs.getString("kd_pj"), rs.getString("status_bayar"), rs.getString("SO"),
+                riwayat, rs.getString("no_sep"), rs.getString("jam_sidik_jari")
+            };
+        }, jumlah -> LCount.setText(Integer.toString(jumlah)), () -> {
+            aturTombolPantauFingerBPJS();
+            if (mulaiPantauSetelahMuat) {
+                mulaiPantauSetelahMuat = false;
+                aktifkanAutoRefreshPantauFingerIGD();
+            }
+        });
+        LCount.setText("Memuat...");
     }
 
     public void emptTeks() {
@@ -13579,6 +13510,10 @@ private void MnLaporanRekapKunjunganBulananPoliActionPerformed(java.awt.event.Ac
 
 
     private void jam(){
+        if (timerJam != null) {
+            timerJam.start();
+            return;
+        }
         ActionListener taskPerformer = new ActionListener(){
             private int nilai_jam;
             private int nilai_menit;
@@ -13628,8 +13563,8 @@ private void MnLaporanRekapKunjunganBulananPoliActionPerformed(java.awt.event.Ac
             }
         };
         // Timer
-        timerJamRujukanMasukSatuSehat = new Timer(1000, taskPerformer);
-        timerJamRujukanMasukSatuSehat.start();
+        timerJam = new Timer(1000, taskPerformer);
+        timerJam.start();
     }
 
     private void isPas(){
@@ -14165,9 +14100,8 @@ private void MnLaporanRekapKunjunganBulananPoliActionPerformed(java.awt.event.Ac
                 JOptionPane.showMessageDialog(null,
                         "Pasien berhasil dimasukkan ke antrean Pantau Finger BPJS.\n"+
                         "Status akan diperbarui otomatis saat Bio/Finger sudah tercatat.");
+                mulaiPantauSetelahMuat = true;
                 tampil();
-                aturTombolPantauFingerBPJS();
-                aktifkanAutoRefreshPantauFingerIGD();
             }else{
                 JOptionPane.showMessageDialog(null,"Data pasien BPJS tidak ditemukan.");
             }
@@ -14336,6 +14270,7 @@ private void MnLaporanRekapKunjunganBulananPoliActionPerformed(java.awt.event.Ac
     }
 
     private void refreshStatusPantauFingerIGD(){
+        if (pemuatanDaftar.sedangMemuat()) return;
         if(tabMode.getRowCount() == 0){
             hentikanAutoRefreshPantauFingerIGD();
             return;
@@ -15240,7 +15175,6 @@ private void MnLaporanRekapKunjunganBulananPoliActionPerformed(java.awt.event.Ac
     private bridging.SatuSehatRujukanMasukRegistrasi.Context rujukanMasukSatuSehat;
     private boolean menyimpanRujukanMasukSatuSehat, insertRujukanMasukSatuSehatDimulai;
     private String noRawatRujukanMasukSatuSehat = "";
-    private Timer timerJamRujukanMasukSatuSehat;
 
     /** Kompatibilitas pemanggil lama yang dikompilasi dengan parameter Object. */
     public void konfigurasiRujukanMasukSatuSehat(final Object context) {
@@ -15286,7 +15220,6 @@ private void MnLaporanRekapKunjunganBulananPoliActionPerformed(java.awt.event.Ac
     }
     /** Menutup instance registrasi rujukan, termasuk bila pembukaan belum selesai. */
     public void tutupRujukanMasukSatuSehat() {
-        if (timerJamRujukanMasukSatuSehat != null) timerJamRujukanMasukSatuSehat.stop();
         BtnKeluar.doClick();
     }
 
