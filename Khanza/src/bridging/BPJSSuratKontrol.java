@@ -551,9 +551,8 @@ public class BPJSSuratKontrol extends javax.swing.JDialog {
         panelRanap.kuota("Memeriksa jadwal dan kuota…", false);
         new SwingWorker<JadwalKontrolRanap.Hasil, Void>() {
             @Override protected JadwalKontrolRanap.Hasil doInBackground() throws Exception {
-                java.util.List<JadwalKontrolRanap.Sesi> hfis = JadwalKontrolHfis.ambil(dokter, poli, tanggal);
                 try (Connection db = koneksiDB.condbTransaksi()) {
-                    return JadwalKontrolRanap.cek(db, dokter, poli, tanggal, hfis);
+                    return JadwalKontrolRanap.cek(db, dokter, poli, tanggal);
                 }
             }
 
@@ -566,18 +565,16 @@ public class BPJSSuratKontrol extends javax.swing.JDialog {
                 }
                 try {
                     jadwalRanap = get();
-                    panelRanap.lihatJadwal.setEnabled(!jadwalRanap.jadwalTanggal.isEmpty()
-                            || !jadwalRanap.jadwalMingguan.isEmpty());
-                    String sumber = jadwalRanap.dariHfis ? "HFIS" : "Jadwal praktik";
+                    panelRanap.lihatJadwal.setEnabled(!jadwalRanap.jadwalMingguan.isEmpty());
                     if (!jadwalRanap.adaPraktik()) {
-                        panelRanap.kuota("Tidak ada praktik · " + sumber, true);
+                        panelRanap.kuota("Tidak ada praktik · Jadwal SIMRS", true);
                         if (saatSimpan) {
                             pesanTanggalRanap("Dokter tidak berpraktik di poli ini pada " + tanggalKuotaRanap() + ".");
                         }
                     } else {
                         boolean penuh = jadwalRanap.sisa() == 0;
                         panelRanap.kuota("Kuota " + jadwalRanap.kuota + " / Terisi " + jadwalRanap.terisi
-                                + " / Sisa " + jadwalRanap.sisa() + " · " + sumber, penuh);
+                                + " / Sisa " + jadwalRanap.sisa() + " · Jadwal SIMRS", penuh);
                         if (penuh) {
                             boolean tampilkan = saatSimpan || (tanggalAkanDatang && jadwalBerubahRanap()
                                     && panelRanap.tab.getSelectedIndex() == 0 && !pilihan.equals(peringatanKuotaRanap));

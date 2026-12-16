@@ -64,6 +64,7 @@ public class SIMRSKhanza {
 
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> {
+            widget.ToolTipInformasiUI.install();
             updateForm = new UpdateForm();
             startUpdateCheck();
         });
@@ -767,3 +768,4 @@ public class SIMRSKhanza {
                 ? error.getClass().getSimpleName() : message;
     }
 }
+

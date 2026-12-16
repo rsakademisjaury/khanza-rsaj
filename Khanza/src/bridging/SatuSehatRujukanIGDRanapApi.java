@@ -64,6 +64,10 @@ public final class SatuSehatRujukanIGDRanapApi {
     private final ObjectMapper mapper = new ObjectMapper();
     // Untuk panel "Respon API". Token/Authorization tidak pernah disimpan.
     private volatile String lastMethod = "", lastUrl = "", lastRequest = "", lastResponse = "";
+    private volatile String incomingSearchSummary = "";
+    public String getIncomingSearchSummary() { return incomingSearchSummary; }
+    private volatile ApiTrace incomingSearchTrace;
+    public ApiTrace getIncomingSearchTrace() { return incomingSearchTrace; }
     private final List<ApiTrace> traceHistory = new ArrayList<ApiTrace>();
 
     /** Encounter IGD untuk kunjungan yang dipilih, tanpa membuka form bridging lain. */
@@ -671,42 +675,19 @@ public final class SatuSehatRujukanIGDRanapApi {
     }
 
     public JsonNode cariRujukanMasuk() throws Exception {
-        // Playbook Rujukan Pasien v6.1: Task approval ditujukan ke Task.owner (Org ID RS rujukan)
-        // dan Task.basedOn mereferensikan CarePlan. _include membuat CarePlan ikut tersedia pada Bundle.
-        String path="/Task?owner="+enc(orgId())+"&code="+enc("referral-approval-request")+"&_include=Task:based-on&_count=100";
-        ObjectNode result=mapper.createObjectNode();result.put("resourceType","Bundle");result.put("type","searchset");
-        ArrayNode entries=result.putArray("entry");
-        java.util.Set<String> visited=new java.util.HashSet<String>(),resources=new java.util.HashSet<String>();
-        while(notEmpty(path)){
-            if(Thread.currentThread().isInterrupted())throw new InterruptedException("Pemuatan rujukan dihentikan.");
-            if(visited.size()>=200||!visited.add(path))throw new IOException("Halaman rujukan belum lengkap: pagination berulang atau melewati batas 200 halaman.");
-            JsonNode page=get(path);
-            if(!"Bundle".equals(page.path("resourceType").asText()))throw new IOException("Respons pencarian rujukan bukan Bundle; jumlah rujukan belum dapat dipastikan.");
-            JsonNode rows=page.path("entry");
-            if(rows.isArray())for(JsonNode entry:rows){
-                JsonNode r=entry.path("resource");
-                if("OperationOutcome".equals(r.path("resourceType").asText())){
-                    for(JsonNode issue:r.path("issue"))if("error".equals(issue.path("severity").asText())||"fatal".equals(issue.path("severity").asText()))
-                        throw new IOException("SATUSEHAT mengembalikan catatan kegagalan pencarian rujukan.");
-                }
-                String key=r.path("resourceType").asText()+"/"+r.path("id").asText();
-                if(resources.add(key))entries.add(entry);
-            }
-            String next="";for(JsonNode link:page.path("link"))if("next".equals(link.path("relation").asText()))next=link.path("url").asText();
-            path=notEmpty(next)?incomingPagePath(baseUrl(),path,next):"";
+        incomingSearchSummary="Pencarian Task sedang dijalankan.";
+        try {
+            SatuSehatRujukanMasukPencarian.Hasil hasil=SatuSehatRujukanMasukPencarian.cari(baseUrl(),orgId(),this::get);
+            incomingSearchSummary=hasil.ringkasan;
+            return hasil.bundle;
+        } finally {
+            incomingSearchTrace=new ApiTrace(System.currentTimeMillis(),lastMethod,lastUrl,lastRequest,lastResponse);
         }
-        return result;
     }
 
-    /** Pagination hanya ke basis FHIR yang sama; jangan teruskan token ke URL lain. */
+    /** Pagination hanya ke basis FHIR yang sama. */
     static String incomingPagePath(String base,String current,String next)throws Exception{
-        java.net.URI root=new java.net.URI(base),from=new java.net.URI(base+current);
-        java.net.URI target=next.startsWith("?")?new java.net.URI(base+current.split("\\?",2)[0]+next):from.resolve(next).normalize();
-        String prefix=root.getPath();if(prefix==null)prefix="";
-        if(!root.getScheme().equalsIgnoreCase(target.getScheme())||!root.getAuthority().equals(target.getAuthority())
-                ||target.getUserInfo()!=null||target.getFragment()!=null||target.getPath()==null||!target.getPath().startsWith(prefix+"/"))
-            throw new IOException("Tautan halaman rujukan berada di luar basis FHIR yang dikonfigurasi.");
-        return target.getRawPath().substring(root.getRawPath().length())+(target.getRawQuery()==null?"":"?"+target.getRawQuery());
+        return SatuSehatRujukanMasukPencarian.pagePath(base,current,next);
     }
 
     String organizationId()throws Exception{return orgId();}

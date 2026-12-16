@@ -1,8 +1,3 @@
-/*
- * To change this template, choose Tools | Templates
- * and open the template in the editor.
- */
-
 package fungsi;
 
 import java.awt.Color;
@@ -17,213 +12,54 @@ import java.time.LocalTime;
 import javax.swing.JTable;
 import javax.swing.table.DefaultTableCellRenderer;
 
+/** Gaya tabel global dengan penanda jadwal, BPJS, dan geriatri Registrasi. */
 public class WarnaTableReg extends DefaultTableCellRenderer {
-    private Connection koneksi;
+    private static final long serialVersionUID = 1L;
+    private final Connection koneksi;
+    public WarnaTableReg(Connection koneksi) { this.koneksi = koneksi; }
 
-    public WarnaTableReg(Connection koneksi) {
-        this.koneksi = koneksi;
+    private static String value(JTable table, int viewRow, int modelColumn) {
+        if (modelColumn >= table.getModel().getColumnCount()) return "";
+        Object value = table.getModel().getValueAt(table.convertRowIndexToModel(viewRow), modelColumn);
+        return value == null ? "" : value.toString();
     }
 
-    @Override
-    public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
-        Component component = super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
-
-        // Pewarnaan default selang-seling
-        if (row % 2 == 1) {
-            component.setBackground(new Color(238, 238, 238)); // Abu-abu muda
-        } else {
-            component.setBackground(new Color(255, 255, 255)); // Putih
-        }
-
-        // Pewarnaan berdasarkan jadwal dokter (kolom 1 dan 9)
-        if (column == 1 || column == 9) {
-            try {
-                LocalDate today = LocalDate.now();
-                String sql = "SELECT jam_mulai FROM jadwal WHERE kd_dokter = ? AND hari_kerja = ?";
-                PreparedStatement ps = koneksi.prepareStatement(sql);
-                ps.setString(1, table.getValueAt(row, 5).toString()); // kd_dokter di kolom 5
-                ps.setInt(2, today.getDayOfWeek().getValue()); // hari sekarang
-
-                ResultSet rs = ps.executeQuery();
-                if (rs.next()) {
-                    LocalTime jamMulai = LocalTime.parse(rs.getString("jam_mulai"));
-                    long selisihMenit = Duration.between(LocalTime.now(), jamMulai).toMinutes();
-
-                    if (selisihMenit > 30) {
-                        component.setBackground(new Color(255, 250, 200)); // Kuning pucat
-                    } else {
-                        if (row % 2 == 1) {
-                            component.setBackground(new Color(238, 238, 238));
-                        } else {
-                            component.setBackground(new Color(255, 255, 255));
+    @Override public Component getTableCellRendererComponent(JTable table, Object value,
+            boolean selected, boolean focus, int row, int column) {
+        Component cell = super.getTableCellRendererComponent(table, value, selected, focus, row, column);
+        widget.Table.styleNeutralCell(cell, table, selected, focus, row);
+        int modelColumn = table.convertColumnIndexToModel(column);
+        if ((modelColumn == 1 || modelColumn == 9) && koneksi != null) {
+            String sql = "SELECT jam_mulai FROM jadwal WHERE kd_dokter = ? AND hari_kerja = ?";
+            try (PreparedStatement ps = koneksi.prepareStatement(sql)) {
+                ps.setString(1, value(table, row, 5));
+                ps.setInt(2, LocalDate.now().getDayOfWeek().getValue());
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        LocalTime mulai = LocalTime.parse(rs.getString("jam_mulai"));
+                        if (Duration.between(LocalTime.now(), mulai).toMinutes() > 30) {
+                            cell.setBackground(new Color(255, 250, 200));
                         }
                     }
                 }
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
+            } catch (Exception e) { e.printStackTrace(); }
         }
-
-        // Pewarnaan khusus untuk kolom 1 jika BPJS dan kondisi khusus
-        if (column == 1) {
-            try {
-                if (table.getValueAt(row, 12).toString().equals("BPJS Kesehatan")) {
-                    if (table.getValueAt(row, 25).toString().equals("Belum Sidik Jari")) {
-                        component.setBackground(new Color(210, 255, 139)); // Hijau muda
-                    } else if (table.getValueAt(row, 24).toString().equals("SEP Belum Terbit")) {
-                        component.setBackground(new Color(219, 165, 7)); // Kuning tua
-                    }
-                }
-            } catch (Exception e) {
-                // Hindari error jika data null
-            }
+        if (modelColumn == 1 && "BPJS Kesehatan".equals(value(table, row, 12))) {
+            if ("Belum Sidik Jari".equals(value(table, row, 25))) cell.setBackground(new Color(210, 255, 139));
+            else if ("SEP Belum Terbit".equals(value(table, row, 24))) cell.setBackground(new Color(219, 165, 7));
         }
-
-        // Logika khusus untuk pasien geriatri di kolom umur (kolom index 10)
-        if (column == 10) {
+        if (modelColumn == 10) {
             try {
-                String umurStr = table.getValueAt(row, 10).toString().replaceAll("[^\\d]", "");
-                int umur = Integer.parseInt(umurStr);
-                String jk = table.getValueAt(row, 9).toString(); // "L" atau "P"
-
+                int umur = Integer.parseInt(value(table, row, 10).replaceAll("[^\\d]", ""));
                 if (umur >= 60) {
-                    // Atur font agar support emoji
-                    component.setFont(new Font("Segoe UI Emoji", Font.PLAIN, 12));
-
-                    // Tambahkan ikon lansia sesuai gender
-                    if (jk.equalsIgnoreCase("L")) {
-                        setText("👴 " + table.getValueAt(row, 10).toString());
-                    } else if (jk.equalsIgnoreCase("P")) {
-                        setText("👵 " + table.getValueAt(row, 10).toString());
-                    }
-                    
-                    component.setBackground(new Color(255, 200, 200)); // Merah muda
+                    cell.setFont(new Font("Segoe UI Emoji", Font.PLAIN, 12));
+                    String jk = value(table, row, 9);
+                    if ("L".equalsIgnoreCase(jk)) setText("\uD83D\uDC74 " + value(table, row, 10));
+                    else if ("P".equalsIgnoreCase(jk)) setText("\uD83D\uDC75 " + value(table, row, 10));
+                    cell.setBackground(new Color(255, 200, 200));
                 }
-            } catch (Exception e) {
-                // Abaikan error parsing
-            }
+            } catch (NumberFormatException ignored) { }
         }
-
-
-        return component;
+        return cell;
     }
 }
-
-//import java.awt.Color;
-//import java.awt.Component;
-//import java.sql.Connection; // Tambahkan import untuk koneksi
-//import java.sql.PreparedStatement; // Import PreparedStatement
-//import java.sql.ResultSet; // Import ResultSet
-//import java.time.Duration;
-//import java.time.LocalDate;
-//import java.time.LocalTime;
-//import javax.swing.JTable;
-//import javax.swing.table.DefaultTableCellRenderer;
-//
-///**
-// *
-// * @author Owner
-// */
-//public class WarnaTableReg extends DefaultTableCellRenderer {
-//     private Connection koneksi;
-//
-//    // Constructor yang menerima Connection
-//    public WarnaTableReg(Connection koneksi) {
-//        this.koneksi = koneksi; // Ambil koneksi dari parameter
-//    }
-//
-//    @Override
-//    public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
-//        Component component = super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
-//
-//        // Set warna latar belakang baris secara bergantian
-//        if (row % 2 == 1) {
-//            component.setBackground(new Color(238, 238, 238)); // Warna abu-abu muda untuk baris ganjil
-//        } else {
-//            component.setBackground(new Color(255, 255, 255)); // Warna putih untuk baris genap
-//        }
-//
-//        // Atur warna khusus berdasarkan selisih waktu untuk kolom 1 dan 9
-//        if (column == 1 || column == 9) {
-//            try {
-//                // Mengambil hari sekarang
-//                LocalDate today = LocalDate.now();
-//
-//                // Query untuk mengambil jam_mulai dari tabel jadwal
-//                String sql = "SELECT jam_mulai FROM jadwal WHERE kd_dokter = ? AND hari_kerja = ?";
-//                PreparedStatement ps = koneksi.prepareStatement(sql);
-//                
-//                // Ambil kd_dokter dari kolom 5 dan kd_poli dari kolom yang sesuai
-//                ps.setString(1, table.getValueAt(row, 5).toString()); // Ambil kd_dokter dari kolom 5
-////                ps.setString(2, table.getValueAt(row, /* index kolom kd_poli */).toString()); // Ambil kd_poli dari kolom yang sesuai
-//                ps.setInt(2, today.getDayOfWeek().getValue()); // Menggunakan hari sekarang
-//
-//                ResultSet rs = ps.executeQuery();
-//
-//                if (rs.next()) {
-//                    LocalTime jamMulai = LocalTime.parse(rs.getString("jam_mulai")); // Ambil jam_mulai dari database
-//
-//                    // Hitung selisih waktu dalam menit
-//                    long selisihMenit = Duration.between(LocalTime.now(), jamMulai).toMinutes();
-//
-//                    // Atur warna latar belakang berdasarkan selisih waktu
-//                    if (selisihMenit > 30) {
-//                        component.setBackground(new Color(255, 200, 200)); // Merah muda jika selisih > 30 menit
-//                    } else {
-//                        // Kembali ke warna default tabel berdasarkan baris
-//                        if (row % 2 == 1) {
-//                            component.setBackground(new Color(238, 238, 238)); // Warna abu-abu muda untuk baris ganjil
-//                        } else {
-//                            component.setBackground(new Color(255, 255, 255)); // Warna putih untuk baris genap
-//                        }
-//                    }
-//                }
-//                // Jika tidak ada jadwal, tidak tampilkan pesan
-//                
-//            } catch (Exception e) {
-//                e.printStackTrace();
-//                // Hapus pesan kesalahan di sini
-//            }
-//        }
-//
-//        // Atur warna khusus untuk kolom 1
-//        if (column == 1) {
-//            if (table.getValueAt(row, 12).toString().equals("BPJS Kesehatan")) {
-//                if (table.getValueAt(row, 25).toString().equals("Belum Sidik Jari")) {
-//                    component.setBackground(new Color(210, 255, 139));                
-//                } else {
-//                    if (table.getValueAt(row, 24).toString().equals("SEP Belum Terbit")) {
-//                        component.setBackground(new Color(219, 165, 7));    
-//                    }
-//                }
-//            }
-//        }
-//
-//        return component;
-//    }    
-//}  
-
-
-//    @Override
-//    public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column){
-//        Component component = super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
-//        if (row % 2 == 1){
-//            component.setBackground(new Color(238, 238, 238));
-//        }else{
-//            component.setBackground(new Color(255,255,255));
-//        }  
-//        
-//        if ((column == 1)){
-//            if(table.getValueAt(row,12).toString().equals("BPJS Kesehatan")){
-//            if(table.getValueAt(row,25).toString().equals("Belum Sidik Jari")){
-//                component.setBackground(new Color(210,255,139));                
-//            }else{
-//                if(table.getValueAt(row,24).toString().equals("SEP Belum Terbit")){
-//                component.setBackground(new Color(219, 165, 7));    
-//                 }
-//            }
-//            } 
-//        }   
-//        return component;
-//    }    
-//}

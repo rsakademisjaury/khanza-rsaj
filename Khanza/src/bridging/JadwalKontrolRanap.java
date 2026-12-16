@@ -33,14 +33,12 @@ final class JadwalKontrolRanap {
     static final class Hasil {
         final List<Sesi> jadwalTanggal;
         final List<Sesi> jadwalMingguan;
-        final boolean dariHfis;
         final int terisi;
         final int kuota;
 
-        Hasil(List<Sesi> jadwalTanggal, List<Sesi> jadwalMingguan, boolean dariHfis, int terisi) {
+        Hasil(List<Sesi> jadwalTanggal, List<Sesi> jadwalMingguan, int terisi) {
             this.jadwalTanggal = jadwalTanggal;
             this.jadwalMingguan = jadwalMingguan;
-            this.dariHfis = dariHfis;
             this.terisi = terisi;
             kuota = jadwalTanggal.stream().filter(sesi -> !sesi.libur).mapToInt(sesi -> sesi.kuota).sum();
         }
@@ -90,20 +88,14 @@ final class JadwalKontrolRanap {
         }
     }
 
-    static Hasil cek(Connection db, String dokter, String poli, LocalDate tanggal, List<Sesi> hfis) throws SQLException {
+    static Hasil cek(Connection db, String dokter, String poli, LocalDate tanggal) throws SQLException {
         pastikanMapping(db, dokter, poli);
         List<Sesi> mingguan = mingguan(db, dokter, poli);
-        List<Sesi> hariIni = hfis;
-        if (hariIni == null) {
-            hariIni = new ArrayList<>();
-            for (Sesi sesi : mingguan) {
-                if (sesi.hari.equals(hari(tanggal))) {
-                    hariIni.add(sesi);
-                }
-            }
-        }
+        String hariKontrol = hari(tanggal);
+        List<Sesi> jadwalTanggal = mingguan.stream().filter(sesi -> hariKontrol.equals(sesi.hari))
+                .collect(java.util.stream.Collectors.toUnmodifiableList());
         int terisi = terdaftar(db, dokter, poli, tanggal);
-        return new Hasil(Collections.unmodifiableList(hariIni), Collections.unmodifiableList(mingguan), hfis != null, terisi);
+        return new Hasil(jadwalTanggal, Collections.unmodifiableList(mingguan), terisi);
     }
 
     private static void pastikanMapping(Connection db, String dokter, String poli) throws SQLException {

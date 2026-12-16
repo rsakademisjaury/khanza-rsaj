@@ -171,9 +171,13 @@ public final class SatuSehatRujukanMasukPanel extends JPanel {
             rows.sort((a,b)->{int time=sentTime(b.task).compareTo(sentTime(a.task));return time==0?a.id.compareTo(b.id):time;});
             SatuSehatRujukanMasukService.Row latest=findRow(selectedTaskId);boolean changed=previous==null||latest==null||!previous.task.equals(latest.task);rebuildCards();
             if(!busy&&!"list".equals(currentPage)&&!selectedTaskId.isEmpty()&&changed){if(latest==null)showCards();else selectReferral(latest);}
-            if(!busy&&detailWorker==null)status.setText(snapshot.pending+" menunggu keputusan • Diperbarui "+DateTimeFormatter.ofPattern("HH:mm:ss").withZone(WITA).format(Instant.ofEpochMilli(snapshot.time))+" WITA");
+            if(!busy&&detailWorker==null)status.setText(snapshot.rows.size()+" rujukan • "+snapshot.pending+" menunggu keputusan • Diperbarui "+DateTimeFormatter.ofPattern("HH:mm:ss").withZone(WITA).format(Instant.ofEpochMilli(snapshot.time))+" WITA");
         }
-        if(error!=null&&!error.isEmpty())toast(error,true);
+        if(error!=null&&!error.isEmpty()){
+            if(!busy)status.setText(error);
+            if(snapshot==null)listCount.setText("Daftar belum berhasil dimuat");
+            toast(error,true);
+        }
     }
 
     private static String patientReference(SatuSehatRujukanMasukService.Row row){return SatuSehatRujukanMasukService.reference(row.task.path("for"));}
@@ -360,9 +364,16 @@ public final class SatuSehatRujukanMasukPanel extends JPanel {
 
     private void showApi(){
         if(busy)return;if(detailWorker!=null){toast("Detail sedang dimuat. Respon API dapat dibuka setelah proses selesai.",false);return;}
-        apiHost.removeAll();JTextArea text=new JTextArea("REQUEST\n"+apiClient.getLastMethod()+" "+apiClient.getLastUrl()+"\n"+prettyJson(apiClient.getLastRequest())+"\n\nRESPONSE\n"+prettyJson(apiClient.getLastResponse()));
-        text.setEditable(false);text.setFont(new Font("Consolas",Font.PLAIN,12));text.setCaretPosition(0);apiHost.add(scroll(text),BorderLayout.CENTER);
         if(!"api".equals(currentPage))apiReturnPage=currentPage;
+        SatuSehatRujukanIGDRanapApi sumber=apiClient;
+        if("list".equals(apiReturnPage)&&service.pencarianTerakhir()!=null)sumber=service.pencarianTerakhir();
+        String ringkasan="list".equals(apiReturnPage)?sumber.getIncomingSearchSummary():"";
+        SatuSehatRujukanIGDRanapApi.ApiTrace trace="list".equals(apiReturnPage)?sumber.getIncomingSearchTrace():null;
+        apiHost.removeAll();JTextArea text=new JTextArea((ringkasan.isEmpty()?"":"PENCARIAN DAFTAR\n"+ringkasan+"\n\n")
+                +"REQUEST\n"+(trace==null?sumber.getLastMethod():trace.method)+" "+(trace==null?sumber.getLastUrl():trace.url)
+                +"\n"+prettyJson(trace==null?sumber.getLastRequest():trace.request)
+                +"\n\nRESPONSE\n"+prettyJson(trace==null?sumber.getLastResponse():trace.response));
+        text.setEditable(false);text.setFont(new Font("Consolas",Font.PLAIN,12));text.setCaretPosition(0);apiHost.add(scroll(text),BorderLayout.CENTER);
         JPanel controls=flow();JButton back=button("Kembali",Color.WHITE,BLUE),copy=button("Salin Respons",Color.WHITE,BLUE);
         back.setIcon(new LineIcon("back",BLUE,15));back.addActionListener(e->showPage(apiReturnPage));
         copy.addActionListener(e->{try{Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text.getText()),null);toast("Respons berhasil disalin.",false);}catch(RuntimeException ex){toast("Clipboard belum tersedia.",true);}});

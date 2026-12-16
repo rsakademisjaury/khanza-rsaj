@@ -44,6 +44,8 @@ public final class SatuSehatRujukanMasukService {
     private boolean active, penerima, ulangManual, cekAturanLagi, loaded;
     private long generation, revision;
     private Snapshot snapshot;
+    private volatile SatuSehatRujukanIGDRanapApi pencarianTerakhir;
+    public SatuSehatRujukanIGDRanapApi pencarianTerakhir(){return pencarianTerakhir;}
     private String lastError="", operator="", jenisAkun="", login="", logKonfigurasi="";
 
     private static final class Pemeriksaan {
@@ -51,8 +53,13 @@ public final class SatuSehatRujukanMasukService {
         final Snapshot snapshot;
         final Exception error;
         final boolean periksaKonfigurasi;
+        final SatuSehatRujukanIGDRanapApi api;
 
         Pemeriksaan(Boolean penerima, Snapshot snapshot, Exception error, boolean periksaKonfigurasi) {
+            this(penerima,snapshot,error,periksaKonfigurasi,null);
+        }
+        Pemeriksaan(Boolean penerima, Snapshot snapshot, Exception error, boolean periksaKonfigurasi, SatuSehatRujukanIGDRanapApi api) {
+            this.api=api;
             this.penerima=penerima;
             this.snapshot=snapshot;
             this.error=error;
@@ -94,6 +101,7 @@ public final class SatuSehatRujukanMasukService {
         jenisAkun="";
         login="";
         snapshot=null;
+        pencarianTerakhir=null;
         lastError="";
         logKonfigurasi="";
         seen.clear();
@@ -131,11 +139,12 @@ public final class SatuSehatRujukanMasukService {
                     }
                     if(!diizinkan) return new Pemeriksaan(false,null,null,true);
                 }
+                SatuSehatRujukanIGDRanapApi api=SatuSehatRujukanIGDRanapApi.untukRujukanMasuk();
                 try{
                     if(Thread.currentThread().isInterrupted()||sesi!=fungsi.koneksiDB.versiSesiDatabase())throw new InterruptedException();
-                    return new Pemeriksaan(diizinkan,load(),null,false);
+                    return new Pemeriksaan(diizinkan,load(api),null,false,api);
                 }catch(Exception ex){
-                    return new Pemeriksaan(diizinkan,null,ex,false);
+                    return new Pemeriksaan(diizinkan,null,ex,false,api);
                 }
             }
 
@@ -145,9 +154,16 @@ public final class SatuSehatRujukanMasukService {
                 if(sesi!=fungsi.koneksiDB.versiSesiDatabase()){ulangManual=false;cekAturanLagi=false;return;}
                 try{
                     Pemeriksaan hasil=get();
+                    if(hasil.api!=null)pencarianTerakhir=hasil.api;
                     boolean berubah=hasil.penerima!=null&&penerima!=hasil.penerima;
                     if(hasil.penerima!=null) penerima=hasil.penerima;
-                    if(otomatis) catatKonfigurasi(hasil.periksaKonfigurasi?hasil.error:null);
+                    if(otomatis) {
+                        catatKonfigurasi(hasil.periksaKonfigurasi?hasil.error:null);
+                        if(berubah||hasil.periksaKonfigurasi) {
+                            System.out.println("[Rujukan Masuk SATUSEHAT] Penerima notifikasi: "+(penerima?"aktif":"nonaktif")
+                                    +(hasil.error==null?"":"; pengaturan belum terbaca"));
+                        }
+                    }
                     if(!penerima&&otomatis){
                         loaded=false;
                         seen.clear();
@@ -160,7 +176,7 @@ public final class SatuSehatRujukanMasukService {
                 }catch(InterruptedException ex){
                     Thread.currentThread().interrupt();
                 }catch(java.util.concurrent.ExecutionException ex){
-                    lastError="Pemeriksaan rujukan gagal. Daftar terakhir tetap ditampilkan.";
+                    lastError=SatuSehatRujukanMasukHttp.pesanKegagalan(ex);
                     notifyListeners(Collections.<Row>emptyList(),false);
                 }finally{
                     if(ulangManual){ulangManual=false;refresh();}
@@ -176,7 +192,7 @@ public final class SatuSehatRujukanMasukService {
         if(hasil.snapshot==null){
             lastError=hasil.error instanceof SatuSehatRujukanMasukHttp.JedaPermintaan
                     ? hasil.error.getMessage()
-                    : "Pemeriksaan rujukan belum berhasil. Jumlah terakhir tetap ditampilkan; coba Perbarui.";
+                    : SatuSehatRujukanMasukHttp.pesanKegagalan(hasil.error);
             notifyListeners(Collections.<Row>emptyList(),false);
             return;
         }
@@ -205,9 +221,9 @@ public final class SatuSehatRujukanMasukService {
     }
 
     private void notifyListeners(List<Row> fresh,boolean first){for(Listener l:new ArrayList<Listener>(listeners))l.changed(snapshot,lastError,fresh,first);}
-    private Snapshot load()throws Exception{
-        SatuSehatRujukanIGDRanapApi api=SatuSehatRujukanIGDRanapApi.untukRujukanMasuk();
+    private Snapshot load(SatuSehatRujukanIGDRanapApi api)throws Exception{
         String org=api.organizationId();JsonNode bundle=api.cariRujukanMasuk();Map<String,JsonNode> included=new HashMap<String,JsonNode>();
+        System.out.println("[Rujukan Masuk SATUSEHAT] "+api.getIncomingSearchSummary());
         for(JsonNode entry:bundle.path("entry")){JsonNode r=entry.path("resource");included.put(r.path("resourceType").asText()+"/"+r.path("id").asText(),r);}
         List<Row> rows=new ArrayList<Row>();
         for(JsonNode entry:bundle.path("entry")){
@@ -241,10 +257,7 @@ public final class SatuSehatRujukanMasukService {
         catch(Exception ex){return null;}
     }
     static boolean isIncoming(JsonNode task,String org){
-        if(!"Task".equals(task.path("resourceType").asText())||task.path("id").asText().isEmpty())return false;
-        if(!("Organization/"+org).equals(reference(task.path("owner"))))return false;
-        for(JsonNode coding:task.path("code").path("coding"))if("referral-approval-request".equals(coding.path("code").asText()))return true;
-        return false;
+        return SatuSehatRujukanMasukPencarian.rujukanUntuk(task,org);
     }
     static String referralKind(JsonNode task,JsonNode carePlan,JsonNode encounter){
         String codes=careCode(task);if(codes.isEmpty())codes=careCode(carePlan);if(!codes.isEmpty())return codes;

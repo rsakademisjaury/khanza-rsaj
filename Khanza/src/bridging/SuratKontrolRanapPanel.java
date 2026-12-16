@@ -302,11 +302,6 @@ final class SuratKontrolRanapPanel {
         DefaultTableModel model = new DefaultTableModel(new Object[]{"Hari", "Jam praktik", "Kuota", "Sumber"}, 0) {
             @Override public boolean isCellEditable(int baris, int kolom) { return false; }
         };
-        if (hasil.dariHfis) {
-            for (JadwalKontrolRanap.Sesi sesi : hasil.jadwalTanggal) {
-                model.addRow(new Object[]{sesi.hari, sesi.jam, sesi.libur ? "Libur" : sesi.kuota, "HFIS · " + tanggal});
-            }
-        }
         for (JadwalKontrolRanap.Sesi sesi : hasil.jadwalMingguan) {
             model.addRow(new Object[]{sesi.hari, sesi.jam, sesi.kuota, "Jadwal praktik SIMRS"});
         }

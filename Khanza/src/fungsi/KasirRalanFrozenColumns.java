@@ -61,7 +61,7 @@ public final class KasirRalanFrozenColumns extends JPanel {
         setOpaque(true);
         setBackground(NORMAL);
         utama.setFont(new Font("Segoe UI", Font.PLAIN, 11));
-        utama.setRowHeight(Math.max(36, utama.getRowHeight()));
+        utama.setRowHeight(Math.max(30, utama.getRowHeight()));
         utama.setSelectionBackground(PILIH);
         utama.setSelectionForeground(TEKS);
         utama.setGridColor(GRID);

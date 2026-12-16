@@ -1224,53 +1224,58 @@ public class koneksiDB {
     }
     
     public static String CLIENTIDSATUSEHAT(){
-        try{
-            prop.loadFromXML(new FileInputStream("setting/database.xml"));
-            var=EnkripsiAES.decrypt(prop.getProperty("CLIENTIDSATUSEHAT"));
+        // Nilai lokal: tidak tertukar dengan getter konfigurasi pada worker lain.
+        Properties lokal = new Properties();
+        try(FileInputStream input = new FileInputStream("setting/database.xml")){
+            lokal.loadFromXML(input);
+            return EnkripsiAES.decrypt(lokal.getProperty("CLIENTIDSATUSEHAT"));
         }catch(Exception e){
-            var=""; 
+            return "";
         }
-        return var;
     }
     
     public static String SECRETKEYSATUSEHAT(){
-        try{
-            prop.loadFromXML(new FileInputStream("setting/database.xml"));
-            var=EnkripsiAES.decrypt(prop.getProperty("SECRETKEYSATUSEHAT"));
+        // Nilai lokal: tidak tertukar dengan getter konfigurasi pada worker lain.
+        Properties lokal = new Properties();
+        try(FileInputStream input = new FileInputStream("setting/database.xml")){
+            lokal.loadFromXML(input);
+            return EnkripsiAES.decrypt(lokal.getProperty("SECRETKEYSATUSEHAT"));
         }catch(Exception e){
-            var=""; 
+            return "";
         }
-        return var;
     }
     
     public static String IDSATUSEHAT(){
-        try{
-            prop.loadFromXML(new FileInputStream("setting/database.xml"));
-            var=EnkripsiAES.decrypt(prop.getProperty("IDSATUSEHAT"));
+        // Nilai lokal: tidak tertukar dengan getter konfigurasi pada worker lain.
+        Properties lokal = new Properties();
+        try(FileInputStream input = new FileInputStream("setting/database.xml")){
+            lokal.loadFromXML(input);
+            return EnkripsiAES.decrypt(lokal.getProperty("IDSATUSEHAT"));
         }catch(Exception e){
-            var=""; 
+            return "";
         }
-        return var;
     }
     
     public static String URLAUTHSATUSEHAT(){
-        try{
-            prop.loadFromXML(new FileInputStream("setting/database.xml"));
-            var=prop.getProperty("URLAUTHSATUSEHAT");
+        // Nilai lokal: tidak tertukar dengan getter konfigurasi pada worker lain.
+        Properties lokal = new Properties();
+        try(FileInputStream input = new FileInputStream("setting/database.xml")){
+            lokal.loadFromXML(input);
+            return lokal.getProperty("URLAUTHSATUSEHAT", "");
         }catch(Exception e){
-            var=""; 
+            return "";
         }
-        return var;
     }
     
     public static String URLFHIRSATUSEHAT(){
-        try{
-            prop.loadFromXML(new FileInputStream("setting/database.xml"));
-            var=prop.getProperty("URLFHIRSATUSEHAT");
+        // Nilai lokal: tidak tertukar dengan getter konfigurasi pada worker lain.
+        Properties lokal = new Properties();
+        try(FileInputStream input = new FileInputStream("setting/database.xml")){
+            lokal.loadFromXML(input);
+            return lokal.getProperty("URLFHIRSATUSEHAT", "");
         }catch(Exception e){
-            var=""; 
+            return "";
         }
-        return var;
     }
     
     public static String KELURAHANSATUSEHAT(){
@@ -2103,3 +2108,4 @@ public static String URLAPIBPJSRUJUKANSISRUTE(){
     }
 
 }
+

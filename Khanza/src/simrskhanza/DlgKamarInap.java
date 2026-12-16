@@ -867,13 +867,12 @@ import rekammedis.RMRiwayatPerawatan;
              }
          }
          
-         // Baris terpilih: latar tetap putih, tulisan berwarna biru.
-         // Warna status kamar inap pada baris yang tidak dipilih tetap dipertahankan.                 
-         tbKamIn.setSelectionBackground(new java.awt.Color(0, 120, 215));
-         tbKamIn.setSelectionForeground(java.awt.Color.WHITE);
+         // Selection mengikuti palet global; status bayar tetap pada baris biasa.
+         tbKamIn.setSelectionBackground(widget.Table.SELECTION);
+         tbKamIn.setSelectionForeground(widget.Table.TEXT);
 
          // WarnaTableKamarInap dapat menimpa warna selection bawaan JTable.
-         // Wrapper ini hanya menerapkan warna biru pada teks baris yang sedang dipilih.
+         // Wrapper menerapkan palet selection global setelah renderer status berjalan.
          final javax.swing.table.TableCellRenderer rendererKamarInap =
                  new WarnaTableKamarInap();
 
