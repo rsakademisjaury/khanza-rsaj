@@ -14,7 +14,6 @@ package keuangan;
 import fungsi.WarnaTable;
 import fungsi.batasInput;
 import fungsi.koneksiDB;
-import fungsi.sekuel;
 import fungsi.validasi;
 import fungsi.akses;
 import java.awt.Cursor;
@@ -26,21 +25,30 @@ import java.awt.event.WindowEvent;
 import java.awt.event.WindowListener;
 import java.io.BufferedWriter;
 import java.io.File;
-import java.io.FileWriter;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.util.HashMap;
-import java.util.Locale;
 import java.util.Map;
-import javax.swing.ButtonGroup;
+import java.util.ArrayList;
+import java.util.List;
+import java.math.BigDecimal;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.atomic.AtomicLong;
+import javax.swing.SwingUtilities;
+import net.sf.jasperreports.engine.JasperCompileManager;
+import net.sf.jasperreports.engine.JasperFillManager;
+import net.sf.jasperreports.engine.JasperPrint;
+import net.sf.jasperreports.engine.JasperReport;
+import net.sf.jasperreports.engine.util.JRLoader;
+import net.sf.jasperreports.engine.data.JRMapCollectionDataSource;
+import net.sf.jasperreports.view.JasperViewer;
 import javax.swing.JOptionPane;
 import javax.swing.JTable;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableColumn;
 import simrskhanza.DlgCariCaraBayar;
 import simrskhanza.DlgCariPoli;
-import widget.RadioButton;
 
 /**
  *
@@ -48,19 +56,19 @@ import widget.RadioButton;
  */
 public final class DlgPiutangRalan extends javax.swing.JDialog {
     private final DefaultTableModel tabMode;
-    private Connection koneksi=koneksiDB.condb();
-    private sekuel Sequel=new sekuel();
-    private validasi Valid=new validasi();
-    private PreparedStatement ps,ps2;
-    private ResultSet rs,rs2;
-    private DlgCariCaraBayar penjab=new DlgCariCaraBayar(null,false);
-    private DlgCariPoli poli=new DlgCariPoli(null,false);
-    private double all=0,Laborat=0,Radiologi=0,Obat=0,Ralan_Dokter=0,Ralan_Dokter_paramedis=0,Ralan_Paramedis=0,Tambahan=0,Potongan=0,Registrasi=0,
-                    ttlLaborat=0,ttlRadiologi=0,ttlObat=0,ttlRalan_Dokter=0,ttlRalan_Paramedis=0,ttlTambahan=0,ttlPotongan=0,ttlRegistrasi=0,
-                   Operasi=0,ttlOperasi=0,ekses=0,ttlekses=0,dibayar=0,ttldibayar=0,sisa=0,ttlsisa=0;
-    private String pilihan="",status="";
-    private StringBuilder htmlContent;
-    private int i=0;
+    private final validasi Valid=new validasi();
+    private final DlgCariCaraBayar penjab=new DlgCariCaraBayar(null,false);
+    private final DlgCariPoli poli=new DlgCariPoli(null,false);
+    private final PiutangRalanData.Cache dataCache=new PiutangRalanData.Cache();
+    private final AtomicLong loadVersion=new AtomicLong();
+    private ExecutorService executor;
+    private volatile boolean closed;
+    private boolean loading;
+    private PiutangRalanData.Filter displayedFilter;
+    private String cacheUser="";
+    private long cacheSession=-1;
+    private final List<String> displayedIds=new ArrayList<>();
+    private volatile JasperReport reportTemplate;
 
     /** Creates new form DlgLhtBiaya
      * @param parent
@@ -71,28 +79,8 @@ public final class DlgPiutangRalan extends javax.swing.JDialog {
         this.setLocation(8,1);
         setSize(885,674);
 
-        Object[] rowRwJlDr={
-            "Tanggal",
-            "No.Nota",
-            "No.SEP",
-            "No.RM",
-            "Nama Pasien",
-            "Registrasi",
-            "Obat+Emb+Tsl",
-            "Konsul",
-            "Tindakan",
-            "Operasi",
-            "Laborat",
-            "Radiologi",
-            "Tambahan",
-            "Potongan",
-            "Total",
-            "Ekses",
-            "Sudah Dibayar",
-            "Tgl. Bayar",
-            "Sisa",
-            "Dokter"};
-        
+        Object[] rowRwJlDr=PiutangRalanData.COLUMNS;
+
         tabMode=new DefaultTableModel(null,rowRwJlDr){
               @Override public boolean isCellEditable(int rowIndex, int colIndex){return false;}
         };
@@ -101,27 +89,41 @@ public final class DlgPiutangRalan extends javax.swing.JDialog {
         tbBangsal.setPreferredScrollableViewportSize(new Dimension(500,500));
         tbBangsal.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
 
-        for (i = 0; i < 19; i++) {
+        for (int i = 0; i < tabMode.getColumnCount(); i++) {
             TableColumn column = tbBangsal.getColumnModel().getColumn(i);
             if(i==0){
-                column.setPreferredWidth(65);
+                column.setPreferredWidth(85);
             }else if(i==1){
-                column.setPreferredWidth(103);
+                column.setPreferredWidth(115);
             }else if(i==2){
-                column.setPreferredWidth(130);
+                column.setPreferredWidth(145);
             }else if(i==3){
-                column.setPreferredWidth(45);
+                column.setPreferredWidth(65);
             }else if(i==4){
-                column.setPreferredWidth(100);
+                column.setPreferredWidth(180);
             }else if(i==5){
                 column.setPreferredWidth(90);
-            }else if(i==18){
-                column.setPreferredWidth(150);
+            }else if(i==20){
+                column.setPreferredWidth(170);
             }else{
-                column.setPreferredWidth(85);
+                column.setPreferredWidth(100);
             }
         }
-        tbBangsal.setDefaultRenderer(Object.class, new WarnaTable());
+        tbBangsal.setDefaultRenderer(Object.class, new WarnaTable() {
+            @Override public java.awt.Component getTableCellRendererComponent(JTable table,
+                    Object value, boolean selected, boolean focus, int row, int column) {
+                java.awt.Component cell=super.getTableCellRendererComponent(table,value,selected,focus,row,column);
+                int modelColumn=table.convertColumnIndexToModel(column);
+                setHorizontalAlignment(PiutangRalanData.isMoney(modelColumn)
+                    ? javax.swing.SwingConstants.RIGHT : javax.swing.SwingConstants.LEFT);
+                return cell;
+            }
+        });
+        BtnCari1.setToolTipText("Cari (cache 60 detik); Shift+klik untuk segarkan dari database");
+        BtnAll.setToolTipText("Reset filter dan segarkan dari database");
+        StatusLunas.addActionListener(e -> tampil());
+        R1.addActionListener(e -> tampil());
+        R2.addActionListener(e -> tampil());
 
         TKd.setDocument(new batasInput((byte)20).getKata(TKd));
         
@@ -172,6 +174,7 @@ public final class DlgPiutangRalan extends javax.swing.JDialog {
                 if(poli.getTable().getSelectedRow()!= -1){
                     KdPoli.setText(poli.getTable().getValueAt(poli.getTable().getSelectedRow(),0).toString());
                     NmPoli.setText(poli.getTable().getValueAt(poli.getTable().getSelectedRow(),1).toString());
+                    tampil();
                 }      
                 BtnPoli.requestFocus();
             }
@@ -198,11 +201,6 @@ public final class DlgPiutangRalan extends javax.swing.JDialog {
             public void keyReleased(KeyEvent e) {}
         });
         
-    ButtonGroup buttonGroup = new javax.swing.ButtonGroup();
-    buttonGroup.add(R1);
-    buttonGroup.add(R2);
-    R1.setSelected(true);
-    
     }    
     
      
@@ -523,302 +521,136 @@ public final class DlgPiutangRalan extends javax.swing.JDialog {
     }// </editor-fold>//GEN-END:initComponents
 
     private void BtnPrintActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BtnPrintActionPerformed
-    if(tabMode.getRowCount()==0){
-        JOptionPane.showMessageDialog(null,"Maaf, data sudah habis. Tidak ada data yang bisa anda print...!!!!");
-        BtnPrint.requestFocus();
-    }else if(tabMode.getRowCount()!=0){
-        this.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-        try {            
-            // CSS
-            File g = new File("file2.css");            
-            BufferedWriter bg = new BufferedWriter(new FileWriter(g));
-            bg.write(
-                ".isi td{border-right: 1px solid #e2e7dd;font: 11px tahoma;height:12px;border-bottom: 1px solid #e2e7dd;background: #ffffff;color:#323232;}"+
-                ".isi2 td{font: 11px tahoma;height:12px;background: #ffffff;color:#323232;}"+                    
-                ".isi3 td{border-right: 1px solid #e2e7dd;font: 11px tahoma;height:12px;border-top: 1px solid #e2e7dd;background: #ffffff;color:#323232;}"+
-                ".isi4 td{font: 11px tahoma;height:12px;border-top: 1px solid #e2e7dd;background: #ffffff;color:#323232;}"
-            );
-            bg.close();
-
-            File f;            
-            BufferedWriter bw; 
-
-            pilihan = (String)JOptionPane.showInputDialog(
-                null,
-                "Silahkan pilih laporan..!",
-                "Pilihan Cetak",
-                JOptionPane.QUESTION_MESSAGE,
-                null,
-                new Object[]{"Laporan 1 (HTML)","Laporan 2 (WPS)","Laporan 3 (CSV)","Laporan 4 (Jasper)"},
-                "Laporan 1 (HTML)"
-            );
-
-            switch (pilihan) {
-                // ==============================================================
-                // LAPORAN 1 : HTML (REKAP PEMBAYARAN)
-                // ==============================================================
-                case "Laporan 1 (HTML)":
-                    htmlContent = new StringBuilder();
-                    htmlContent.append(                             
-                        "<tr class='isi'>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='4%'>Tanggal</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='5%'>No.Nota</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='5%'>SEP</td>"+ 
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='2%'>No.RM</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='11%'>Nama Pasien</td>"+                                                                   
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='4%'>Registrasi</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='5%'>Obat+Emb+Tsl</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='5%'>Konsul</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='5%'>Tindakan</td>"+    
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='5%'>Operasi</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='4%'>Laborat</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='4%'>Radiologi</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='4%'>Tambahan</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='4%'>Potongan</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='5%'>Total</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='4%'>Ekses</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='5%'>Sudah Dibayar</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='4%'>Tgl Bayar</td>"+ // << kolom baru
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='5%'>Sisa</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='10%'>Dokter</td>"+                                         
-                        "</tr>"
-                    ); 
-                    for(i=0;i<tabMode.getRowCount();i++){  
-                        htmlContent.append(                             
-                            "<tr class='isi'>"+
-                                "<td valign='top'>"+tabMode.getValueAt(i,0)+"</td>"+   // Tgl
-                                "<td valign='top'>"+tabMode.getValueAt(i,1)+"</td>"+   // No Nota
-                                "<td valign='top'>"+tabMode.getValueAt(i,2)+"</td>"+   // SEP
-                                "<td valign='top'>"+tabMode.getValueAt(i,3)+"</td>"+   // No RM
-                                "<td valign='top'>"+tabMode.getValueAt(i,4)+"</td>"+   // Nama Pasien
-                                "<td valign='top' align='right'>"+tabMode.getValueAt(i,5)+"</td>"+   // Registrasi
-                                "<td valign='top' align='right'>"+tabMode.getValueAt(i,6)+"</td>"+   // Obat
-                                "<td valign='top' align='right'>"+tabMode.getValueAt(i,7)+"</td>"+   // Konsul
-                                "<td valign='top' align='right'>"+tabMode.getValueAt(i,8)+"</td>"+   // Tindakan
-                                "<td valign='top' align='right'>"+tabMode.getValueAt(i,9)+"</td>"+   // Operasi
-                                "<td valign='top' align='right'>"+tabMode.getValueAt(i,10)+"</td>"+  // Laborat
-                                "<td valign='top' align='right'>"+tabMode.getValueAt(i,11)+"</td>"+  // Radiologi
-                                "<td valign='top' align='right'>"+tabMode.getValueAt(i,12)+"</td>"+  // Tambahan
-                                "<td valign='top' align='right'>"+tabMode.getValueAt(i,13)+"</td>"+  // Potongan
-                                "<td valign='top' align='right'>"+tabMode.getValueAt(i,14)+"</td>"+  // Total
-                                "<td valign='top' align='right'>"+tabMode.getValueAt(i,15)+"</td>"+  // Ekses
-                                "<td valign='top' align='right'>"+tabMode.getValueAt(i,16)+"</td>"+  // Sudah Dibayar
-                                "<td valign='top' align='center'>"+tabMode.getValueAt(i,17)+"</td>"+ // Tgl Bayar
-                                "<td valign='top' align='right'>"+tabMode.getValueAt(i,18)+"</td>"+  // Sisa
-                                "<td valign='top'>"+tabMode.getValueAt(i,19)+"</td>"+                // Dokter
-                            "</tr>"
-                        ); 
-                    }            
-
-                    f = new File("PiutangRalan.html");            
-                    bw = new BufferedWriter(new FileWriter(f));            
-                    bw.write("<html>"+
-                                "<head><link href=\"file2.css\" rel=\"stylesheet\" type=\"text/css\" /></head>"+
-                                "<body>"+
-                                    "<table width='1900px' border='0' align='center' cellpadding='3px' cellspacing='0' class='tbl_form'>"+
-                                        "<tr class='isi2'>"+
-                                            "<td valign='top' align='center'>"+
-                                                "<font size='4' face='Tahoma'>"+akses.getnamars()+"</font><br>"+
-                                                akses.getalamatrs()+", "+akses.getkabupatenrs()+", "+akses.getpropinsirs()+"<br>"+
-                                                akses.getkontakrs()+", E-mail : "+akses.getemailrs()+"<br><br>"+
-                                                "<font size='2' face='Tahoma'>REKAP PEMBAYARAN "+NmPoli.getText().toUpperCase(Locale.US)+
-                                                "<br>PERIODE "+Tgl1.getSelectedItem()+" s.d. "+Tgl2.getSelectedItem()+
-                                                "<br>"+nmpenjab.getText().toUpperCase(Locale.US)+"</br></font>"+                                                        
-                                            "</td>"+
-                                       "</tr>"+
-                                    "</table>"+
-                                    "<table width='1900px' border='0' align='center' cellpadding='3px' cellspacing='0' class='tbl_form'>"+
-                                        htmlContent.toString()+
-                                    "</table>"+
-                                "</body>"+                   
-                             "</html>"
-                    );
-
-                    bw.close();                         
-                    Desktop.getDesktop().browse(f.toURI());
-                    break;
-
-                // ==============================================================
-                // LAPORAN 2 : HTML untuk WPS (struktur kolom sama)
-                // ==============================================================
-                case "Laporan 2 (WPS)":
-                    htmlContent = new StringBuilder();
-                    htmlContent.append(                             
-                        "<tr class='isi'>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='4%'>Tanggal</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='5%'>No.Nota</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='5%'>SEP</td>"+ 
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='2%'>No.RM</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='11%'>Nama Pasien</td>"+                                                                   
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='4%'>Registrasi</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='5%'>Obat+Emb+Tsl</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='5%'>Konsul</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='5%'>Tindakan</td>"+    
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='5%'>Operasi</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='4%'>Laborat</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='4%'>Radiologi</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='4%'>Tambahan</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='4%'>Potongan</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='5%'>Total</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='4%'>Ekses</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='5%'>Sudah Dibayar</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='4%'>Tgl Bayar</td>"+ // kolom baru
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='5%'>Sisa</td>"+
-                            "<td valign='middle' bgcolor='#FFFAF8' align='center' width='10%'>Dokter</td>"+                                       
-                        "</tr>"
-                    ); 
-                    for(i=0;i<tabMode.getRowCount();i++){  
-                        htmlContent.append(                             
-                            "<tr class='isi'>"+
-                                "<td valign='top'>"+tabMode.getValueAt(i,0)+"</td>"+
-                                "<td valign='top'>"+tabMode.getValueAt(i,1)+"</td>"+
-                                "<td valign='top'>"+tabMode.getValueAt(i,2)+"</td>"+
-                                "<td valign='top'>"+tabMode.getValueAt(i,3)+"</td>"+
-                                "<td valign='top'>"+tabMode.getValueAt(i,4)+"</td>"+
-                                "<td valign='top' align='right'>"+tabMode.getValueAt(i,5)+"</td>"+
-                                "<td valign='top' align='right'>"+tabMode.getValueAt(i,6)+"</td>"+
-                                "<td valign='top' align='right'>"+tabMode.getValueAt(i,7)+"</td>"+
-                                "<td valign='top' align='right'>"+tabMode.getValueAt(i,8)+"</td>"+
-                                "<td valign='top' align='right'>"+tabMode.getValueAt(i,9)+"</td>"+
-                                "<td valign='top' align='right'>"+tabMode.getValueAt(i,10)+"</td>"+
-                                "<td valign='top' align='right'>"+tabMode.getValueAt(i,11)+"</td>"+
-                                "<td valign='top' align='right'>"+tabMode.getValueAt(i,12)+"</td>"+
-                                "<td valign='top' align='right'>"+tabMode.getValueAt(i,13)+"</td>"+
-                                "<td valign='top' align='right'>"+tabMode.getValueAt(i,14)+"</td>"+
-                                "<td valign='top' align='right'>"+tabMode.getValueAt(i,15)+"</td>"+
-                                "<td valign='top' align='right'>"+tabMode.getValueAt(i,16)+"</td>"+
-                                "<td valign='top' align='center'>"+tabMode.getValueAt(i,17)+"</td>"+
-                                "<td valign='top' align='right'>"+tabMode.getValueAt(i,18)+"</td>"+
-                                "<td valign='top'>"+tabMode.getValueAt(i,19)+"</td>"+                                             
-                            "</tr>"
-                        ); 
-                    }           
-
-                    f = new File("PiutangRalan.wps");            
-                    bw = new BufferedWriter(new FileWriter(f));            
-                    bw.write("<html>"+
-                                "<head><link href=\"file2.css\" rel=\"stylesheet\" type=\"text/css\" /></head>"+
-                                "<body>"+
-                                    "<table width='1900px' border='0' align='center' cellpadding='3px' cellspacing='0' class='tbl_form'>"+
-                                        "<tr class='isi2'>"+
-                                            "<td valign='top' align='center'>"+
-                                                "<font size='4' face='Tahoma'>"+akses.getnamars()+"</font><br>"+
-                                                akses.getalamatrs()+", "+akses.getkabupatenrs()+", "+akses.getpropinsirs()+"<br>"+
-                                                akses.getkontakrs()+", E-mail : "+akses.getemailrs()+"<br><br>"+
-                                                "<font size='2' face='Tahoma'>DETAIL JM DOKTER PERIODE "+NmPoli.getText()+
-                                                "   "+Tgl1.getSelectedItem()+" s.d. "+Tgl2.getSelectedItem()+"<br><br></font>"+        
-                                            "</td>"+
-                                       "</tr>"+
-                                    "</table>"+
-                                    "<table width='1900px' border='0' align='center' cellpadding='3px' cellspacing='0' class='tbl_form'>"+
-                                        htmlContent.toString()+
-                                    "</table>"+
-                                "</body>"+                   
-                             "</html>"
-                    );
-
-                    bw.close();                         
-                    Desktop.getDesktop().browse(f.toURI());
-                    break;
-
-                // ==============================================================
-                // LAPORAN 3 : CSV (struktur sama dengan tabMode + Tgl Bayar)
-                // ==============================================================
-                case "Laporan 3 (CSV)":
-                    htmlContent = new StringBuilder();
-                    // header CSV (20 kolom)
-                    htmlContent.append(
-                        "\"Tanggal\";\"No.Nota\";\"No.SEP\";\"No.RM\";\"Nama Pasien\";\"Registrasi\";\"Obat+Emb+Tsl\";\"Konsul\";\"Tindakan\";\"Operasi\";\"Laborat\";\"Radiologi\";\"Tambahan\";\"Potongan\";\"Total\";\"Ekses\";\"Sudah Dibayar\";\"Tgl Bayar\";\"Sisa\";\"Dokter\";\n"
-                    ); 
-                    for(i=0;i<tabMode.getRowCount();i++){  
-                        htmlContent.append(                             
-                            "\""+tabMode.getValueAt(i,0)+"\";"+
-                            "\""+tabMode.getValueAt(i,1)+"\";"+
-                            "\""+tabMode.getValueAt(i,2)+"\";"+
-                            "\""+tabMode.getValueAt(i,3)+"\";"+
-                            "\""+tabMode.getValueAt(i,4)+"\";"+
-                            "\""+tabMode.getValueAt(i,5)+"\";"+
-                            "\""+tabMode.getValueAt(i,6)+"\";"+
-                            "\""+tabMode.getValueAt(i,7)+"\";"+
-                            "\""+tabMode.getValueAt(i,8)+"\";"+
-                            "\""+tabMode.getValueAt(i,9)+"\";"+
-                            "\""+tabMode.getValueAt(i,10)+"\";"+
-                            "\""+tabMode.getValueAt(i,11)+"\";"+
-                            "\""+tabMode.getValueAt(i,12)+"\";"+
-                            "\""+tabMode.getValueAt(i,13)+"\";"+
-                            "\""+tabMode.getValueAt(i,14)+"\";"+
-                            "\""+tabMode.getValueAt(i,15)+"\";"+
-                            "\""+tabMode.getValueAt(i,16)+"\";"+
-                            "\""+tabMode.getValueAt(i,17)+"\";"+
-                            "\""+tabMode.getValueAt(i,18)+"\";"+
-                            "\""+tabMode.getValueAt(i,19)+"\";\n"
-                        ); 
-                    }            
-
-                    f = new File("PiutangRalan.csv");            
-                    bw = new BufferedWriter(new FileWriter(f));            
-                    bw.write(htmlContent.toString());
-                    bw.close();                         
-                    Desktop.getDesktop().browse(f.toURI());
-                    break; 
-
-                // ==============================================================
-                // LAPORAN 4 : JASPER (TEMPORARY) – perbaiki mapping kolom
-                // ==============================================================
-                case "Laporan 4 (Jasper)":
-                    Sequel.queryu("delete from temporary where temp37='"+akses.getalamatip()+"'");
-                    for(int r=0;r<tabMode.getRowCount();r++){  
-                        Sequel.menyimpan(
-                            "temporary",
-                            "'"+r+"','"+
-                            tabMode.getValueAt(r,0).toString().replaceAll("'","`") +"','"+  // tgl_registrasi
-                            tabMode.getValueAt(r,1).toString().replaceAll("'","`") +"','"+  // no_nota
-                            tabMode.getValueAt(r,2).toString().replaceAll("'","`") +"','"+  // no_sep
-                            tabMode.getValueAt(r,3).toString().replaceAll("'","`") +"','"+  // no_rm
-                            tabMode.getValueAt(r,4).toString().replaceAll("'","`") +"','"+  // nama pasien
-                            tabMode.getValueAt(r,5).toString().replaceAll("'","`") +"','"+  // registrasi
-                            tabMode.getValueAt(r,6).toString().replaceAll("'","`") +"','"+  // obat
-                            tabMode.getValueAt(r,7).toString().replaceAll("'","`") +"','"+  // konsul
-                            tabMode.getValueAt(r,8).toString().replaceAll("'","`") +"','"+  // tindakan
-                            tabMode.getValueAt(r,9).toString().replaceAll("'","`") +"','"+  // operasi
-                            tabMode.getValueAt(r,10).toString().replaceAll("'","`") +"','"+ // laborat
-                            tabMode.getValueAt(r,11).toString().replaceAll("'","`") +"','"+ // radiologi
-                            tabMode.getValueAt(r,12).toString().replaceAll("'","`") +"','"+ // tambahan
-                            tabMode.getValueAt(r,13).toString().replaceAll("'","`") +"','"+ // potongan
-                            tabMode.getValueAt(r,14).toString().replaceAll("'","`") +"','"+ // total
-                            tabMode.getValueAt(r,15).toString().replaceAll("'","`") +"','"+ // ekses
-                            tabMode.getValueAt(r,16).toString().replaceAll("'","`") +"','"+ // sudah dibayar
-                            tabMode.getValueAt(r,17).toString().replaceAll("'","`") +"','"+ // tgl bayar
-                            tabMode.getValueAt(r,18).toString().replaceAll("'","`") +"','"+ // sisa
-                            tabMode.getValueAt(r,19).toString().replaceAll("'","`") +"','"+ // dokter
-                            "','','','','','','','','','','','','','','','','"+akses.getalamatip()+"'",
-                            "data"
-                        );
+        if(loading || tabMode.getRowCount()==0 || displayedFilter==null) return;
+        String choice=(String)JOptionPane.showInputDialog(this,"Silahkan pilih laporan..!","Pilihan Cetak",
+            JOptionPane.QUESTION_MESSAGE,null,
+            new Object[]{"Laporan 1 (HTML)","Laporan 2 (WPS)","Laporan 3 (CSV)","Laporan 4 (Jasper)"},
+            "Laporan 1 (HTML)");
+        if(choice==null) return;
+        List<Object[]> rows=new ArrayList<>();
+        for(int r=0;r<tabMode.getRowCount();r++) {
+            Object[] cells=new Object[tabMode.getColumnCount()];
+            for(int c=0;c<cells.length;c++) cells[c]=tabMode.getValueAt(r,c);
+            rows.add(cells);
+        }
+        PiutangRalanData.Filter reportFilter=displayedFilter;
+        Map<String,Object> parameters=new HashMap<>();
+        parameters.put("namars",akses.getnamars()); parameters.put("alamatrs",akses.getalamatrs());
+        parameters.put("kotars",akses.getkabupatenrs()); parameters.put("propinsirs",akses.getpropinsirs());
+        parameters.put("kontakrs",akses.getkontakrs()); parameters.put("emailrs",akses.getemailrs());
+        parameters.put("periode",(reportFilter.paymentDate ? "Tanggal bayar terakhir" : "Tanggal registrasi")
+            +" "+reportFilter.from+" s.d. "+reportFilter.to);
+        parameters.put("filter", "Jenis bayar: "+(reportFilter.payer.isEmpty()?"Semua":reportFilter.payer)
+            +" | Poli: "+(reportFilter.clinic.isEmpty()?"Semua":reportFilter.clinic)
+            +" | Status: "+(reportFilter.status==0?"Semua":reportFilter.status==1?"Sudah Lunas":"Belum Lunas"));
+        long version=loadVersion.incrementAndGet();
+        setLoading(true);
+        runBackground(() -> {
+            try {
+                if(!current(version,reportFilter)) return;
+                if(choice.equals("Laporan 4 (Jasper)")) {
+                    List<Map<String,?>> records=new ArrayList<>();
+                    for(Object[] cells:rows) {
+                        Map<String,Object> record=new HashMap<>();
+                        for(int c=0;c<cells.length;c++) record.put("temp"+(c+1),String.valueOf(cells[c]));
+                        records.add(record);
                     }
+                    // Logo memakai koneksi khusus, bukan koneksi transaksi bersama.
+                    try(java.sql.Connection db=koneksiDB.condbTransaksi();
+                            java.sql.PreparedStatement ps=db.prepareStatement("SELECT logo FROM setting")) {
+                        ps.setQueryTimeout(30);
+                        try(java.sql.ResultSet rs=ps.executeQuery()) {
+                            if(rs.next()) {
+                                byte[] logo=rs.getBytes(1);
+                                if(logo!=null) parameters.put("logo",new java.io.ByteArrayInputStream(logo));
+                            }
+                        }
+                    }
+                    JasperPrint print;
+                    try(java.io.InputStream logo=(java.io.InputStream)parameters.get("logo")) {
+                        print=JasperFillManager.fillReport(
+                            reportTemplate(),
+                            parameters,new JRMapCollectionDataSource(records));
+                    }
+                    SwingUtilities.invokeLater(() -> {
+                        if(!current(version,reportFilter)) return;
+                        JasperViewer viewer=new JasperViewer(print,false);
+                        viewer.setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
+                        viewer.setTitle("Rekap Piutang Pasien Ralan");
+                        viewer.setSize(Math.max(800,getWidth()),Math.max(500,getHeight()));
+                        viewer.setLocationRelativeTo(this); viewer.setVisible(true);
+                    });
+                } else {
+                    File file;
+                    if(choice.equals("Laporan 3 (CSV)")) {
+                        file=new File("PiutangRalan.csv");
+                        try(BufferedWriter writer=new BufferedWriter(new java.io.OutputStreamWriter(
+                                new java.io.FileOutputStream(file),java.nio.charset.StandardCharsets.UTF_8))) {
+                            writer.write('\ufeff');
+                            writeCsv(writer,PiutangRalanData.COLUMNS);
+                            for(Object[] cells:rows) writeCsv(writer,cells);
+                        }
+                    } else {
+                        file=new File(choice.equals("Laporan 2 (WPS)") ? "PiutangRalanWPS.html" : "PiutangRalan.html");
+                        try(BufferedWriter writer=new BufferedWriter(new java.io.OutputStreamWriter(
+                                new java.io.FileOutputStream(file),java.nio.charset.StandardCharsets.UTF_8))) {
+                            writer.write("<html><head><meta charset='UTF-8'><style>body{font:11px Tahoma}"
+                                +"table{border-collapse:collapse;width:100%}td,th{border:1px solid #bccbd7;padding:5px}"
+                                +"th{background:#e8f1f8}.money{text-align:right;white-space:nowrap}</style></head><body><center>");
+                            writer.write(escapeHtml(parameters.get("namars"))+"<br>"+escapeHtml(parameters.get("alamatrs"))
+                                +"<br><b>REKAP PIUTANG PASIEN RAWAT JALAN</b><br>"+escapeHtml(parameters.get("periode"))
+                                +"<br>"+escapeHtml(parameters.get("filter"))+"</center><br><table><tr>");
+                            for(String column:PiutangRalanData.COLUMNS) writer.write("<th>"+escapeHtml(column)+"</th>");
+                            writer.write("</tr>");
+                            for(Object[] cells:rows) {
+                                writer.write("<tr>");
+                                for(int c=0;c<cells.length;c++) writer.write("<td"+(PiutangRalanData.isMoney(c)?" class='money'":"")
+                                    +">"+escapeHtml(cells[c])+"</td>");
+                                writer.write("</tr>");
+                            }
+                            writer.write("</table></body></html>");
+                        }
+                    }
+                    if(current(version,reportFilter)) Desktop.getDesktop().browse(file.toURI());
+                }
+            } catch(Exception ex) {
+                reportFailure(version,"Cetak",ex);
+            } finally {
+                SwingUtilities.invokeLater(() -> { if(version==loadVersion.get() && !closed) setLoading(false); });
+            }
+        });
+    }//GEN-LAST:event_BtnPrintActionPerformed
 
-                    Map<String, Object> param = new HashMap<>();                 
-                    param.put("namars",akses.getnamars());
-                    param.put("alamatrs",akses.getalamatrs());
-                    param.put("kotars",akses.getkabupatenrs());
-                    param.put("propinsirs",akses.getpropinsirs());
-                    param.put("kontakrs",akses.getkontakrs());
-                    param.put("emailrs",akses.getemailrs());   
-                    param.put("logo",Sequel.cariGambar("select setting.logo from setting")); 
-                    Valid.MyReportqry(
-                        "rptRPiutangRalan.jasper",
-                        "report",
-                        "::[ Rekap Piutang Ralan Masuk ]::",
-                        "select * from temporary where temporary.temp37='"+akses.getalamatip()+"' order by temporary.no",
-                        param
-                    );
-                    break; 
-            }                 
-        } catch (Exception e) {
-            System.out.println("Notif Cetak : "+e);
-        }     
-        this.setCursor(Cursor.getDefaultCursor());
+    private static String escapeHtml(Object value) {
+        return (value==null?"":value.toString()).replace("&","&amp;").replace("<","&lt;")
+            .replace(">","&gt;").replace("\"","&quot;");
     }
-}//GEN-LAST:event_BtnPrintActionPerformed
+
+    private synchronized JasperReport reportTemplate() throws Exception {
+        JasperReport result=reportTemplate;
+        if(result==null) {
+            File compiled=new File("report/rptRPiutangRalanO2.jasper");
+            if(compiled.isFile()) result=(JasperReport)JRLoader.loadObjectFromFile(compiled.getPath());
+            else {
+                try(java.io.InputStream input=new java.io.FileInputStream("report/rptRPiutangRalanO2.jrxml")) {
+                    result=JasperCompileManager.compileReport(input);
+                }
+            }
+            if(!closed) reportTemplate=result;
+        }
+        return result;
+    }
+
+    private static void writeCsv(BufferedWriter writer,Object[] cells) throws java.io.IOException {
+        for(int c=0;c<cells.length;c++) {
+            if(c>0) writer.write(';');
+            writer.write('"');
+            String value=cells[c]==null?"":cells[c].toString();
+            if(!PiutangRalanData.isMoney(c) && value.matches("^[=+@-].*")) value="'"+value;
+            writer.write(value.replace("\"","\"\"")); writer.write('"');
+        }
+        writer.write("\r\n");
+    }
 
     private void BtnPrintKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_BtnPrintKeyPressed
         if(evt.getKeyCode()==KeyEvent.VK_SPACE){
@@ -859,14 +691,13 @@ public final class DlgPiutangRalan extends javax.swing.JDialog {
 }//GEN-LAST:event_tbBangsalKeyPressed
 
 private void BtnCari1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BtnCari1ActionPerformed
-        tampil();
+        boolean force=evt!=null && (evt.getModifiers() & java.awt.event.ActionEvent.SHIFT_MASK)!=0;
+        tampil(force);
 }//GEN-LAST:event_BtnCari1ActionPerformed
 
 private void BtnCari1KeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_BtnCari1KeyPressed
         if(evt.getKeyCode()==KeyEvent.VK_SPACE){
-            this.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR)); 
-            tampil();
-            this.setCursor(Cursor.getDefaultCursor());
+            tampil(evt.isShiftDown());
         }else{
             Valid.pindah(evt, TKd, BtnPrint);
         }
@@ -878,12 +709,10 @@ private void BtnCari1KeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_
 
     private void kdpenjabKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_kdpenjabKeyPressed
         if(evt.getKeyCode()==KeyEvent.VK_PAGE_DOWN){
-            Sequel.cariIsi("select png_jawab from penjab where kd_pj=?", nmpenjab,kdpenjab.getText());
+            nmpenjab.requestFocus();
         }else if(evt.getKeyCode()==KeyEvent.VK_ENTER){
-            Sequel.cariIsi("select png_jawab from penjab where kd_pj=?", nmpenjab,kdpenjab.getText());
             BtnAll.requestFocus();
         }else if(evt.getKeyCode()==KeyEvent.VK_PAGE_UP){
-            Sequel.cariIsi("select png_jawab from penjab where kd_pj=?", nmpenjab,kdpenjab.getText());
             Tgl2.requestFocus();
         }else if(evt.getKeyCode()==KeyEvent.VK_UP){
             BtnSeek2ActionPerformed(null);
@@ -908,7 +737,7 @@ private void BtnCari1KeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_
         KdPoli.setText("");
         NmPoli.setText("");
         StatusLunas.setSelectedIndex(0);
-        tampil();
+        tampil(true);
     }//GEN-LAST:event_BtnAllActionPerformed
 
     private void BtnAllKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_BtnAllKeyPressed
@@ -920,20 +749,18 @@ private void BtnCari1KeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_
     }//GEN-LAST:event_BtnAllKeyPressed
 
     private void MnBillingActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_MnBillingActionPerformed
-        if(TKd.getText().trim().equals("")){
-            JOptionPane.showMessageDialog(null,"Maaf, Silahkan anda pilih dulu dengan menklik data pada table...!!!");
-        }else{
-            DlgBilingRalan billing=new DlgBilingRalan(null,false);
-            billing.TNoRw.setText(Sequel.cariIsi("select no_rawat from nota_jalan where no_nota=?",TKd.getText()));
-            billing.isCek();
-            billing.isRawat();
-            if(Sequel.cariInteger("select count(no_rawat) from piutang_pasien where no_rawat=?",billing.TNoRw.getText())>0){
-                billing.setPiutang();
-            }
-            billing.setSize(internalFrame1.getWidth()-20,internalFrame1.getHeight()-20);
-            billing.setLocationRelativeTo(internalFrame1);
-            billing.setVisible(true);         
+        int row=tbBangsal.getSelectedRow();
+        if(loading || row<0 || row>=displayedIds.size()) {
+            JOptionPane.showMessageDialog(this,"Silahkan pilih baris pasien terlebih dahulu.");
+            return;
         }
+        dataCache.clear();
+        DlgBilingRalan billing=new DlgBilingRalan(null,false);
+        billing.TNoRw.setText(displayedIds.get(row));
+        billing.isCek(); billing.isRawat(); billing.setPiutang();
+        billing.addWindowListener(new BillingRefreshListener(this));
+        billing.setSize(internalFrame1.getWidth()-20,internalFrame1.getHeight()-20);
+        billing.setLocationRelativeTo(internalFrame1); billing.setVisible(true);
     }//GEN-LAST:event_MnBillingActionPerformed
 
     private void BtnPoliActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BtnPoliActionPerformed
@@ -995,227 +822,155 @@ private void BtnCari1KeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_
     private widget.Table tbBangsal;
     // End of variables declaration//GEN-END:variables
 
-    public void tampil(){
+    /** Capture filter di EDT; query sinkron/serial dijalankan oleh runBackground. */
+    public void tampil() { tampil(false); }
 
-    this.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-    Valid.tabelKosong(tabMode);
-
-    try {
-        // ==============================
-        // FILTER STATUS LUNAS / BELUM
-        // ==============================
-        status = "";
-        if (StatusLunas.getSelectedIndex() == 1) {
-            // index 1 = Lunas
-            status = " AND pp.status='Lunas' ";
-        } else if (StatusLunas.getSelectedIndex() == 2) {
-            // index 2 = Belum Lunas
-            status = " AND pp.status='Belum Lunas' ";
+    private void tampil(boolean force) {
+        if(!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeLater(() -> tampil(force)); return;
         }
-
-        // ==============================
-        // PILIH KOLOM TANGGAL BERDASARKAN RADIOBUTTON
-        // R1 = Tgl. Reg, R2 = Tgl. Bayar
-        // ==============================
-        String kolomTanggal = "rp.tgl_registrasi";  // default pakai tgl_registrasi
-        String kolomOrder   = "rp.tgl_registrasi";
-
-        if (R2.isSelected()) { // kalau R2 (Tgl. Bayar) dipilih
-            kolomTanggal = "bp.tgl_bayar";
-            kolomOrder   = "bp.tgl_bayar";
+        if(closed) return;
+        PiutangRalanData.Filter filter=new PiutangRalanData.Filter(
+            Valid.SetTgl(Tgl1.getSelectedItem()+""),Valid.SetTgl(Tgl2.getSelectedItem()+""),
+            kdpenjab.getText().trim(),KdPoli.getText().trim(),R2.isSelected(),
+            StatusLunas.getSelectedIndex(),akses.getkode(),koneksiDB.versiSesiDatabase());
+        if(!cacheUser.equals(filter.user) || cacheSession!=filter.session) {
+            dataCache.clear(); cacheUser=filter.user; cacheSession=filter.session;
         }
-        // kalau R1 yang aktif, otomatis tetap pakai tgl_registrasi
+        if(filter.from.compareTo(filter.to)>0) {
+            JOptionPane.showMessageDialog(this,"Tanggal awal harus sebelum atau sama dengan tanggal akhir."); return;
+        }
+        long version=loadVersion.incrementAndGet();
+        if(force) dataCache.clear();
+        setLoading(true);
+        runBackground(() -> loadData(filter,version));
+    }
 
-        // ==============================
-        // QUERY UTAMA
-        // ==============================
-        String sql =
-            "SELECT rp.no_rawat, rp.no_rkm_medis, p.nm_pasien, rp.tgl_registrasi, " +
-            "       d.nm_dokter, pj.png_jawab, pp.uangmuka, pp.totalpiutang, " +
-            "       bs.no_sep, bp.tgl_bayar " +
-            "FROM reg_periksa rp " +
-            "INNER JOIN pasien p          ON rp.no_rkm_medis = p.no_rkm_medis " +
-            "INNER JOIN penjab pj         ON rp.kd_pj       = pj.kd_pj " +
-            "INNER JOIN dokter d          ON rp.kd_dokter   = d.kd_dokter " +
-            "INNER JOIN poliklinik pl     ON rp.kd_poli     = pl.kd_poli " +
-            "INNER JOIN piutang_pasien pp ON pp.no_rawat    = rp.no_rawat " +
-            "LEFT  JOIN bridging_sep bs   ON rp.no_rawat    = bs.no_rawat " +
-            "LEFT  JOIN ( " +
-            "   SELECT no_rawat, MAX(tgl_bayar) AS tgl_bayar " +
-            "   FROM bayar_piutang " +
-            "   GROUP BY no_rawat " +
-            ") bp ON bp.no_rawat = pp.no_rawat " +
-            "WHERE rp.status_lanjut='Ralan' " + status +
-            "  AND " + kolomTanggal + " BETWEEN ? AND ? " +
-            "  AND CONCAT(rp.kd_pj, pj.png_jawab) LIKE ? " +
-            "  AND CONCAT(rp.kd_poli, pl.nm_poli) LIKE ? " +
-            "ORDER BY " + kolomOrder + " ASC, rp.no_rawat ASC";
-
-        ps = koneksi.prepareStatement(sql);
-
+    private synchronized void loadData(PiutangRalanData.Filter filter,long version) {
+        if(!current(version,filter)) {
+            SwingUtilities.invokeLater(() -> invalidateView(version)); return;
+        }
+        long start=System.nanoTime();
         try {
-            ps.setString(1, Valid.SetTgl(Tgl1.getSelectedItem() + ""));
-            ps.setString(2, Valid.SetTgl(Tgl2.getSelectedItem() + ""));
-            ps.setString(3, "%" + kdpenjab.getText() + nmpenjab.getText() + "%");
-            ps.setString(4, "%" + KdPoli.getText() + NmPoli.getText() + "%");
-
-            rs = ps.executeQuery();
-
-            all = 0;
-            ttlLaborat = 0; ttlRadiologi = 0; ttlOperasi = 0; ttlObat = 0;
-            ttlRalan_Dokter = 0; ttlRalan_Paramedis = 0;
-            ttlTambahan = 0; ttlPotongan = 0; ttlRegistrasi = 0;
-            ttlekses = 0; ttldibayar = 0; ttlsisa = 0;
-
-            while (rs.next()) {
-                Operasi = 0; Laborat = 0; Radiologi = 0; Obat = 0;
-                Ralan_Dokter = 0; Ralan_Dokter_paramedis = 0; Ralan_Paramedis = 0;
-                Tambahan = 0; Potongan = 0; Registrasi = 0;
-                ekses = 0; dibayar = 0; sisa = 0;
-
-                ps2 = koneksi.prepareStatement(
-                    "SELECT billing.nm_perawatan, billing.totalbiaya, billing.status " +
-                    "FROM billing WHERE billing.no_rawat=?"
-                );
-                try {
-                    ps2.setString(1, rs.getString("no_rawat"));
-                    rs2 = ps2.executeQuery();
-                    while (rs2.next()) {
-                        switch (rs2.getString("status")) {
-                            case "Laborat":
-                                ttlLaborat += rs2.getDouble("totalbiaya");
-                                Laborat    += rs2.getDouble("totalbiaya");
-                                break;
-                            case "Radiologi":
-                                ttlRadiologi += rs2.getDouble("totalbiaya");
-                                Radiologi    += rs2.getDouble("totalbiaya");
-                                break;
-                            case "Obat":
-                                ttlObat += rs2.getDouble("totalbiaya");
-                                Obat    += rs2.getDouble("totalbiaya");
-                                break;
-                            case "Ralan Dokter":
-                                ttlRalan_Dokter += rs2.getDouble("totalbiaya");
-                                Ralan_Dokter    += rs2.getDouble("totalbiaya");
-                                break;
-                            case "Ralan Dokter Paramedis":
-                                ttlRalan_Dokter += rs2.getDouble("totalbiaya");
-                                Ralan_Dokter_paramedis += rs2.getDouble("totalbiaya");
-                                break;
-                            case "Ralan Paramedis":
-                                ttlRalan_Paramedis += rs2.getDouble("totalbiaya");
-                                Ralan_Paramedis    += rs2.getDouble("totalbiaya");
-                                break;
-                            case "Tambahan":
-                                ttlTambahan += rs2.getDouble("totalbiaya");
-                                Tambahan    += rs2.getDouble("totalbiaya");
-                                break;
-                            case "Potongan":
-                                ttlPotongan += rs2.getDouble("totalbiaya");
-                                Potongan    += rs2.getDouble("totalbiaya");
-                                break;
-                            case "Registrasi":
-                                ttlRegistrasi += rs2.getDouble("totalbiaya");
-                                Registrasi    += rs2.getDouble("totalbiaya");
-                                break;
-                            case "Operasi":
-                                ttlOperasi += rs2.getDouble("totalbiaya");
-                                Operasi    += rs2.getDouble("totalbiaya");
-                                break;
-                        }
-                    }
-
-                    all += Operasi + Laborat + Radiologi + Obat +
-                           Ralan_Dokter + Ralan_Dokter_paramedis +
-                           Ralan_Paramedis + Tambahan + Potongan + Registrasi;
-
-                } catch (Exception e) {
-                    System.out.println("Notif 2 : " + e);
-                } finally {
-                    if (rs2 != null) rs2.close();
-                    if (ps2 != null) ps2.close();
+            PiutangRalanData.Snapshot data=dataCache.get(filter);
+            boolean cached=data!=null;
+            if(data==null) {
+                try(java.sql.Connection db=koneksiDB.condbTransaksi()) {
+                    db.setReadOnly(true);
+                    db.setTransactionIsolation(java.sql.Connection.TRANSACTION_REPEATABLE_READ);
+                    db.setAutoCommit(false);
+                    try { data=PiutangRalanData.load(db,filter); db.commit(); }
+                    catch(Exception ex) { try { db.rollback(); } catch(Exception ignored) {} throw ex; }
                 }
-
-                ekses = rs.getDouble("uangmuka");
-                ttlekses += ekses;
-
-                // total pembayaran yang sudah masuk
-                dibayar = Sequel.cariIsiAngka(
-                    "SELECT SUM(besar_cicilan) FROM bayar_piutang WHERE no_rawat=?",
-                    rs.getString("no_rawat")
-                );
-                ttldibayar += dibayar;
-
-                sisa = rs.getDouble("totalpiutang") - ekses - dibayar;
-                ttlsisa += sisa;
-
-                String tglBayar = rs.getString("tgl_bayar"); // dari bp
-
-                tabMode.addRow(new Object[] {
-                    rs.getString("tgl_registrasi"),                                             // kolom Tgl. Reg (tetap)
-                    Sequel.cariIsi("SELECT no_nota FROM nota_jalan WHERE no_rawat=?", rs.getString("no_rawat")),
-                    rs.getString("no_sep"),
-                    rs.getString("no_rkm_medis"),
-                    rs.getString("nm_pasien"),
-                    Valid.SetAngka(Registrasi),
-                    Valid.SetAngka(Obat),
-                    Valid.SetAngka(Ralan_Dokter),
-                    Valid.SetAngka(Ralan_Paramedis + Ralan_Dokter_paramedis),
-                    Valid.SetAngka(Operasi),
-                    Valid.SetAngka(Laborat),
-                    Valid.SetAngka(Radiologi),
-                    Valid.SetAngka(Tambahan),
-                    Valid.SetAngka(Potongan),
-                    Valid.SetAngka(Operasi + Laborat + Radiologi + Obat +
-                                   Ralan_Dokter + Ralan_Paramedis + Ralan_Dokter_paramedis +
-                                   Tambahan + Potongan + Registrasi),
-                    Valid.SetAngka(ekses),
-                    Valid.SetAngka(dibayar),
-                    tglBayar,                       // kolom Tgl. Bayar
-                    Valid.SetAngka(sisa),
-                    rs.getString("nm_dokter")
-                });
+                if(current(version,filter)) dataCache.put(filter,data);
             }
-
-            LCount2.setText(String.valueOf(tabMode.getRowCount()));
-            if (tabMode.getRowCount() > 0) {
-                tabMode.addRow(new Object[] {
-                    ">> Total", ":", "", "", "",
-                    Valid.SetAngka(ttlRegistrasi),
-                    Valid.SetAngka(ttlObat),
-                    Valid.SetAngka(ttlRalan_Dokter),
-                    Valid.SetAngka(ttlRalan_Paramedis),
-                    Valid.SetAngka(ttlOperasi),
-                    Valid.SetAngka(ttlLaborat),
-                    Valid.SetAngka(ttlRadiologi),
-                    Valid.SetAngka(ttlTambahan),
-                    Valid.SetAngka(ttlPotongan),
-                    Valid.SetAngka(ttlLaborat + ttlRadiologi + ttlObat + ttlRalan_Dokter +
-                                   ttlRalan_Paramedis + ttlTambahan + ttlPotongan +
-                                   ttlRegistrasi + ttlOperasi),
-                    Valid.SetAngka(ttlekses),
-                    Valid.SetAngka(ttldibayar),
-                    "",                 // kolom Tgl. Bayar (total) dikosongkan
-                    Valid.SetAngka(ttlsisa),
-                    ""
-                });
-            }
-
-        } catch (Exception e) {
-            System.out.println("Notif : " + e);
-        } finally {
-            if (rs != null) rs.close();
-            if (ps != null) ps.close();
+            PiutangRalanData.Snapshot result=data;
+            SwingUtilities.invokeLater(() -> {
+                if(!current(version,filter)) {
+                    invalidateView(version);
+                    return;
+                }
+                java.util.Vector<java.util.Vector<Object>> values=new java.util.Vector<>();
+                displayedIds.clear();
+                for(PiutangRalanData.Row row:result.rows) {
+                    values.add(formatRow(row)); displayedIds.add(row.noRawat);
+                }
+                if(!result.rows.isEmpty()) values.add(formatRow(result.totals));
+                // Satu notifikasi data; TableColumn dan preferensi lebar tidak dibuat ulang.
+                tabMode.getDataVector().clear();
+                tabMode.getDataVector().addAll(values);
+                tabMode.fireTableDataChanged();
+                displayedFilter=filter; TKd.setText("");
+                LCount2.setText(String.valueOf(result.rows.size()));
+                LCount.setText(Valid.SetAngka(result.totals.money(15).doubleValue()));
+                setLoading(false);
+                System.out.println("[Piutang Ralan] "+(cached?"cache":"database")+"; "+result.rows.size()
+                    +" pasien; query="+(cached?0:result.queries)+"; "+((System.nanoTime()-start)/1_000_000)+" ms");
+            });
+        } catch(Exception ex) {
+            reportFailure(version,"Muat data",ex);
+            SwingUtilities.invokeLater(() -> {
+                if(version==loadVersion.get() && !closed) {
+                    tabMode.setRowCount(0); displayedIds.clear(); displayedFilter=null;
+                    LCount.setText("0"); LCount2.setText("0"); setLoading(false);
+                }
+            });
         }
+    }
 
-        LCount.setText(Valid.SetAngka(all));
+    private java.util.Vector<Object> formatRow(PiutangRalanData.Row row) {
+        java.util.Vector<Object> cells=new java.util.Vector<>();
+        for(Object value:row.cells) cells.add(value instanceof BigDecimal
+            ? Valid.SetAngka(((BigDecimal)value).doubleValue()) : value);
+        return cells;
+    }
 
-    } catch (Exception e) {
-        System.out.println("Notifikasi : " + e);
-    } finally {
-        this.setCursor(Cursor.getDefaultCursor());
-    } 
-    
+    private void invalidateView(long version) {
+        if(version==loadVersion.get() && !closed) {
+            dataCache.clear(); tabMode.setRowCount(0); displayedIds.clear(); displayedFilter=null;
+            LCount.setText("0"); LCount2.setText("0"); setLoading(false);
+        }
+    }
+
+    private boolean current(long version,PiutangRalanData.Filter filter) {
+        return !closed && version==loadVersion.get() && !koneksiDB.sesiDatabaseTerkunci()
+            && filter.session==koneksiDB.versiSesiDatabase() && filter.user.equals(akses.getkode());
+    }
+
+    private void setLoading(boolean value) {
+        loading=value;
+        BtnPrint.setEnabled(!value && displayedFilter!=null);
+        MnBilling.setEnabled(!value);
+        setCursor(Cursor.getPredefinedCursor(value?Cursor.WAIT_CURSOR:Cursor.DEFAULT_CURSOR));
+    }
+
+    private void reportFailure(long version,String action,Exception ex) {
+        System.out.println("[Piutang Ralan] "+action+": "+ex.getClass().getSimpleName());
+        SwingUtilities.invokeLater(() -> {
+            if(!closed && version==loadVersion.get())
+                JOptionPane.showMessageDialog(this,action+" gagal: "+ex.getMessage(),
+                    "Piutang Pasien Ralan",JOptionPane.ERROR_MESSAGE);
+        });
+    }
+
+    private void runBackground(Runnable task) {
+        if(closed) return;
+        if(executor==null || executor.isShutdown()) {
+            executor=new ThreadPoolExecutor(1,1,30,TimeUnit.SECONDS,new ArrayBlockingQueue<Runnable>(1),
+                runnable -> { Thread thread=new Thread(runnable,"piutang-ralan"); thread.setDaemon(true); return thread; },
+                new ThreadPoolExecutor.DiscardOldestPolicy());
+            ((ThreadPoolExecutor)executor).allowCoreThreadTimeOut(true);
+        }
+        // Satu permintaan tertunda saja; hasil filter lama tidak boleh menimpa filter terbaru.
+        ((ThreadPoolExecutor)executor).getQueue().clear();
+        executor.execute(task);
+    }
+
+    /** Billing dapat tetap dibuka tanpa menahan dialog laporan yang sudah ditutup. */
+    private static final class BillingRefreshListener extends java.awt.event.WindowAdapter {
+        private final java.lang.ref.WeakReference<DlgPiutangRalan> owner;
+        BillingRefreshListener(DlgPiutangRalan dialog) { owner=new java.lang.ref.WeakReference<>(dialog); }
+        @Override public void windowClosed(WindowEvent event) {
+            DlgPiutangRalan dialog=owner.get();
+            if(dialog!=null) {
+                dialog.dataCache.clear();
+                if(!dialog.closed && dialog.isShowing()) dialog.tampil(true);
+            }
+            owner.clear();
+        }
+    }
+
+    @Override public void dispose() {
+        closed=true; loadVersion.incrementAndGet(); dataCache.clear();
+        if(executor!=null) { executor.shutdownNow(); executor=null; }
+        reportTemplate=null;
+        displayedIds.clear(); displayedFilter=null; tabMode.setRowCount(0);
+        penjab.dispose(); poli.dispose(); super.dispose();
+    }
+
+    @Override public void setVisible(boolean value) {
+        if(value && closed) { closed=false; SwingUtilities.invokeLater(() -> tampil(true)); }
+        super.setVisible(value);
     }
 
     private void getData() {

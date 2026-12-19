@@ -30,6 +30,7 @@ import laporan.DlgFrekuensiPenyakitRalan;
 import keuangan.DlgBilingRalan;
 import fungsi.WarnaTable;
 import fungsi.WarnaTableReg;
+import fungsi.RegFrozenColumns;
 import fungsi.batasInput;
 import grafikanalisa.grafikperiksaperagama;
 import grafikanalisa.grafikperiksaperbulan;
@@ -283,6 +284,7 @@ public final class DlgReg extends javax.swing.JDialog {
     private final Timer timerCariDaftar = new Timer(300, e -> BtnCariActionPerformed(null));
     private Timer timerJam;
     private Timer timerPantauFinger;
+    private RegFrozenColumns kolomStatusRegistrasiRSAJ;
     private static final int INTERVAL_PANTAU_FINGER = 15000;
 
     // PATCH RSAJ - autocomplete registrasi menggunakan cache lokal per form.
@@ -556,22 +558,20 @@ public final class DlgReg extends javax.swing.JDialog {
             "Alamat P.J.",//14
             "Hubungan P.J.",//15
             "Biaya Regristrasi",//16
-            "Status",//17
+            "Status Daftar",//17
             "No.Telp",//18
             "Stts Rawat",//19
             "Stts Poli",//20
             "Kode Poli",//21
-            "Kode PJ",//23
-            "Status Bayar",//24
-            "No. SEP",//25
-            "Finger Pasien"//26    
+            "Kode PJ",//22
+            "Status Bayar",//23
+            "No. SEP",//24
+            "Finger Pasien",//25
+            "Jadwal Mulai"//26 - internal, dipakai badge frozen
         }){
              @Override public boolean isCellEditable(int rowIndex, int colIndex){
-                boolean a = false;
-                if (colIndex==0) {
-                    a=true;
-                }
-                return a;
+                // P mengikuti seleksi tunggal; klik checkbox tidak membalik nilainya.
+                return false;
              }
              Class[] types = new Class[] {
                  java.lang.Boolean.class, java.lang.Object.class, java.lang.Object.class, java.lang.Object.class, 
@@ -580,7 +580,7 @@ public final class DlgReg extends javax.swing.JDialog {
                  java.lang.Object.class, java.lang.Object.class, java.lang.Object.class, java.lang.Object.class, 
                  java.lang.Object.class, java.lang.Object.class, java.lang.Object.class, java.lang.Object.class, 
                  java.lang.Object.class, java.lang.Object.class, java.lang.Object.class, java.lang.Object.class, 
-                 java.lang.Object.class, java.lang.Object.class
+                 java.lang.Object.class, java.lang.Object.class, java.lang.Object.class
              };
              @Override
              public Class getColumnClass(int columnIndex) {
@@ -653,7 +653,13 @@ public final class DlgReg extends javax.swing.JDialog {
 //        tbPetugas.setDefaultRenderer(Object.class, new WarnaTable());
 //        tbPetugas.setDefaultRenderer(Object.class, new WarnaTableReg());
         WarnaTableReg renderer = new WarnaTableReg(koneksi);
-        tbPetugas.setDefaultRenderer(Object.class, renderer); // Sesuaikan dengan tipe objek yang kamu gunakan
+        tbPetugas.setDefaultRenderer(Object.class, renderer);
+        TabRawat.setComponentAt(0, new javax.swing.JPanel());
+        kolomStatusRegistrasiRSAJ = new RegFrozenColumns(tbPetugas, Scroll, () -> {
+            getData();
+            aturTombolPantauFingerBPJS();
+        });
+        TabRawat.setComponentAt(0, kolomStatusRegistrasiRSAJ);
 
         tabMode2=new DefaultTableModel(null,new Object[]{
             "P","No.Rawat","Tanggal","Jam","Kd.Dokter","Dokter Rujukan","Nomer RM",
@@ -8311,13 +8317,13 @@ public final class DlgReg extends javax.swing.JDialog {
             if(tbPetugas.getValueAt(i,0).toString().equals("true")){
                 if(akses.getkode().equals("Admin Utama")){
                     if(Sequel.meghapustf("reg_periksa","no_rawat",tbPetugas.getValueAt(i,2).toString())==true){
-                        tabMode.removeRow(i);
+                        tabMode.removeRow(tbPetugas.convertRowIndexToModel(i));
                         i--;
                     }
                 }else{
                     if(Sequel.cekTanggal48jam(tbPetugas.getValueAt(i,3).toString()+" "+tbPetugas.getValueAt(i,4).toString(),Sequel.ambiltanggalsekarang())==true){
                         if(Sequel.meghapustf("reg_periksa","no_rawat",tbPetugas.getValueAt(i,2).toString())==true){
-                            tabMode.removeRow(i);
+                            tabMode.removeRow(tbPetugas.convertRowIndexToModel(i));
                             i--;
                         }
                     }
@@ -9638,7 +9644,7 @@ public final class DlgReg extends javax.swing.JDialog {
                                 if(Sequel.queryu2tf("delete from reg_periksa where no_rawat=?",1,new String[]{norawatdipilih})==true){
                                     for(i=0;i<tbPetugas.getRowCount();i++){
                                         if(tbPetugas.getValueAt(i,2).toString().equals(norawatdipilih)){
-                                            tabMode.removeRow(i);
+                                            tabMode.removeRow(tbPetugas.convertRowIndexToModel(i));
                                         }
                                     }
                                     emptTeks();
@@ -9716,10 +9722,8 @@ public final class DlgReg extends javax.swing.JDialog {
                 }else if(i==7){
                     MnBuktiPelayananRalanActionPerformed(null);
                 }
-            }else if(evt.getKeyCode()==KeyEvent.VK_A){                
-                for(i=0;i<tbPetugas.getRowCount();i++){ 
-                    tbPetugas.setValueAt(true,i,0);
-                }
+            }else if(evt.getKeyCode()==KeyEvent.VK_A){
+                kolomStatusRegistrasiRSAJ.sinkronCentang();
             }else if(evt.getKeyCode()==KeyEvent.VK_L){
                 MnBarcodeRM9ActionPerformed(null);
             }else if(evt.getKeyCode()==KeyEvent.VK_Z){
@@ -12593,7 +12597,7 @@ private void MnCheckList9ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-
             Sequel.menyimpan("mutasi_berkas","'"+TNoRw.getText()+"','Sudah Diterima',now(),now(),'0000-00-00 00:00:00','0000-00-00 00:00:00','0000-00-00 00:00:00'","status='Sudah Diterima',diterima=now()","no_rawat='"+TNoRw.getText()+"'");
             Valid.editTable(tabMode,"reg_periksa","no_rawat",TNoRw,"stts='Berkas Diterima'");
             if(tbPetugas.getSelectedRow()>-1){
-                tabMode.setValueAt("Berkas Diterima",tbPetugas.getSelectedRow(),19);
+                tabMode.setValueAt("Berkas Diterima",tbPetugas.convertRowIndexToModel(tbPetugas.getSelectedRow()),19);
             }
         }
     }//GEN-LAST:event_ppBerkasBtnPrintActionPerformed
@@ -12607,7 +12611,7 @@ private void MnCheckList9ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-
             }else {
                 Valid.editTable(tabMode,"reg_periksa","no_rawat",TNoRw,"stts='Sudah'");
                 if(tbPetugas.getSelectedRow()>-1){
-                    tabMode.setValueAt("Sudah",tbPetugas.getSelectedRow(),19);
+                    tabMode.setValueAt("Sudah",tbPetugas.convertRowIndexToModel(tbPetugas.getSelectedRow()),19);
                 }
             }
         }
@@ -12622,7 +12626,7 @@ private void MnCheckList9ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-
             }else {
                 Valid.editTable(tabMode,"reg_periksa","no_rawat",TNoRw,"stts='Belum'");
                 if(tbPetugas.getSelectedRow()>-1){
-                    tabMode.setValueAt("Belum",tbPetugas.getSelectedRow(),19);
+                    tabMode.setValueAt("Belum",tbPetugas.convertRowIndexToModel(tbPetugas.getSelectedRow()),19);
                 }
             }
 
@@ -12641,7 +12645,7 @@ private void MnCheckList9ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-
                 }else{
                     Valid.editTable(tabMode,"reg_periksa","no_rawat",TNoRw,"stts='Batal',biaya_reg='0'");
                     if(tbPetugas.getSelectedRow()>-1){
-                        tabMode.setValueAt("Batal",tbPetugas.getSelectedRow(),19);
+                        tabMode.setValueAt("Batal",tbPetugas.convertRowIndexToModel(tbPetugas.getSelectedRow()),19);
                     }
                 }
             }
@@ -12658,7 +12662,7 @@ private void MnCheckList9ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-
                 Valid.editTable(tabMode,"reg_periksa","no_rawat",TNoRw,"stts='Dirujuk'");
                 MnRujukActionPerformed(evt);
                 if(tbPetugas.getSelectedRow()>-1){
-                    tabMode.setValueAt("Dirujuk",tbPetugas.getSelectedRow(),19);
+                    tabMode.setValueAt("Dirujuk",tbPetugas.convertRowIndexToModel(tbPetugas.getSelectedRow()),19);
                 }
             }
 
@@ -12675,7 +12679,7 @@ private void MnCheckList9ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-
                 Valid.editTable(tabMode,"reg_periksa","no_rawat",TNoRw,"stts='Dirawat'");
                 MnKamarInapActionPerformed(evt);
                 if(tbPetugas.getSelectedRow()>-1){
-                    tabMode.setValueAt("Dirawat",tbPetugas.getSelectedRow(),19);
+                    tabMode.setValueAt("Dirawat",tbPetugas.convertRowIndexToModel(tbPetugas.getSelectedRow()),19);
                 }
             }
 
@@ -12698,7 +12702,7 @@ private void MnCheckList9ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-
                 dlgPasienMati.isCek();
                 dlgPasienMati.setVisible(true);
                 if(tbPetugas.getSelectedRow()>-1){
-                    tabMode.setValueAt("Meninggal",tbPetugas.getSelectedRow(),19);
+                    tabMode.setValueAt("Meninggal",tbPetugas.convertRowIndexToModel(tbPetugas.getSelectedRow()),19);
                 }
             }
 
@@ -13441,7 +13445,7 @@ private void MnCheckList9ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-
         }else{            
             Valid.editTable(tabMode,"reg_periksa","no_rawat",TNoRw,"status_poli='Baru'");
             if(tbPetugas.getSelectedRow()>-1){
-                tabMode.setValueAt("Baru",tbPetugas.getSelectedRow(),20);
+                tabMode.setValueAt("Baru",tbPetugas.convertRowIndexToModel(tbPetugas.getSelectedRow()),20);
             }
         }
     }//GEN-LAST:event_MnStatusBaruActionPerformed
@@ -13452,7 +13456,7 @@ private void MnCheckList9ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-
         }else{            
             Valid.editTable(tabMode,"reg_periksa","no_rawat",TNoRw,"status_poli='Lama'");
             if(tbPetugas.getSelectedRow()>-1){
-                tabMode.setValueAt("Lama",tbPetugas.getSelectedRow(),20);
+                tabMode.setValueAt("Lama",tbPetugas.convertRowIndexToModel(tbPetugas.getSelectedRow()),20);
             }
         }
     }//GEN-LAST:event_MnStatusLamaActionPerformed
@@ -13628,7 +13632,7 @@ private void MnCheckList9ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-
             }else {
                 Valid.editTable(tabMode,"reg_periksa","no_rawat",TNoRw,"stts='Pulang Paksa'");
                 if(tbPetugas.getSelectedRow()>-1){
-                    tabMode.setValueAt("Pulang Paksa",tbPetugas.getSelectedRow(),19);
+                    tabMode.setValueAt("Pulang Paksa",tbPetugas.convertRowIndexToModel(tbPetugas.getSelectedRow()),19);
                 }
             }
         }
@@ -17955,7 +17959,12 @@ private void MnSudahTerbitSEPActionPerformed(java.awt.event.ActionEvent evt) {
                 "IF(reg_periksa.kd_pj='BPJ',"+
                 "IF(sdk.no_rawat IS NOT NULL,sdk.jam_val,"+
                 "IF(khadir.no_rawat IS NOT NULL,DATE_FORMAT(khadir.tanggal_konfirmasi,'%Y-%m-%d %H:%i:%s'),'Belum Sidik Jari')),'-') AS jam_sidik_jari,"+
-                "IF(reg_periksa.kd_pj='BPJ',IF(bridging_sep.no_sep IS NULL,'SEP Belum Terbit',bridging_sep.no_sep),'-') AS no_sep "+
+                "IF(reg_periksa.kd_pj='BPJ',IF(bridging_sep.no_sep IS NULL,'SEP Belum Terbit',bridging_sep.no_sep),'-') AS no_sep,"+
+                // Lookup jadwal sekali bersama daftar, bukan setiap sel digambar.
+                "(SELECT MIN(jrs.jam_mulai) FROM jadwal jrs WHERE jrs.kd_dokter=reg_periksa.kd_dokter "+
+                "AND jrs.kd_poli=reg_periksa.kd_poli AND "+
+                "REPLACE(REPLACE(UPPER(TRIM(jrs.hari_kerja)),'MINGGU','AKHAD'),'AHAD','AKHAD')="+
+                "ELT(DAYOFWEEK(reg_periksa.tgl_registrasi),'AKHAD','SENIN','SELASA','RABU','KAMIS','JUMAT','SABTU')) AS jadwal_mulai "+
                 "from reg_periksa inner join dokter on reg_periksa.kd_dokter=dokter.kd_dokter "+
                 "inner join pasien on reg_periksa.no_rkm_medis=pasien.no_rkm_medis "+
                 "inner join poliklinik on reg_periksa.kd_poli=poliklinik.kd_poli "+
@@ -17992,7 +18001,7 @@ private void MnSudahTerbitSEPActionPerformed(java.awt.event.ActionEvent evt) {
             hasil.getString(12),hasil.getString(13),hasil.getString(14),formatBiaya.format(hasil.getDouble(15)),
             hasil.getString(16),hasil.getString("no_tlp"),hasil.getString("stts"),hasil.getString("status_poli"),
             hasil.getString("kd_poli"),hasil.getString("kd_pj"),hasil.getString("status_bayar"),
-            hasil.getString("no_sep"),hasil.getString("jam_sidik_jari")
+            hasil.getString("no_sep"),hasil.getString("jam_sidik_jari"),hasil.getString("jadwal_mulai")
         },
                 jumlah -> {
                     if (TabRawat.getSelectedIndex() == 0) LCount.setText(Integer.toString(jumlah));
@@ -20469,10 +20478,15 @@ private void MnSudahTerbitSEPActionPerformed(java.awt.event.ActionEvent evt) {
                 tabMode.addRow(new Object[] {
                     false,TNoReg.getText(),TNoRw.getText(),Valid.SetTgl(DTPReg.getSelectedItem()+""),CmbJam.getSelectedItem()+":"+CmbMenit.getSelectedItem()+":"+CmbDetik.getSelectedItem(),
                     KdDokter.getText(),TDokter.getText(),TNoRM.getText(),TPasien.getText(),JK.getText(),umur+" "+sttsumur,TPoli.getText(),nmpnj.getText(),TPngJwb.getText(),TAlmt.getText(),
-                    THbngn.getText(),Valid.SetAngka(Double.parseDouble(TBiaya.getText())),TStatus.getText(),NoTelp.getText(),"Belum",status,kdpoli.getText(),kdpnj.getText(),"Belum Bayar"
+                    THbngn.getText(),Valid.SetAngka(Double.parseDouble(TBiaya.getText())),TStatus.getText(),NoTelp.getText(),"Belum",status,kdpoli.getText(),kdpnj.getText(),"Belum Bayar",
+                    "BPJ".equals(kdpnj.getText()) ? "SEP Belum Terbit" : "-",
+                    "BPJ".equals(kdpnj.getText()) ? "Belum Sidik Jari" : "-",jamJadwalRegistrasiRSAJ()
                 });
-                tbPetugas.setRowSelectionInterval(barisBaru,barisBaru);
-                tbPetugas.scrollRectToVisible(tbPetugas.getCellRect(barisBaru,0,true));
+                int barisTampil = tbPetugas.convertRowIndexToView(barisBaru);
+                if (barisTampil >= 0) {
+                    tbPetugas.setRowSelectionInterval(barisTampil,barisTampil);
+                    tbPetugas.scrollRectToVisible(tbPetugas.getCellRect(barisTampil,0,true));
+                }
             }
             String noRawatBerhasil=TNoRw.getText();
             String noRMBerhasil=TNoRM.getText();
@@ -20932,10 +20946,27 @@ private void MnSudahTerbitSEPActionPerformed(java.awt.event.ActionEvent evt) {
         MnRMCatatanMonitoring.add(MnCatatanObservasiInduksiPersalinan);
     }
     
+    private String jamJadwalRegistrasiRSAJ() {
+        String sql = "SELECT MIN(jam_mulai) FROM jadwal WHERE kd_dokter=? AND kd_poli=? AND "+
+                "REPLACE(REPLACE(UPPER(TRIM(hari_kerja)),'MINGGU','AKHAD'),'AHAD','AKHAD')=?";
+        try (PreparedStatement psJadwal = koneksi.prepareStatement(sql)) {
+            psJadwal.setString(1, KdDokter.getText().trim());
+            psJadwal.setString(2, kdpoli.getText().trim());
+            psJadwal.setString(3, hariKerjaRegistrasiAutocomplete());
+            try (ResultSet rsJadwal = psJadwal.executeQuery()) {
+                if (rsJadwal.next()) return rsJadwal.getString(1);
+            }
+        } catch (Exception ex) {
+            System.out.println("Notifikasi jadwal badge Registrasi : " + ex);
+        }
+        return null;
+    }
+
     private void ganti(){
         terapkanBiayaRegistrasiPoliKhusus();
         String noRawatLama=Kd2.getText().trim();
-        int baris=cariBarisRegistrasi(noRawatLama);
+        int barisLayar=cariBarisRegistrasi(noRawatLama);
+        int baris=barisLayar < 0 ? -1 : tbPetugas.convertRowIndexToModel(barisLayar);
         if(Sequel.queryu2tf("update reg_periksa set no_rawat=?,no_reg=?,tgl_registrasi=?,jam_reg=?,kd_dokter=?,no_rkm_medis=?,kd_poli=?,"+
                             "p_jawab=?,almt_pj=?,biaya_reg=?,hubunganpj=?,stts_daftar=?,kd_pj=?,umurdaftar=?,sttsumur=? where no_rawat=?",16,
             new String[]{
@@ -20964,7 +20995,9 @@ private void MnSudahTerbitSEPActionPerformed(java.awt.event.ActionEvent evt) {
                 tabMode.setValueAt(NoTelp.getText(),baris,18);
                 tabMode.setValueAt(kdpoli.getText(),baris,21);
                 tabMode.setValueAt(kdpnj.getText(),baris,22);
-                tbPetugas.setRowSelectionInterval(baris,baris);
+                tabMode.setValueAt(jamJadwalRegistrasiRSAJ(),baris,RegFrozenColumns.KOLOM_JADWAL);
+                int barisTampil = tbPetugas.convertRowIndexToView(baris);
+                if (barisTampil >= 0) tbPetugas.setRowSelectionInterval(barisTampil,barisTampil);
             }
             Kd2.setText(TNoRw.getText());
             aturModeTombolSimpan();
@@ -21228,3 +21261,4 @@ private void otomatisRefresh() {
     }
 
 }
+

@@ -92,9 +92,15 @@ public final class DlgManagemenFileKlaim extends javax.swing.JDialog {
     // Set true untuk hanya 6 berkas wajib; set false sementara untuk uji "merge semua"
     private static final boolean MERGE_ONLY_WAJIB = true;
 
-    // Optimasi tampilan daftar klaim: data dibaca bertahap dari JDBC dan
-    // RowSorter dimatikan sementara selama JTable diisi.
+    // Fetch JDBC dibatasi per batch; tabel diperbarui lewat satu event model di EDT.
     private static final int FETCH_SIZE_KLAIM = 200;
+    private TarifKlaimFrozenColumns tarifFrozen;
+    private final KlaimSearchSupport<java.util.List<Object>, DataDaftarKlaim> pemuatKlaim =
+            new KlaimSearchSupport<java.util.List<Object>, DataDaftarKlaim>(
+                    DataDaftarKlaim::estimasiBytes,
+                    busy -> setCursor(Cursor.getPredefinedCursor(
+                            busy ? Cursor.WAIT_CURSOR : Cursor.DEFAULT_CURSOR)));
+
 
     // Metadata indikator dipisahkan dari nama/kolom model agar proses klaim tetap utuh.
     private final java.util.Map<String, InfoKunjunganUlang> readmisiRalan =
@@ -528,6 +534,27 @@ public final class DlgManagemenFileKlaim extends javax.swing.JDialog {
                
     InputCatatan.setSize(800,400);
     InputCatatan.setLocationRelativeTo(null);
+
+    // Pakai latar bawaan widget.Table tanpa menghilangkan warna teks/ikon klaim.
+    KlaimUiSupport.styleRows(tbListPasienRalan, tbListPasienRanap, tbListLaporan, tbBukaKunci);
+    KlaimUiSupport.fitCombo(DTPTglAwal, "88-88-8888");
+    KlaimUiSupport.fitCombo(DTPTglAkhir, "88-88-8888");
+    KlaimUiSupport.fitCombo(cbJenis, null);
+
+    // Pertahankan instance tabel, seluruh kolom model, dan handler menu lama.
+    TabRawat.setComponentAt(1, new JPanel());
+    tarifFrozen = new TarifKlaimFrozenColumns(tbListPasienRanap, Scroll1);
+    TabRawat.setComponentAt(1, tarifFrozen);
+    TabRawat.addChangeListener(e -> mintaDaftarKlaim(TabRawat.getSelectedIndex(), false));
+    cbJenis.addActionListener(e -> {
+        if (TabRawat.getSelectedIndex() == 2) tampilLaporan();
+    });
+    addComponentListener(new java.awt.event.ComponentAdapter() {
+        @Override public void componentHidden(java.awt.event.ComponentEvent e) {
+            bersihkanPencarianKlaim();
+        }
+    });
+
          
         }
 
@@ -1251,15 +1278,8 @@ public final class DlgManagemenFileKlaim extends javax.swing.JDialog {
 }//GEN-LAST:event_TCariKunjunganKeyPressed
 
     private void BtnCariTindakanActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BtnCariTindakanActionPerformed
-        if (TabRawat.getSelectedIndex() == 0) {
-            tampilRalan();
-        } else if (TabRawat.getSelectedIndex() == 1) {
-            tampilRanap();
-        } else if (TabRawat.getSelectedIndex() == 2) {
-            tampilLaporan();   
-        } else if (TabRawat.getSelectedIndex() == 3) {
-            tampilBukaKunci();     
-        }
+        // Ranap memakai cache singkat; Semua dan perubahan klaim tetap refresh paksa.
+        mintaDaftarKlaim(TabRawat.getSelectedIndex(), TabRawat.getSelectedIndex() != 1);
 }//GEN-LAST:event_BtnCariTindakanActionPerformed
 
     private void BtnCariTindakanKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_BtnCariTindakanKeyPressed
@@ -1292,19 +1312,7 @@ public final class DlgManagemenFileKlaim extends javax.swing.JDialog {
     }//GEN-LAST:event_DTPTglAkhirKeyPressed
 
     private void TabRawatMouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_TabRawatMouseClicked
-        if (TabRawat.getSelectedIndex() == 0) {
-//            TCariKunjungan.setText("");
-            tampilRalan();            
-        } else if (TabRawat.getSelectedIndex() == 1) {
-//            TCariKunjungan.setText("");    
-            tampilRanap();    
-        } else if (TabRawat.getSelectedIndex() == 2) {
-//            TCariKunjungan.setText("");    
-            tampilLaporan();       
-        } else if (TabRawat.getSelectedIndex() == 3) {
-//            TCariKunjungan.setText("");    
-            tampilBukaKunci();       
-        }
+        // ChangeListener juga mencakup perpindahan tab melalui keyboard.
     }//GEN-LAST:event_TabRawatMouseClicked
 
     private void tbListPasienRanapMouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_tbListPasienRanapMouseClicked
@@ -1463,6 +1471,7 @@ public final class DlgManagemenFileKlaim extends javax.swing.JDialog {
         idrg.setLocationRelativeTo(internalFrame1);
         idrg.setDiagnosa(noRawat, norm, nmpasien);
         idrg.setVisible(true);
+        mintaDaftarKlaim(TabRawat.getSelectedIndex(), true);
 
     } catch (Exception ex) {
         ex.printStackTrace();
@@ -1473,23 +1482,11 @@ public final class DlgManagemenFileKlaim extends javax.swing.JDialog {
 
     private void BtnAllActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BtnAllActionPerformed
         TCariKunjungan.setText("");
-                if (TabRawat.getSelectedIndex() == 0) {
-                tampilRalan();
-                } else if (TabRawat.getSelectedIndex() == 1) {
-                tampilRanap();
-            }
+        mintaDaftarKlaim(TabRawat.getSelectedIndex(), true);
     }//GEN-LAST:event_BtnAllActionPerformed
 
     private void BtnAllKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_BtnAllKeyPressed
-        if(evt.getKeyCode()==KeyEvent.VK_SPACE){
-           if (TabRawat.getSelectedIndex() == 0) {
-            tampilRalan();
-            } else if (TabRawat.getSelectedIndex() == 1) {
-            tampilRanap();
-            TCariKunjungan.setText("");
-            }
-        }
-    
+        if (evt.getKeyCode() == KeyEvent.VK_SPACE) BtnAllActionPerformed(null);
     }//GEN-LAST:event_BtnAllKeyPressed
 
     private void TCariKunjunganActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_TCariKunjunganActionPerformed
@@ -1781,19 +1778,6 @@ private void simpanCatatanBerkas() {
     }
 }
   
-// ==== Letakkan di class INACBGDataIDRG1 (field) ====
-private static final String UPSERT_CATATAN_SQL =
-    "INSERT INTO inacbg_catatan_berkas(no_sep, catatan) VALUES (?,?) " +
-    "ON DUPLICATE KEY UPDATE catatan=VALUES(catatan)";
-private java.sql.PreparedStatement psUpsertCatatan;
-
-// Panggil sekali (mis. di constructor atau sebelum dipakai)
-private void initUpsertCatatanStmt() throws java.sql.SQLException {
-    if (psUpsertCatatan == null || psUpsertCatatan.isClosed()) {
-        psUpsertCatatan = koneksi.prepareStatement(UPSERT_CATATAN_SQL);
-    }
-}
-
 private String getSelectedNoRawatFromRalanOrRanap() {
     try {
         if (tbListPasienRalan != null) {
@@ -2219,128 +2203,232 @@ private static String escapeHtmlReadmisi(String value) {
             .replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
 }
 
-// Optimasi pengisian JTable: RowSorter bawaan JTable sangat mahal bila aktif
-// saat ribuan addRow() dipanggil satu per satu. Setelah selesai, sorter dipasang lagi.
-private void mulaiIsiTabelCepat(JTable table) {
-    if (table != null) {
-        table.setAutoCreateRowSorter(false);
-        table.setRowSorter(null);
+private static final class FilterDaftarKlaim {
+    final int tab;
+    final String awal, akhir, kata, jenis, pengguna;
+    final long sesi;
+
+    FilterDaftarKlaim(int tab, String awal, String akhir, String kata, String jenis,
+            String pengguna, long sesi) {
+        this.tab = tab; this.awal = awal; this.akhir = akhir; this.kata = kata;
+        this.jenis = jenis; this.pengguna = pengguna; this.sesi = sesi;
+    }
+
+    java.util.List<Object> key() {
+        return java.util.Arrays.<Object>asList(tab, awal, akhir, kata, jenis, pengguna, sesi);
     }
 }
 
-private void selesaiIsiTabelCepat(JTable table) {
-    if (table != null) {
-        table.setAutoCreateRowSorter(true);
+private static final class DataDaftarKlaim {
+    final java.util.List<Object[]> rows = new java.util.ArrayList<Object[]>();
+    final java.util.Map<String, InfoKunjunganUlang> riwayat =
+            new java.util.HashMap<String, InfoKunjunganUlang>();
+    final java.util.Map<String, TarifKlaimFrozenColumns.Tarif> tarif =
+            new java.util.HashMap<String, TarifKlaimFrozenColumns.Tarif>();
+    int belumCoding, belumGabung;
+    String peringatan = "";
+
+    int estimasiBytes() {
+        // Hasil parsial tidak boleh masuk cache.
+        if (!peringatan.isEmpty()) return Integer.MAX_VALUE;
+        long bytes = 256L + riwayat.size() * 1024L + tarif.size() * 512L;
+        for (Object[] row : rows) {
+            bytes += 64L + row.length * 16L;
+            for (Object value : row) {
+                if (value instanceof String) bytes += 48L + ((String) value).length() * 2L;
+            }
+            if (bytes >= Integer.MAX_VALUE) return Integer.MAX_VALUE;
+        }
+        return (int) Math.min(bytes, Integer.MAX_VALUE);
     }
 }
 
+private JTable tabelDaftarKlaim(int tab) {
+    switch (tab) {
+        case 0: return tbListPasienRalan;
+        case 1: return tbListPasienRanap;
+        case 2: return tbListLaporan;
+        case 3: return tbBukaKunci;
+        default: throw new IllegalArgumentException("Tab klaim tidak dikenal: " + tab);
+    }
+}
 
-//private void tampilRalan() {
-//    this.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-//    try {
-//        Valid.tabelKosong(TabModePasienRalan);
-//
-//        String sql =
-//            "SELECT " +
-//            "  rp.no_rawat, rp.tgl_registrasi, rp.no_rkm_medis, p.nm_pasien, pl.nm_poli, rp.status_bayar, " +
-//            "  IFNULL(GROUP_CONCAT(DISTINCT " +
-//            "         CONCAT(dp.kd_penyakit, " +
-//            "                IF(py.nm_penyakit IS NULL OR py.nm_penyakit='', '', CONCAT(' - ', py.nm_penyakit))" +
-//            "         ) SEPARATOR ', '), 'Kosong') AS diagnosa, " +
-//            "  IFNULL(bs.no_sep, 'SEP belum terbit/ditarik') AS no_sep, " +
-//            "  IFNULL(bs.tglsep, '-') AS tglsep, " +
-//            "  CASE " +
-//            "    WHEN bs.no_sep IS NOT NULL AND idt.no_sep IS NOT NULL THEN 'Sudah Coding' " +
-//            "    ELSE 'Belum Coding' " +
-//            "  END AS status_kirim, " +
-//            "  IFNULL(icb.catatan, '-') AS catatan " +                         // <-- tambah kolom catatan
-//            "FROM reg_periksa rp " +
-//            "JOIN pasien p ON rp.no_rkm_medis = p.no_rkm_medis " +
-//            "LEFT JOIN penjab pj ON rp.kd_pj = pj.kd_pj " +             // <-- JOIN penjab    
-//            "JOIN poliklinik pl ON rp.kd_poli = pl.kd_poli " +
-//            "LEFT JOIN diagnosa_pasien dp ON rp.no_rawat = dp.no_rawat " +
-//            "LEFT JOIN penyakit py ON dp.kd_penyakit = py.kd_penyakit " +      // cari nama penyakit
-//            "LEFT JOIN bridging_sep bs ON rp.no_rawat = bs.no_rawat " +
-//            "LEFT JOIN inacbg_final_klaim idt ON bs.no_sep = idt.no_sep " +
-//            "LEFT JOIN inacbg_catatan_berkas icb ON icb.no_sep = bs.no_sep " + // <-- relasi catatan
-//            "WHERE rp.status_lanjut = 'Ralan' " +
-//            "  AND rp.tgl_registrasi BETWEEN ? AND ? " +
-//            // === FILTER BPJS & COB ===
-//            "  AND ( " +
-//            "        rp.kd_pj = 'BPJ' " +
-//            "        OR (pj.png_jawab IS NOT NULL " +
-//            "            AND LOWER(pj.png_jawab) LIKE '%bpjs%' " +
-//            "            AND LOWER(pj.png_jawab) LIKE '%cob%'" +
-//            "            AND LOWER(pj.png_jawab) NOT LIKE '%kerja%'" +        
-//            "           ) " +
-//            "      ) " +
-//            "  AND rp.stts <> 'Batal' " +
-//            "  AND ( " +
-//            "     rp.no_rawat LIKE ? " +                    // cari no_rawat
-//            "     OR rp.no_rkm_medis LIKE ? " +             // cari no_rkm_medis
-//            "     OR p.nm_pasien LIKE ? " +                 // cari nm_pasien
-//            "     OR COALESCE(bs.no_sep, '') LIKE ? " +     // cari no_sep
-//            "     OR COALESCE(dp.kd_penyakit, '') LIKE ? " +// cari diagnosa kode
-//            "     OR COALESCE(py.nm_penyakit, '') LIKE ? " +// cari diagnosa nama
-//            "     OR pl.nm_poli LIKE ? " +                  // cari nm_poli
-//            "     OR rp.status_bayar LIKE ? " +             // cari status_bayar
-//            "      ) " +
-//            "GROUP BY rp.no_rawat " +
-//            "ORDER BY pl.nm_poli ASC, p.nm_pasien ASC";
-//
-//        try (PreparedStatement ps = koneksi.prepareStatement(sql)) {
-//            String kw = "%" + TCariKunjungan.getText().trim() + "%";
-//
-//            ps.setString(1, Valid.SetTgl(DTPTglAwal.getSelectedItem() + ""));
-//            ps.setString(2, Valid.SetTgl(DTPTglAkhir.getSelectedItem() + ""));
-//            ps.setString(3, kw); // no_rawat
-//            ps.setString(4, kw); // no_rkm_medis
-//            ps.setString(5, kw); // nm_pasien
-//            ps.setString(6, kw); // no_sep
-//            ps.setString(7, kw); // kd_penyakit
-//            ps.setString(8, kw); // nm_penyakit
-//            ps.setString(9, kw); // nm_poli
-//            ps.setString(10, kw); // status_bayar
-//
-//            try (ResultSet rs = ps.executeQuery()) {
-//                while (rs.next()) {
-//                    TabModePasienRalan.addRow(new Object[]{
-//                        false,
-//                        rs.getString("no_rawat"),
-//                        rs.getString("no_rkm_medis"),
-//                        rs.getString("nm_pasien"),
-//                        rs.getString("nm_poli"),
-//                        rs.getString("no_sep"),
-//                        rs.getString("tglsep"),
-//                        rs.getString("status_bayar"),
-//                        rs.getString("diagnosa"),
-//                        rs.getString("status_kirim"),
-//                        rs.getString("catatan")              // <-- kolom baru setelah status_kirim
-//                    });
-//                }
-//            }
-//        }
-//    } catch (Exception e) {
-//        System.out.println("Notifikasi : " + e);
-//    }
-//    LCount.setText(String.valueOf(tbListPasienRalan.getRowCount()));
-//    this.setCursor(Cursor.getDefaultCursor());
-//    
-//    hitungBelumCodingRalan();
-//    
-//    }
+private void mintaDaftarKlaim(final int tab, final boolean refresh) {
+    if (!javax.swing.SwingUtilities.isEventDispatchThread()) {
+        javax.swing.SwingUtilities.invokeLater(() -> mintaDaftarKlaim(tab, refresh));
+        return;
+    }
+    if (tab < 0 || tab > 3) return;
+    // Snapshot Swing hanya di EDT. Worker tidak membaca/mengubah komponen form.
+    final FilterDaftarKlaim filter = new FilterDaftarKlaim(tab,
+            Valid.SetTgl(DTPTglAwal.getSelectedItem() + ""),
+            Valid.SetTgl(DTPTglAkhir.getSelectedItem() + ""),
+            TCariKunjungan.getText().trim(), String.valueOf(cbJenis.getSelectedItem()),
+            akses.getkode(), koneksiDB.versiSesiDatabase());
+    if (refresh) pemuatKlaim.invalidate();
+    tabelDaftarKlaim(tab).clearSelection();
+    NamaPasien.setText("");
+    NamaPasien.setToolTipText(null);
+    pemuatKlaim.request(filter.key(), usang -> {
+        switch (filter.tab) {
+            case 0: return bacaRalan(filter, usang);
+            case 1: return bacaRanap(filter, usang);
+            case 2: return bacaLaporan(filter, usang);
+            case 3: return bacaBukaKunci(filter, usang);
+            default: throw new IllegalArgumentException("Tab klaim tidak dikenal");
+        }
+    }, data -> {
+        // Cegah hasil tab/sesi lama diterapkan setelah pengguna berpindah konteks.
+        if (!konteksDaftarKlaimSama(filter)) return;
+        long mulaiRender = System.nanoTime();
+        terapkanDaftarKlaim(filter.tab, data);
+        if (filter.tab == 1) System.out.println("[Klaim Ranap] render_ms="
+                + (System.nanoTime() - mulaiRender) / 1_000_000L + " rows=" + data.rows.size());
+        if (!data.peringatan.isEmpty()) JOptionPane.showMessageDialog(this, data.peringatan,
+                "Data klaim belum lengkap", JOptionPane.WARNING_MESSAGE);
+    }, failure -> {
+        if (!konteksDaftarKlaimSama(filter)) return;
+        terapkanDaftarKlaim(filter.tab, new DataDaftarKlaim());
+        System.out.println("Notifikasi pencarian klaim tab " + filter.tab + " : " + failure);
+        JOptionPane.showMessageDialog(this, "Data klaim gagal dimuat. Silakan ulangi pencarian.",
+                "Pencarian Klaim", JOptionPane.WARNING_MESSAGE);
+    });
+}
+
+private boolean konteksDaftarKlaimSama(FilterDaftarKlaim filter) {
+    return TabRawat.getSelectedIndex() == filter.tab
+            && java.util.Objects.equals(filter.pengguna, akses.getkode())
+            && filter.sesi == koneksiDB.versiSesiDatabase();
+}
+
+@SuppressWarnings({"rawtypes", "unchecked"})
+private void terapkanDaftarKlaim(int tab, DataDaftarKlaim data) {
+    JTable table = tabelDaftarKlaim(tab);
+    if (tab == 0 || tab == 1) {
+        java.util.Map<String, InfoKunjunganUlang> target = tab == 0 ? readmisiRalan : readmisiRanap;
+        target.clear();
+        target.putAll(data.riwayat);
+    }
+    if (tab == 1 && tarifFrozen != null) tarifFrozen.setTarif(data.tarif);
+    DefaultTableModel model = (DefaultTableModel) table.getModel();
+    java.util.Vector rows = model.getDataVector();
+    rows.clear();
+    for (Object[] row : data.rows) {
+        // Vector salinan: edit P/catatan di tabel tidak mengubah snapshot cache.
+        rows.add(new java.util.Vector<Object>(java.util.Arrays.asList(row)));
+    }
+    model.fireTableDataChanged();
+    if (TabRawat.getSelectedIndex() == tab) {
+        LCount.setText(String.valueOf(data.rows.size()) + (data.peringatan.isEmpty() ? "" : " *"));
+        LCount.setToolTipText(data.peringatan.isEmpty() ? null : data.peringatan);
+        LCountBelum.setText(String.valueOf(data.belumCoding));
+        LCountBelumGabung.setText(String.valueOf(data.belumGabung));
+    }
+}
+
+private static void cekPermintaanKlaim(java.util.function.BooleanSupplier usang) {
+    if (usang.getAsBoolean()) throw new java.util.concurrent.CancellationException();
+}
+
+private void bacaReadmisiRanap(Connection db, DataDaftarKlaim data,
+        java.util.function.BooleanSupplier usang) throws SQLException {
+    java.util.Set<String> unik = new java.util.LinkedHashSet<String>();
+    for (Object[] row : data.rows) if (row[1] != null) unik.add(row[1].toString());
+    java.util.List<String> daftar = new java.util.ArrayList<String>(unik);
+    for (int offset = 0; offset < daftar.size(); offset += FETCH_SIZE_KLAIM) {
+        cekPermintaanKlaim(usang);
+        int akhir = Math.min(offset + FETCH_SIZE_KLAIM, daftar.size());
+        String placeholders = String.join(",", java.util.Collections.nCopies(akhir - offset, "?"));
+        // Satu evaluasi riwayat per no_rawat hasil filter, bukan di JOIN/GROUP BY utama.
+        String sql = "SELECT rp.no_rawat, " + SQL_READMISI_KLAIM.substring(0, SQL_READMISI_KLAIM.length() - 2)
+                + " FROM reg_periksa rp WHERE rp.no_rawat IN (" + placeholders + ")";
+        try (PreparedStatement ps = db.prepareStatement(sql)) {
+            ps.setFetchSize(FETCH_SIZE_KLAIM);
+            ps.setQueryTimeout(60);
+            for (int i = offset; i < akhir; i++) ps.setString(i - offset + 1, daftar.get(i));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    cekPermintaanKlaim(usang);
+                    InfoKunjunganUlang info = bacaInfoKunjunganUlang(rs.getString("riwayat_kunjungan_ulang"), true);
+                    if (info != null) data.riwayat.put(rs.getString("no_rawat"), info);
+                }
+            }
+        }
+    }
+}
+
+private void bacaTarifRanap(Connection db, DataDaftarKlaim data,
+        java.util.function.BooleanSupplier usang) throws SQLException {
+    java.util.Set<String> unik = new java.util.LinkedHashSet<String>();
+    for (Object[] row : data.rows) {
+        String sep = row[6] == null ? "" : row[6].toString().trim();
+        if (!sep.isEmpty() && !"-".equals(sep) && !"SEP belum terbit/ditarik".equals(sep)) unik.add(sep);
+    }
+    java.util.List<String> daftarSep = new java.util.ArrayList<String>(unik);
+    for (int offset = 0; offset < daftarSep.size(); offset += FETCH_SIZE_KLAIM) {
+        cekPermintaanKlaim(usang);
+        int akhir = Math.min(offset + FETCH_SIZE_KLAIM, daftarSep.size());
+        String placeholders = String.join(",", java.util.Collections.nCopies(akhir - offset, "?"));
+        String query = "SELECT no_sep, tarif_inacbg, billing_rs FROM inacbg_final_klaim "
+                + "WHERE no_sep IN (" + placeholders + ") "
+                + "ORDER BY waktu DESC, tarif_inacbg DESC, billing_rs DESC";
+        try (PreparedStatement statement = db.prepareStatement(query)) {
+            statement.setFetchSize(FETCH_SIZE_KLAIM);
+            statement.setQueryTimeout(60);
+            for (int i = offset; i < akhir; i++) statement.setString(i - offset + 1, daftarSep.get(i));
+            try (ResultSet result = statement.executeQuery()) {
+                while (result.next()) {
+                    cekPermintaanKlaim(usang);
+                    String sep = result.getString("no_sep");
+                    if (sep == null) continue;
+                    sep = sep.trim();
+                    // Ambil dua nilai dari baris klaim terbaru yang sama, bukan SUM/MAX
+                    // terpisah. Tarif tambahan tidak pernah memperbanyak baris pasien.
+                    if (!data.tarif.containsKey(sep)) data.tarif.put(sep,
+                            new TarifKlaimFrozenColumns.Tarif(result.getString("billing_rs"),
+                                    result.getString("tarif_inacbg")));
+                }
+            }
+        }
+    }
+}
+
+private void bersihkanPencarianKlaim() {
+    if (pemuatKlaim == null) return;
+    pemuatKlaim.stop();
+    readmisiRalan.clear();
+    readmisiRanap.clear();
+    if (tarifFrozen != null) tarifFrozen.setTarif(null);
+    for (int tab = 0; tab < 4; tab++) {
+        ((DefaultTableModel) tabelDaftarKlaim(tab).getModel()).setRowCount(0);
+    }
+    LCount.setText("0");
+    LCount.setToolTipText(null);
+    LCountBelum.setText("0");
+    LCountBelumGabung.setText("0");
+    NamaPasien.setText("");
+    NamaPasien.setToolTipText(null);
+}
+
+@Override public void dispose() {
+    if (!javax.swing.SwingUtilities.isEventDispatchThread()) {
+        javax.swing.SwingUtilities.invokeLater(() -> dispose());
+        return;
+    }
+    bersihkanPencarianKlaim();
+    super.dispose();
+}
 
 private void tampilRalan() {
-    this.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-    int jumlahBelumCoding = 0;
-    int jumlahBelumGabung = 0;
+    mintaDaftarKlaim(0, false);
+}
 
-    mulaiIsiTabelCepat(tbListPasienRalan);
-    try {
-        readmisiRalan.clear();
-        Valid.tabelKosong(TabModePasienRalan);
-
-        String kataKunci = TCariKunjungan.getText().trim();
+private DataDaftarKlaim bacaRalan(FilterDaftarKlaim filter,
+        java.util.function.BooleanSupplier usang) throws Exception {
+    DataDaftarKlaim data = new DataDaftarKlaim();
+    cekPermintaanKlaim(usang);
+    try (Connection db = koneksiDB.condbTransaksi()) {
+        String kataKunci = filter.kata;
         boolean pakaiPencarian = !kataKunci.isEmpty();
         String filterCari = "";
 
@@ -2367,7 +2455,7 @@ private void tampilRalan() {
         String sql =
             "SELECT " +
             SQL_FRAGMENTASI_KLAIM +
-            "  rp.no_rawat, rp.tgl_registrasi, rp.no_rkm_medis, p.nm_pasien, pl.nm_poli, " +
+            "  rp.no_rawat, rp.no_rkm_medis, p.nm_pasien, pl.nm_poli, " +
             "  COALESCE(d.nm_dokter, '-') AS dpjp, " +
             "  rp.status_bayar, " +
             // Diagnosa dibuat setelah pasien terfilter; tidak lagi membuat join besar
@@ -2417,11 +2505,13 @@ private void tampilRalan() {
             "GROUP BY rp.no_rawat " +
             "ORDER BY pl.nm_poli ASC, p.nm_pasien ASC";
 
-        try (PreparedStatement ps = koneksi.prepareStatement(sql)) {
+        try (PreparedStatement ps = db.prepareStatement(sql)) {
             ps.setFetchSize(FETCH_SIZE_KLAIM);
+            ps.setQueryTimeout(60);
+            cekPermintaanKlaim(usang);
             int urut = 1;
-            ps.setString(urut++, Valid.SetTgl(DTPTglAwal.getSelectedItem() + ""));
-            ps.setString(urut++, Valid.SetTgl(DTPTglAkhir.getSelectedItem() + ""));
+            ps.setString(urut++, filter.awal);
+            ps.setString(urut++, filter.akhir);
 
             if (pakaiPencarian) {
                 String kw = "%" + kataKunci + "%";
@@ -2432,18 +2522,19 @@ private void tampilRalan() {
 
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
+                    cekPermintaanKlaim(usang);
                     String statusCoding = rs.getString("status_coding");
                     String statusBerkas = rs.getString("berkas");
-                    if ("Belum Coding".equalsIgnoreCase(statusCoding)) jumlahBelumCoding++;
-                    if ("-".equals(statusBerkas)) jumlahBelumGabung++;
+                    if ("Belum Coding".equalsIgnoreCase(statusCoding)) data.belumCoding++;
+                    if ("-".equals(statusBerkas)) data.belumGabung++;
 
                     InfoKunjunganUlang infoUlang = bacaInfoKunjunganUlang(
                             rs.getString("riwayat_kunjungan_ulang"), false);
                     if (infoUlang != null) {
-                        readmisiRalan.put(rs.getString("no_rawat"), infoUlang);
+                        data.riwayat.put(rs.getString("no_rawat"), infoUlang);
                     }
 
-                    TabModePasienRalan.addRow(new Object[]{
+                    data.rows.add(new Object[]{
                         false,
                         rs.getString("no_rawat"),
                         rs.getString("no_rkm_medis"),
@@ -2463,272 +2554,23 @@ private void tampilRalan() {
                 }
             }
         }
-    } catch (Exception e) {
-        System.out.println("Notifikasi tampil Ralan : " + e);
-    } finally {
-        selesaiIsiTabelCepat(tbListPasienRalan);
-        LCount.setText(String.valueOf(tbListPasienRalan.getRowCount()));
-        LCountBelum.setText(String.valueOf(jumlahBelumCoding));
-        LCountBelumGabung.setText(String.valueOf(jumlahBelumGabung));
-        this.setCursor(Cursor.getDefaultCursor());
+
+        cekPermintaanKlaim(usang);
     }
+    return data;
 }
 
-//private void tampilRanap() {
-//    this.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-//    try {
-//        Valid.tabelKosong(TabModePasienRanap);
-//
-//        String sql =
-//            "SELECT " +
-//            "  rp.no_rawat, rp.no_rkm_medis, rp.tgl_registrasi, p.nm_pasien, rp.status_bayar, " +
-//            "  IFNULL(pl.nm_poli, '-') AS nm_poli, " +
-//            "  IFNULL(kamar_terakhir.nm_bangsal, '-') AS kamar, " +
-//            "  IFNULL(GROUP_CONCAT(DISTINCT " +
-//            "         CONCAT(dp.kd_penyakit, " +
-//            "                IF(py.nm_penyakit IS NULL OR py.nm_penyakit='', '', CONCAT(' - ', py.nm_penyakit))" +
-//            "         ) SEPARATOR ', '), 'Kosong') AS diagnosa, " +
-//            "  IFNULL(bs.no_sep, 'SEP belum terbit/ditarik') AS no_sep, " +
-//            "  IFNULL(bs.tglsep, '-') AS tglsep, " +
-//            "  CASE " +
-//            "    WHEN bs.no_sep IS NOT NULL AND (idt.no_sep IS NOT NULL OR idt2.no_sep IS NOT NULL) THEN 'Sudah Kirim' " +
-//            "    ELSE 'Belum Kirim' " +
-//            "  END AS status_kirim " +
-//            "FROM reg_periksa rp " +
-//            "JOIN pasien p ON rp.no_rkm_medis = p.no_rkm_medis " +
-//            "LEFT JOIN poliklinik pl ON rp.kd_poli = pl.kd_poli " +
-//            "LEFT JOIN diagnosa_pasien dp ON rp.no_rawat = dp.no_rawat " +
-//            "LEFT JOIN penyakit py ON dp.kd_penyakit = py.kd_penyakit " + // cari diagnosa by nama
-//            "LEFT JOIN bridging_sep bs ON rp.no_rawat = bs.no_rawat " +
-//            "LEFT JOIN inacbg_data_terkirim idt ON bs.no_sep = idt.no_sep " +
-//            "LEFT JOIN inacbg_data_terkirim2 idt2 ON bs.no_sep = idt2.no_sep " +
-//            // kamar terakhir berdasar latest masuk (handle masih dirawat / sudah pindah2 kamar)
-//            "LEFT JOIN ( " +
-//            "   SELECT ki.no_rawat, b.nm_bangsal " +
-//            "   FROM kamar_inap ki " +
-//            "   JOIN kamar k ON ki.kd_kamar = k.kd_kamar " +
-//            "   JOIN bangsal b ON k.kd_bangsal = b.kd_bangsal " +
-//            "   WHERE CONCAT(ki.tgl_masuk,' ',IFNULL(ki.jam_masuk,'00:00:00')) = ( " +
-//            "       SELECT MAX(CONCAT(ki2.tgl_masuk,' ',IFNULL(ki2.jam_masuk,'00:00:00'))) " +
-//            "       FROM kamar_inap ki2 WHERE ki2.no_rawat = ki.no_rawat " +
-//            "   ) " +
-//            "   GROUP BY ki.no_rawat " +
-//            ") kamar_terakhir ON rp.no_rawat = kamar_terakhir.no_rawat " +
-//            "WHERE rp.status_lanjut = 'Ranap' " +
-//            "  AND rp.tgl_registrasi BETWEEN ? AND ? " +
-////          "  AND rp.status_bayar = 'Sudah Bayar' " +
-//            "  AND rp.kd_pj = 'BPJ' " +
-//            "  AND rp.stts <> 'Batal' " +
-//            "  AND ( " +
-//            "     rp.no_rawat LIKE ? " +                    // no_rawat
-//            "     OR rp.no_rkm_medis LIKE ? " +             // no_rkm_medis
-//            "     OR p.nm_pasien LIKE ? " +                 // nm_pasien
-//            "     OR COALESCE(bs.no_sep,'') LIKE ? " +      // no_sep
-//            "     OR COALESCE(dp.kd_penyakit,'') LIKE ? " + // diagnosa kode
-//            "     OR COALESCE(py.nm_penyakit,'') LIKE ? " + // diagnosa nama
-//            "     OR COALESCE(pl.nm_poli,'') LIKE ? " +     // nm_poli
-//            "     OR rp.status_bayar LIKE ? " +             // status_bayar
-//            "      ) " +
-//            "GROUP BY rp.no_rawat " +
-//            "ORDER BY p.nm_pasien ASC";
-//
-//        try (PreparedStatement ps = koneksi.prepareStatement(sql)) {
-//            String kw = "%" + TCariKunjungan.getText().trim() + "%";
-//
-//            ps.setString(1, Valid.SetTgl(DTPTglAwal.getSelectedItem() + ""));
-//            ps.setString(2, Valid.SetTgl(DTPTglAkhir.getSelectedItem() + ""));
-//            ps.setString(3, kw); // no_rawat
-//            ps.setString(4, kw); // no_rkm_medis
-//            ps.setString(5, kw); // nm_pasien
-//            ps.setString(6, kw); // no_sep
-//            ps.setString(7, kw); // kd_penyakit
-//            ps.setString(8, kw); // nm_penyakit
-//            ps.setString(9, kw); // nm_poli
-//            ps.setString(10, kw); // status_bayar
-//
-//            try (ResultSet rs = ps.executeQuery()) {
-//                while (rs.next()) {
-//                    TabModePasienRanap.addRow(new Object[]{
-//                        false,
-//                        rs.getString("no_rawat"),
-//                        rs.getString("no_rkm_medis"),
-//                        rs.getString("nm_pasien"),
-//                        rs.getString("kamar"),
-//                        rs.getString("no_sep"),
-//                        rs.getString("tglsep"),
-//                        rs.getString("hakkelas"),
-//                        rs.getString("status_bayar"),
-//                        rs.getString("diagnosa"),
-//                        rs.getString("status_kirim")
-//                    });
-//                }
-//            }
-//        }
-//    } catch (Exception e) {
-//        System.out.println("Notifikasi : " + e);
-//    }
-//    LCount.setText(String.valueOf(tbListPasienRanap.getRowCount()));
-//    this.setCursor(Cursor.getDefaultCursor());
-//}
-
-//private void tampilRanap() {
-//    this.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-//    try {
-//        Valid.tabelKosong(TabModePasienRanap);
-//
-//    String sql = 
-//        "SELECT " +
-//        "  rp.no_rawat, rp.no_rkm_medis, rp.tgl_registrasi, p.nm_pasien, rp.status_bayar, " +
-//        "  IFNULL(pl.nm_poli, '-') AS nm_poli, " +
-//        "  IFNULL(kamar_terakhir.nm_bangsal, '-') AS kamar, " +
-//        "  IFNULL(GROUP_CONCAT(DISTINCT CONCAT(dp.kd_penyakit, " +
-//        "         IF(py.nm_penyakit IS NULL OR py.nm_penyakit='', '', CONCAT(' - ', py.nm_penyakit))) " +
-//        "         SEPARATOR ', '), 'Kosong') AS diagnosa, " +
-//        "  IFNULL(bs.no_sep, 'SEP belum terbit/ditarik') AS no_sep, " +
-//        "  IFNULL(bs.tglsep, '-') AS tglsep, " +
-//        "  IFNULL(bs.klsrawat, '-') AS hakkelas, " +
-//        // STATUS CODING: ambil status tahap terakhir
-//        "  CASE " +        
-//        "    WHEN EXISTS (SELECT 1 FROM inacbg_grouping_final gf " +
-//        "                 WHERE gf.no_sep = bs.no_sep) " +
-//        "         THEN 'Final Klaim' " +
-//        "    WHEN EXISTS (SELECT 1 FROM inacbg_final fin " +
-//        "                 WHERE fin.no_sep = bs.no_sep) " +
-//        "         THEN 'Final INACBG' " +
-//        "    WHEN EXISTS (SELECT 1 FROM inacbg_grouping_stage2 g2 " +
-//        "                 WHERE g2.no_sep = bs.no_sep) " +
-//        "         OR EXISTS (SELECT 1 FROM inacbg_grouping_stage1 g1 " +
-//        "                    WHERE g1.no_sep = bs.no_sep) " +
-//        "         THEN 'Grouping INACBG' " +
-//        "    WHEN EXISTS (SELECT 1 FROM inacbg_idrg_final iif " +
-//        "                 WHERE iif.no_sep = bs.no_sep) " +
-//        "         THEN 'Final IDRG' " +
-//        "    WHEN EXISTS (SELECT 1 FROM idrg_grouper ig " +
-//        "                 WHERE ig.no_sep = bs.no_sep) " +
-//        "         THEN 'Grouping IDRG' " +
-//        "    ELSE 'Belum Coding' " +
-//        "  END AS status_kirim, " +
-//        // end status_kirim
-//        "  plg.tglpulang, " +                     // tetap
-//        // ⬇️ KIRIM ONLINE: khusus cek kirim online, isi 'Terkirim' kalau ada
-//        "  CASE " +
-//        "    WHEN EXISTS (SELECT 1 FROM inacbg_kirim_online ko " +
-//        "                 WHERE ko.no_sep = bs.no_sep) " +
-//        "         THEN 'Terkirim' " +
-//        "    ELSE '-' " +
-//        "  END AS kirim_online, " +
-//        // ⬇️ INDIVIDUAL: cek berkas digital no_rawat & kode 009
-//        "  CASE " +
-//        "    WHEN EXISTS (SELECT 1 FROM berkas_digital_perawatan bdp " +
-//        "                 WHERE bdp.no_rawat = rp.no_rawat " +
-//        "                   AND bdp.kode = '009') " +
-//        "         THEN 'Terupload' " +
-//        "    ELSE '-' " +
-//        "  END AS individual, " +    
-//        // catatan    
-//        "  IFNULL(icb.catatan,'-') AS catatan " + // kolom baru SETELAH tglpulang
-//        "FROM reg_periksa rp " +
-//        "JOIN pasien p ON rp.no_rkm_medis = p.no_rkm_medis " +
-//        "LEFT JOIN penjab pj ON rp.kd_pj = pj.kd_pj " +             // <-- JOIN penjab
-//        "LEFT JOIN poliklinik pl ON rp.kd_poli = pl.kd_poli " +
-//        "LEFT JOIN diagnosa_pasien dp ON rp.no_rawat = dp.no_rawat " +
-//        "LEFT JOIN penyakit py ON dp.kd_penyakit = py.kd_penyakit " +
-//        "LEFT JOIN bridging_sep bs ON rp.no_rawat = bs.no_rawat AND bs.jnspelayanan='1' " + // SEP ranap
-//        "LEFT JOIN inacbg_data_terkirim idt  ON bs.no_sep = idt.no_sep " +
-//        "LEFT JOIN inacbg_data_terkirim2 idt2 ON bs.no_sep = idt2.no_sep " +
-//        "LEFT JOIN ( " +
-//        "   SELECT ki.no_rawat, DATE(MAX(CONCAT(ki.tgl_keluar,' ',IFNULL(ki.jam_keluar,'00:00:00')))) AS tglpulang " +
-//        "   FROM kamar_inap ki WHERE ki.stts_pulang NOT IN ('-','Pindah Kamar') GROUP BY ki.no_rawat " +
-//        ") plg ON rp.no_rawat = plg.no_rawat " +
-//        "LEFT JOIN ( " +
-//        "   SELECT ki.no_rawat, b.nm_bangsal " +
-//        "   FROM kamar_inap ki " +
-//        "   JOIN kamar k ON ki.kd_kamar = k.kd_kamar " +
-//        "   JOIN bangsal b ON k.kd_bangsal = b.kd_bangsal " +
-//        "   WHERE CONCAT(ki.tgl_masuk,' ',IFNULL(ki.jam_masuk,'00:00:00')) = ( " +
-//        "       SELECT MAX(CONCAT(ki2.tgl_masuk,' ',IFNULL(ki2.jam_masuk,'00:00:00'))) FROM kamar_inap ki2 WHERE ki2.no_rawat = ki.no_rawat " +
-//        "   ) GROUP BY ki.no_rawat " +
-//        ") kamar_terakhir ON rp.no_rawat = kamar_terakhir.no_rawat " +
-//        "LEFT JOIN inacbg_catatan_berkas icb ON icb.no_sep = bs.no_sep " + // relasi catatan
-//        "WHERE rp.status_lanjut = 'Ranap' " +
-//        "  AND plg.tglpulang BETWEEN ? AND ? " +
-//        // === FILTER BPJS & COB ===
-//        "  AND ( " +
-//        "        rp.kd_pj = 'BPJ' " +
-//        "        OR (pj.png_jawab IS NOT NULL " +
-//        "            AND LOWER(pj.png_jawab) LIKE '%bpjs%' " +
-//        "            AND LOWER(pj.png_jawab) LIKE '%cob%'" +
-//        "            AND LOWER(pj.png_jawab) NOT LIKE '%kerja%'" +    
-//        "           ) " +
-//        "      ) " +
-//        "  AND rp.stts <> 'Batal' " +
-//        "  AND ( " +
-//        "     rp.no_rawat LIKE ? " +
-//        "     OR rp.no_rkm_medis LIKE ? " +
-//        "     OR p.nm_pasien LIKE ? " +
-//        "     OR COALESCE(bs.no_sep,'') LIKE ? " +
-//        "     OR COALESCE(dp.kd_penyakit,'') LIKE ? " +
-//        "     OR COALESCE(py.nm_penyakit,'') LIKE ? " +
-//        "     OR COALESCE(pl.nm_poli,'') LIKE ? " +
-//        "     OR rp.status_bayar LIKE ? " +
-//        "      ) " +
-//        "GROUP BY rp.no_rawat " +
-//        "ORDER BY p.nm_pasien ASC";  
-//        
-//        try (PreparedStatement ps = koneksi.prepareStatement(sql)) {
-//            String kw = "%" + TCariKunjungan.getText().trim() + "%";
-//            ps.setString(1, Valid.SetTgl(DTPTglAwal.getSelectedItem() + ""));
-//            ps.setString(2, Valid.SetTgl(DTPTglAkhir.getSelectedItem() + ""));
-//            ps.setString(3, kw); // no_rawat
-//            ps.setString(4, kw); // no_rkm_medis
-//            ps.setString(5, kw); // nm_pasien
-//            ps.setString(6, kw); // no_sep
-//            ps.setString(7, kw); // kd_penyakit
-//            ps.setString(8, kw); // nm_penyakit
-//            ps.setString(9, kw); // nm_poli
-//            ps.setString(10, kw); // status_bayar
-//
-//            try (ResultSet rs = ps.executeQuery()) {
-//                while (rs.next()) {
-//                    TabModePasienRanap.addRow(new Object[]{
-//                        false,
-//                        rs.getString("no_rawat"),
-//                        rs.getString("no_rkm_medis"),
-//                        rs.getString("nm_pasien"),
-//                        rs.getString("kamar"),
-//                        rs.getString("no_sep"),
-//                        rs.getString("tglsep"),
-//                        rs.getString("hakkelas"),
-//                        rs.getString("status_bayar"),
-//                        rs.getString("diagnosa"),
-//                        rs.getString("status_kirim"),
-//                        rs.getString("tglpulang"),
-//                        rs.getString("catatan") // <— kolom baru setelah tglpulang
-//                    });
-//                }
-//            }
-//        }
-//    } catch (Exception e) {
-//        System.out.println("Notifikasi : " + e);
-//    }
-//    LCount.setText(String.valueOf(tbListPasienRanap.getRowCount()));
-//    this.setCursor(Cursor.getDefaultCursor());
-//    
-//    hitungBelumCodingRanap();
-//    
-//}
-
 private void tampilRanap() {
-    this.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-    int jumlahBelumCoding = 0;
-    int jumlahBelumGabung = 0;
+    mintaDaftarKlaim(1, false);
+}
 
-    mulaiIsiTabelCepat(tbListPasienRanap);
-    try {
-        readmisiRanap.clear();
-        Valid.tabelKosong(TabModePasienRanap);
-
-        String kataKunci = TCariKunjungan.getText().trim();
+private DataDaftarKlaim bacaRanap(FilterDaftarKlaim filter,
+        java.util.function.BooleanSupplier usang) throws Exception {
+    DataDaftarKlaim data = new DataDaftarKlaim();
+    long mulai = System.nanoTime();
+    cekPermintaanKlaim(usang);
+    try (Connection db = koneksiDB.condbTransaksi()) {
+        String kataKunci = filter.kata;
         boolean pakaiPencarian = !kataKunci.isEmpty();
         String filterCari = "";
 
@@ -2755,8 +2597,7 @@ private void tampilRanap() {
 
         String sql =
             "SELECT " +
-            SQL_READMISI_KLAIM +
-            "  rp.no_rawat, rp.no_rkm_medis, rp.tgl_registrasi, p.nm_pasien, rp.status_bayar, " +
+            "  rp.no_rawat, rp.no_rkm_medis, p.nm_pasien, rp.status_bayar, " +
             // Bangsal terakhir dieksekusi hanya untuk pasien hasil filter periode.
             "  COALESCE((SELECT b.nm_bangsal " +
             "             FROM kamar_inap kil " +
@@ -2818,11 +2659,13 @@ private void tampilRanap() {
             "GROUP BY rp.no_rawat " +
             "ORDER BY p.nm_pasien ASC";
 
-        try (PreparedStatement ps = koneksi.prepareStatement(sql)) {
+        try (PreparedStatement ps = db.prepareStatement(sql)) {
             ps.setFetchSize(FETCH_SIZE_KLAIM);
+            ps.setQueryTimeout(60);
+            cekPermintaanKlaim(usang);
             int urut = 1;
-            ps.setString(urut++, Valid.SetTgl(DTPTglAwal.getSelectedItem() + ""));
-            ps.setString(urut++, Valid.SetTgl(DTPTglAkhir.getSelectedItem() + ""));
+            ps.setString(urut++, filter.awal);
+            ps.setString(urut++, filter.akhir);
 
             if (pakaiPencarian) {
                 String kw = "%" + kataKunci + "%";
@@ -2833,18 +2676,13 @@ private void tampilRanap() {
 
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
+                    cekPermintaanKlaim(usang);
                     String statusCoding = rs.getString("status_coding");
                     String statusBerkas = rs.getString("berkas");
-                    if ("Belum Coding".equalsIgnoreCase(statusCoding)) jumlahBelumCoding++;
-                    if ("-".equals(statusBerkas)) jumlahBelumGabung++;
+                    if ("Belum Coding".equalsIgnoreCase(statusCoding)) data.belumCoding++;
+                    if ("-".equals(statusBerkas)) data.belumGabung++;
 
-                    InfoKunjunganUlang infoUlang = bacaInfoKunjunganUlang(
-                            rs.getString("riwayat_kunjungan_ulang"), true);
-                    if (infoUlang != null) {
-                        readmisiRanap.put(rs.getString("no_rawat"), infoUlang);
-                    }
-
-                    TabModePasienRanap.addRow(new Object[]{
+                    data.rows.add(new Object[]{
                         false,
                         rs.getString("no_rawat"),
                         rs.getString("no_rkm_medis"),
@@ -2866,26 +2704,47 @@ private void tampilRanap() {
                 }
             }
         }
-    } catch (Exception e) {
-        System.out.println("Notifikasi tampil Ranap : " + e);
-    } finally {
-        selesaiIsiTabelCepat(tbListPasienRanap);
-        LCount.setText(String.valueOf(tbListPasienRanap.getRowCount()));
-        LCountBelum.setText(String.valueOf(jumlahBelumCoding));
-        LCountBelumGabung.setText(String.valueOf(jumlahBelumGabung));
-        this.setCursor(Cursor.getDefaultCursor());
+
+        long daftarSelesai = System.nanoTime();
+        cekPermintaanKlaim(usang);
+        try {
+            bacaTarifRanap(db, data, usang);
+        } catch (SQLException ex) {
+            data.tarif.clear();
+            data.peringatan = "Tarif gagal dimuat; daftar pasien tetap tersedia. Ulangi Cari.";
+            System.out.println("[Klaim Ranap] tarif gagal; SQLState=" + ex.getSQLState() + " code=" + ex.getErrorCode());
+        }
+        long tarifSelesai = System.nanoTime();
+        cekPermintaanKlaim(usang);
+        try {
+            bacaReadmisiRanap(db, data, usang);
+        } catch (SQLException ex) {
+            data.riwayat.clear();
+            data.peringatan += (data.peringatan.isEmpty() ? "" : " ")
+                    + "Indikator readmisi gagal dimuat; bukan berarti tidak ada readmisi. Ulangi Cari.";
+            System.out.println("[Klaim Ranap] readmisi gagal; SQLState=" + ex.getSQLState() + " code=" + ex.getErrorCode());
+        }
+        cekPermintaanKlaim(usang);
+        System.out.println("[Klaim Ranap] daftar_ms=" + (daftarSelesai - mulai) / 1_000_000L
+                + " tarif_ms=" + (tarifSelesai - daftarSelesai) / 1_000_000L
+                + " readmisi_ms=" + (System.nanoTime() - tarifSelesai) / 1_000_000L
+                + " rows=" + data.rows.size());
     }
+    return data;
 }
 
+private void tampilBukaKunci() {
+    mintaDaftarKlaim(3, false);
+}
 
-private void tampilBukaKunci() { 
-    this.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-    try {
-        Valid.tabelKosong(TabModeBukaKunci);
-
+private DataDaftarKlaim bacaBukaKunci(FilterDaftarKlaim filter,
+        java.util.function.BooleanSupplier usang) throws Exception {
+    DataDaftarKlaim data = new DataDaftarKlaim();
+    cekPermintaanKlaim(usang);
+    try (Connection db = koneksiDB.condbTransaksi()) {
         String sql =
             "SELECT " +
-            "  rp.no_rawat, rp.tgl_registrasi, rp.no_rkm_medis, p.nm_pasien, pl.nm_poli, rp.status_bayar, " +
+            "  rp.no_rawat, rp.no_rkm_medis, p.nm_pasien, pl.nm_poli, rp.status_bayar, " +
             "  IFNULL(GROUP_CONCAT(DISTINCT " +
             "         CONCAT(dp.kd_penyakit, " +
             "                IF(py.nm_penyakit IS NULL OR py.nm_penyakit='', '', CONCAT(' - ', py.nm_penyakit))" +
@@ -2893,7 +2752,7 @@ private void tampilBukaKunci() {
             "  IFNULL(bs.no_sep, 'SEP belum terbit/ditarik') AS no_sep, " +
             "  IFNULL(bs.tglsep, '-') AS tglsep, " +
             "  CASE " +
-            "    WHEN bs.no_sep IS NOT NULL AND idt.no_sep IS NOT NULL THEN 'Sudah Coding' " +
+            "    WHEN EXISTS (SELECT 1 FROM inacbg_final_klaim idt WHERE idt.no_sep=bs.no_sep) THEN 'Sudah Coding' " +
             "    ELSE 'Belum Coding' " +
             "  END AS status_kirim, " +
             "  IFNULL(icb.catatan, '-') AS catatan " +                         // kolom catatan
@@ -2904,10 +2763,9 @@ private void tampilBukaKunci() {
             "LEFT JOIN diagnosa_pasien dp ON rp.no_rawat = dp.no_rawat " +
             "LEFT JOIN penyakit py ON dp.kd_penyakit = py.kd_penyakit " +     // cari nama penyakit
             "LEFT JOIN bridging_sep bs ON rp.no_rawat = bs.no_rawat " +
-            "LEFT JOIN inacbg_final_klaim idt ON bs.no_sep = idt.no_sep " +
             "LEFT JOIN inacbg_catatan_berkas icb ON icb.no_sep = bs.no_sep " +// relasi catatan
-            "JOIN rsaj_hapus_nota_salah hns ON hns.no_rawat = rp.no_rawat " + // hanya no_rawat yg pernah dihapus
-            "WHERE rp.status_lanjut IN ('Ralan','Ranap') " +                  // Ralan & Ranap
+            "WHERE EXISTS (SELECT 1 FROM rsaj_hapus_nota_salah hns WHERE hns.no_rawat=rp.no_rawat) " +
+            "  AND rp.status_lanjut IN ('Ralan','Ranap') " +                  // Ralan & Ranap
             "  AND rp.tgl_registrasi BETWEEN ? AND ? " +
             // === FILTER BPJS & COB ===
             "  AND ( " +
@@ -2919,6 +2777,7 @@ private void tampilBukaKunci() {
             "           ) " +
             "      ) " +
             "  AND rp.stts <> 'Batal' " +
+            (filter.kata.isEmpty() ? "" :
             "  AND ( " +
             "     rp.no_rawat LIKE ? " +                    // cari no_rawat
             "     OR rp.no_rkm_medis LIKE ? " +             // cari no_rkm_medis
@@ -2928,15 +2787,19 @@ private void tampilBukaKunci() {
             "     OR COALESCE(py.nm_penyakit, '') LIKE ? " +// cari diagnosa nama
             "     OR pl.nm_poli LIKE ? " +                  // cari nm_poli
             "     OR rp.status_bayar LIKE ? " +             // cari status_bayar
-            "      ) " +
+            "      ) ") +
             "GROUP BY rp.no_rawat " +
             "ORDER BY pl.nm_poli ASC, p.nm_pasien ASC";
 
-        try (PreparedStatement ps = koneksi.prepareStatement(sql)) {
-            String kw = "%" + TCariKunjungan.getText().trim() + "%";
+        try (PreparedStatement ps = db.prepareStatement(sql)) {
+            ps.setFetchSize(FETCH_SIZE_KLAIM);
+            ps.setQueryTimeout(60);
+            cekPermintaanKlaim(usang);
+            String kw = "%" + filter.kata + "%";
 
-            ps.setString(1, Valid.SetTgl(DTPTglAwal.getSelectedItem() + ""));
-            ps.setString(2, Valid.SetTgl(DTPTglAkhir.getSelectedItem() + ""));
+            ps.setString(1, filter.awal);
+            ps.setString(2, filter.akhir);
+            if (!filter.kata.isEmpty()) {
             ps.setString(3, kw); // no_rawat
             ps.setString(4, kw); // no_rkm_medis
             ps.setString(5, kw); // nm_pasien
@@ -2945,10 +2808,12 @@ private void tampilBukaKunci() {
             ps.setString(8, kw); // nm_penyakit
             ps.setString(9, kw); // nm_poli
             ps.setString(10, kw); // status_bayar
+            }
 
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    TabModeBukaKunci.addRow(new Object[]{
+                    cekPermintaanKlaim(usang);
+                    data.rows.add(new Object[]{
                         false,
                         rs.getString("no_rawat"),
                         rs.getString("no_rkm_medis"),
@@ -2964,11 +2829,10 @@ private void tampilBukaKunci() {
                 }
             }
         }
-    } catch (Exception e) {
-        System.out.println("Notifikasi : " + e);
+
+        cekPermintaanKlaim(usang);
     }
-    LCount.setText(String.valueOf(tbBukaKunci.getRowCount()));
-    this.setCursor(Cursor.getDefaultCursor());
+    return data;
 }
 
 private static String nvl(String s, String alt) {
@@ -2990,13 +2854,15 @@ private static String normJenisRawat(String v){
 }
 
 private void tampilLaporan() {
+    mintaDaftarKlaim(2, false);
+}
 
-
-    this.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-    try {
-        Valid.tabelKosong(TabModeLaporan);
-
-        String jenisSel  = (String) cbJenis.getSelectedItem();
+private DataDaftarKlaim bacaLaporan(FilterDaftarKlaim filter,
+        java.util.function.BooleanSupplier usang) throws Exception {
+    DataDaftarKlaim data = new DataDaftarKlaim();
+    cekPermintaanKlaim(usang);
+    try (Connection db = koneksiDB.condbTransaksi()) {
+        String jenisSel  = filter.jenis;
         boolean filterJenis = jenisSel != null && !jenisSel.trim().isEmpty()
                               && !jenisSel.equalsIgnoreCase("Semua");
         String jenisNorm = normJenisRawat(jenisSel);
@@ -3004,7 +2870,7 @@ private void tampilLaporan() {
         StringBuilder sb = new StringBuilder();
         sb.append("SELECT t.tglmasuk, t.tglpulang, t.no_sep, t.code_cbg, ")
           .append("       t.tarif_inacbg, t.billing_rs, t.jenis_rawat, ")
-          .append("       t.nik, t.waktu, ")
+          .append("       t.waktu, ")
           // nama petugas: t.nik -> inacbg_coder_nik.no_ik -> inacbg_coder_nik.nik -> petugas.nip -> petugas.nama
           .append("       COALESCE(pt.nama, t.nik) AS nm_petugas, ")
           .append("       p.no_rkm_medis, p.nm_pasien ")
@@ -3020,15 +2886,18 @@ private void tampilLaporan() {
         if (filterJenis) {
             sb.append("AND t.jenis_rawat = ? ");
         }
-        sb.append("AND (t.no_sep LIKE ? OR t.code_cbg LIKE ? OR p.nm_pasien LIKE ? OR p.no_rkm_medis LIKE ?) ")
-          .append("ORDER BY t.tglmasuk, p.nm_pasien");
+        if (!filter.kata.isEmpty()) sb.append("AND (t.no_sep LIKE ? OR t.code_cbg LIKE ? OR p.nm_pasien LIKE ? OR p.no_rkm_medis LIKE ?) ");
+        sb.append("ORDER BY t.tglmasuk, p.nm_pasien");
 
-        try (PreparedStatement ps = koneksi.prepareStatement(sb.toString())) {
+        try (PreparedStatement ps = db.prepareStatement(sb.toString())) {
+            ps.setFetchSize(FETCH_SIZE_KLAIM);
+            ps.setQueryTimeout(60);
+            cekPermintaanKlaim(usang);
             int i = 1;
 
             // 1–2: periode tglmasuk
-            ps.setString(i++, Valid.SetTgl(DTPTglAwal.getSelectedItem() + ""));
-            ps.setString(i++, Valid.SetTgl(DTPTglAkhir.getSelectedItem() + ""));
+            ps.setString(i++, filter.awal);
+            ps.setString(i++, filter.akhir);
 
             // 3 (opsional): filter jenis rawat
             if (filterJenis) {
@@ -3036,11 +2905,13 @@ private void tampilLaporan() {
             }
 
             // 4–7: kata kunci pencarian
-            String cari = "%" + TCariKunjungan.getText().trim() + "%";
+            String cari = "%" + filter.kata + "%";
+            if (!filter.kata.isEmpty()) {
             ps.setString(i++, cari); // t.no_sep LIKE ?
             ps.setString(i++, cari); // t.code_cbg LIKE ?
             ps.setString(i++, cari); // p.nm_pasien LIKE ?
             ps.setString(i++, cari); // p.no_rkm_medis LIKE ?
+            }
 
             try (ResultSet rs = ps.executeQuery()) {
                 Locale id = new Locale("id", "ID");
@@ -3050,6 +2921,7 @@ private void tampilLaporan() {
 
                 int no = 0;
                 while (rs.next()) {
+                    cekPermintaanKlaim(usang);
                     no++;
 
                     Date tglMasuk  = rs.getDate("tglmasuk");
@@ -3074,7 +2946,7 @@ private void tampilLaporan() {
                         petugasCell = petugasCell + " - ";
                     }
 
-                    TabModeLaporan.addRow(new Object[]{
+                    data.rows.add(new Object[]{
                         no,
                         (tglMasuk  != null ? fDate.format(tglMasuk)  : "-"),
                         (tglPulang != null ? fDate.format(tglPulang) : "-"),
@@ -3089,11 +2961,10 @@ private void tampilLaporan() {
                 }
             }
         }
-    } catch (Exception e) {
-        System.out.println("Notifikasi : " + e);
+
+        cekPermintaanKlaim(usang);
     }
-    LCount.setText(String.valueOf(tbListLaporan.getRowCount()));
-    this.setCursor(Cursor.getDefaultCursor());
+    return data;
 }
 
     public void isCek() {
@@ -4122,42 +3993,8 @@ private byte[] fetchWithLogin(String pathAndQuery) {
     }
 }
 
-// Sesuaikan nama tabbedPane & urutan index tab dengan punyamu
 private void refreshSetelahSimpanCatatan() {
-    try {
-        // Misal nama tabbedPane: TabData
-        int idx = TabRawat.getSelectedIndex();
-
-        // Kalau mau kasih tanda sibuk sebentar boleh:
-        setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-
-        switch (idx) {
-            case 0:
-                // Tab Ralan
-                tampilRalan();
-                break;
-            case 1:
-                // Tab Ranap
-                tampilRanap();
-                break;
-            case 2:
-                // Tab Laporan
-                tampilLaporan();
-                break;
-            case 3:
-                // Tab Buka Kunci
-                tampilBukaKunci();
-                break;
-            default:
-                // Tidak ada yang perlu di-refresh
-                break;
-        }
-    } catch (Exception ex) {
-        ex.printStackTrace();
-        System.out.println("DEBUG refreshSetelahSimpanCatatan: " + ex.getMessage());
-    } finally {
-        setCursor(Cursor.getDefaultCursor());
-    }
+    mintaDaftarKlaim(TabRawat.getSelectedIndex(), true);
 }
 
 private void hitungBelumCodingRalan() {

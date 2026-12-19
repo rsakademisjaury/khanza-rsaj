@@ -2050,53 +2050,67 @@ switch (TabRawat.getSelectedIndex()) {
     private void BtnPrintLaporan3ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BtnPrintLaporan3ActionPerformed
         // TODO add your handling code here:
     this.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-        BtnCariActionPerformed(evt);
-        if(tabMode3.getRowCount()==0){
-            JOptionPane.showMessageDialog(null,"Maaf, data sudah habis. Tidak ada data yang bisa anda print...!!!!");
-            TCari.requestFocus();
-        }else if(tabMode3.getRowCount()!=0){
-            Sequel.queryu("delete from temporary where temp37='"+akses.getalamatip()+"'");
-            int row=tabMode3.getRowCount();
-            for(i=0;i<row;i++){  
-                Sequel.menyimpan("temporary","'"+i+"','"+
-                                tabMode3.getValueAt(i,0).toString()+"','"+
-                                tabMode3.getValueAt(i,1).toString()+"','"+
-                                tabMode3.getValueAt(i,2).toString()+"','"+
-                                tabMode3.getValueAt(i,3).toString()+"','"+
-                                tabMode3.getValueAt(i,4).toString()+"','"+                                                            
-                                tabMode3.getValueAt(i,5).toString()+"','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','"+akses.getalamatip()+"'","Transaksi Penerimaan"); 
-            }
-            i++;
-            Sequel.menyimpan("temporary","'"+i+"','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','"+akses.getalamatip()+"'","Transaksi Penerimaan"); 
-            i++;
-            Sequel.menyimpan("temporary","'"+i+"','Jml.Total :','','','','','','',' ','"+LTotal.getText()+"','','','','','','','','','','','','','','','','','','','','','','','','','','','','"+akses.getalamatip()+"'","Transaksi Penerimaan"); 
-            
-            Map<String, Object> param = new HashMap<>();    
-            param.put("namars",akses.getnamars());
-            param.put("alamatrs",akses.getalamatrs());
-            param.put("kotars",akses.getkabupatenrs());
-            param.put("propinsirs",akses.getpropinsirs());
-            param.put("kontakrs",akses.getkontakrs());
-            param.put("emailrs",akses.getemailrs());   
-            param.put("logo",Sequel.cariGambar("select setting.logo from setting")); 
+        try {
+            BtnCariActionPerformed(evt);
+            if(tabMode3.getRowCount()==0){
+                JOptionPane.showMessageDialog(null,"Maaf, data sudah habis. Tidak ada data yang bisa anda print...!!!!");
+                TCari.requestFocus();
+            }else if(tabMode3.getRowCount()!=0){
+                // Dialog wajib lengkap; batal tidak menyentuh temporary maupun membuka report.
+                setCursor(Cursor.getDefaultCursor());
+                PenerimaanPenandatanganStore.Mapping penandatangan =
+                        DlgPemetaanPenandatanganPenerimaan.pilih(this,
+                                new PenerimaanPenandatanganStore(koneksiDB::condbTransaksi),
+                                akses.getkode(), "Laporan 3",
+                                "19951241".equals(akses.getkode())
+                                        ? PenerimaanPenandatanganStore.LAB : PenerimaanPenandatanganStore.FARMASI);
+                if (penandatangan == null) return;
+                setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+                Sequel.queryu("delete from temporary where temp37='"+akses.getalamatip()+"'");
+                int row=tabMode3.getRowCount();
+                for(i=0;i<row;i++){
+                    Sequel.menyimpan("temporary","'"+i+"','"+
+                                    tabMode3.getValueAt(i,0).toString()+"','"+
+                                    tabMode3.getValueAt(i,1).toString()+"','"+
+                                    tabMode3.getValueAt(i,2).toString()+"','"+
+                                    tabMode3.getValueAt(i,3).toString()+"','"+
+                                    tabMode3.getValueAt(i,4).toString()+"','"+
+                                    tabMode3.getValueAt(i,5).toString()+"','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','"+akses.getalamatip()+"'","Transaksi Penerimaan");
+                }
+                i++;
+                Sequel.menyimpan("temporary","'"+i+"','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','"+akses.getalamatip()+"'","Transaksi Penerimaan");
+                i++;
+                Sequel.menyimpan("temporary","'"+i+"','Jml.Total :','','','','','','',' ','"+LTotal.getText()+"','','','','','','','','','','','','','','','','','','','','','','','','','','','','"+akses.getalamatip()+"'","Transaksi Penerimaan");
 
-        // ---------------- LOGIKA PILIH JASPER ----------------
-        // Asumsi: akses.getkode() mengembalikan kode user/karyawan
-        if ("19951241".equals(akses.getkode())) {
-            // User khusus → cetak format LAB
-            Valid.MyReportqry("rptPenerimaanLab.jasper","report","::[ Transaksi Penerimaan Obat/BHP/Alkes ]::","select * from temporary where temporary.temp37='"+akses.getalamatip()+"' order by temporary.no",param);
-        } else {
-            // Default seperti sebelumnya
-            if (!jCheckBox1.isSelected()) {
-                Valid.MyReportqry("rptPembelianLama.jasper","report","::[ Transaksi Penerimaan Obat/BHP/Alkes ]::","select * from temporary where temporary.temp37='"+akses.getalamatip()+"' order by temporary.no",param);
+                Map<String, Object> param = new HashMap<>();
+                param.putAll(penandatangan.reportParameters());
+                param.put("namars",akses.getnamars());
+                param.put("alamatrs",akses.getalamatrs());
+                param.put("kotars",akses.getkabupatenrs());
+                param.put("propinsirs",akses.getpropinsirs());
+                param.put("kontakrs",akses.getkontakrs());
+                param.put("emailrs",akses.getemailrs());
+                param.put("logo",Sequel.cariGambar("select setting.logo from setting"));
+
+            // ---------------- LOGIKA PILIH JASPER ----------------
+            // Asumsi: akses.getkode() mengembalikan kode user/karyawan
+            if ("19951241".equals(akses.getkode())) {
+                // User khusus → cetak format LAB
+                Valid.MyReportqry("rptPenerimaan3LabTTD.jasper","report","::[ Transaksi Penerimaan Obat/BHP/Alkes ]::","select * from temporary where temporary.temp37='"+akses.getalamatip()+"' order by temporary.no",param);
             } else {
-                Valid.MyReportqry("rptPenerimaan.jasper","report","::[ Transaksi Penerimaan Obat/BHP/Alkes ]::","select * from temporary where temporary.temp37='"+akses.getalamatip()+"' order by temporary.no",param);
+                // Default seperti sebelumnya
+                if (!jCheckBox1.isSelected()) {
+                    Valid.MyReportqry("rptPenerimaanLamaTTD.jasper","report","::[ Transaksi Penerimaan Obat/BHP/Alkes ]::","select * from temporary where temporary.temp37='"+akses.getalamatip()+"' order by temporary.no",param);
+                } else {
+                    Valid.MyReportqry("rptPenerimaan3TTD.jasper","report","::[ Transaksi Penerimaan Obat/BHP/Alkes ]::","select * from temporary where temporary.temp37='"+akses.getalamatip()+"' order by temporary.no",param);
+                }
             }
         }
-    }
 
-    this.setCursor(Cursor.getDefaultCursor());
-    
+
+        } finally {
+            setCursor(Cursor.getDefaultCursor());
+        }
     }//GEN-LAST:event_BtnPrintLaporan3ActionPerformed
 
     private void BtnPrintLaporan3KeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_BtnPrintLaporan3KeyPressed
@@ -2109,44 +2123,58 @@ switch (TabRawat.getSelectedIndex()) {
 
     private void BtnPrintLaporan4ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BtnPrintLaporan4ActionPerformed
     this.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-        BtnCariActionPerformed(evt);
-        if(tabMode4.getRowCount()==0){
-            JOptionPane.showMessageDialog(null,"Maaf, data sudah habis. Tidak ada data yang bisa anda print...!!!!");
-            TCari.requestFocus();
-        }else if(tabMode4.getRowCount()!=0){
-            Sequel.queryu("delete from temporary where temp37='"+akses.getalamatip()+"'");
-            int row=tabMode4.getRowCount();
-            for(i=0;i<row;i++){  
-                Sequel.menyimpan("temporary","'"+i+"','"+
-                                tabMode4.getValueAt(i,0).toString()+"','"+
-                                tabMode4.getValueAt(i,1).toString()+"','"+
-                                tabMode4.getValueAt(i,2).toString()+"','"+
-                                tabMode4.getValueAt(i,3).toString()+"','"+
-                                tabMode4.getValueAt(i,4).toString()+"','"+                                                            
-                                tabMode4.getValueAt(i,5).toString()+"','"+
-                                tabMode4.getValueAt(i,6).toString()+"','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','"+akses.getalamatip()+"'","Transaksi Penerimaan"); 
+        try {
+            BtnCariActionPerformed(evt);
+            if(tabMode4.getRowCount()==0){
+                JOptionPane.showMessageDialog(null,"Maaf, data sudah habis. Tidak ada data yang bisa anda print...!!!!");
+                TCari.requestFocus();
+            }else if(tabMode4.getRowCount()!=0){
+                // Dialog wajib lengkap; batal tidak menyentuh temporary maupun membuka report.
+                setCursor(Cursor.getDefaultCursor());
+                PenerimaanPenandatanganStore.Mapping penandatangan =
+                        DlgPemetaanPenandatanganPenerimaan.pilih(this,
+                                new PenerimaanPenandatanganStore(koneksiDB::condbTransaksi),
+                                akses.getkode(), "Laporan 4",
+                                "19951241".equals(akses.getkode())
+                                        ? PenerimaanPenandatanganStore.LAB : PenerimaanPenandatanganStore.FARMASI);
+                if (penandatangan == null) return;
+                setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+                Sequel.queryu("delete from temporary where temp37='"+akses.getalamatip()+"'");
+                int row=tabMode4.getRowCount();
+                for(i=0;i<row;i++){
+                    Sequel.menyimpan("temporary","'"+i+"','"+
+                                    tabMode4.getValueAt(i,0).toString()+"','"+
+                                    tabMode4.getValueAt(i,1).toString()+"','"+
+                                    tabMode4.getValueAt(i,2).toString()+"','"+
+                                    tabMode4.getValueAt(i,3).toString()+"','"+
+                                    tabMode4.getValueAt(i,4).toString()+"','"+
+                                    tabMode4.getValueAt(i,5).toString()+"','"+
+                                    tabMode4.getValueAt(i,6).toString()+"','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','"+akses.getalamatip()+"'","Transaksi Penerimaan");
+                }
+                i++;
+                Sequel.menyimpan("temporary","'"+i+"','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','"+akses.getalamatip()+"'","Transaksi Penerimaan");
+                i++;
+                Sequel.menyimpan("temporary","'"+i+"','Jml.Total :','','','','','','',' ','"+LTotal.getText()+"','','','','','','','','','','','','','','','','','','','','','','','','','','','','"+akses.getalamatip()+"'","Transaksi Penerimaan");
+
+                Map<String, Object> param = new HashMap<>();
+                param.putAll(penandatangan.reportParameters());
+                param.put("namars",akses.getnamars());
+                param.put("alamatrs",akses.getalamatrs());
+                param.put("kotars",akses.getkabupatenrs());
+                param.put("propinsirs",akses.getpropinsirs());
+                param.put("kontakrs",akses.getkontakrs());
+                param.put("emailrs",akses.getemailrs());
+                param.put("logo",Sequel.cariGambar("select setting.logo from setting"));
+                if (!jCheckBox1.isSelected()){
+                    Valid.MyReportqry("rptPenerimaanLamaTTD.jasper","report","::[ Transaksi Penerimaan Obat/BHP/Alkes ]::","select * from temporary where temporary.temp37='"+akses.getalamatip()+"' order by temporary.no",param);
+                }
+                else {
+                    Valid.MyReportqry("rptPenerimaan4TTD.jasper","report","::[ Transaksi Penerimaan Obat/BHP/Alkes ]::","select * from temporary where temporary.temp37='"+akses.getalamatip()+"' order by temporary.no",param);
+                }
             }
-            i++;
-            Sequel.menyimpan("temporary","'"+i+"','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','','"+akses.getalamatip()+"'","Transaksi Penerimaan"); 
-            i++;
-            Sequel.menyimpan("temporary","'"+i+"','Jml.Total :','','','','','','',' ','"+LTotal.getText()+"','','','','','','','','','','','','','','','','','','','','','','','','','','','','"+akses.getalamatip()+"'","Transaksi Penerimaan"); 
-            
-            Map<String, Object> param = new HashMap<>();    
-            param.put("namars",akses.getnamars());
-            param.put("alamatrs",akses.getalamatrs());
-            param.put("kotars",akses.getkabupatenrs());
-            param.put("propinsirs",akses.getpropinsirs());
-            param.put("kontakrs",akses.getkontakrs());
-            param.put("emailrs",akses.getemailrs());   
-            param.put("logo",Sequel.cariGambar("select setting.logo from setting")); 
-            if (!jCheckBox1.isSelected()){
-                Valid.MyReportqry("rptPembelianLama.jasper","report","::[ Transaksi Penerimaan Obat/BHP/Alkes ]::","select * from temporary where temporary.temp37='"+akses.getalamatip()+"' order by temporary.no",param);
-            }
-            else {
-                Valid.MyReportqry("rptPenerimaan4.jasper","report","::[ Transaksi Penerimaan Obat/BHP/Alkes ]::","select * from temporary where temporary.temp37='"+akses.getalamatip()+"' order by temporary.no",param);
-            }
-        }        
-        this.setCursor(Cursor.getDefaultCursor());    
+        } finally {
+            setCursor(Cursor.getDefaultCursor());
+        }
     }//GEN-LAST:event_BtnPrintLaporan4ActionPerformed
 
     private void BtnPrintLaporan4KeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_BtnPrintLaporan4KeyPressed

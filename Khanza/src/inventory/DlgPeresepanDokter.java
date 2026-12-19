@@ -1298,8 +1298,8 @@ private void BtnSimpanActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIR
 
                 // FIX FARMASI POST-COMMIT 18-09-2026
                 // Resep sudah COMMIT. Sekarang baca ulang resep + registrasi dari database.
-                // HANYA resep BARU Rawat Jalan, bukan IGDK dan bukan status_lanjut Ranap,
-                // yang diterbitkan nomor antreannya.
+                // HANYA resep BARU Rawat Jalan, bukan IGDK / Haemodialisa (53),
+                // dan bukan status_lanjut Ranap yang diterbitkan nomor antreannya.
                 if(sukses==true){
                     HasilAntrianFarmasi hasilAntrian=
                         terbitkanAntrianFarmasiSetelahCommit(noRawatFarmasiWA,noResepFarmasiWA);
@@ -1363,7 +1363,7 @@ private void BtnSimpanActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIR
      *
      * Sumber keputusan adalah data yang benar-benar tersimpan di database:
      * - resep_obat.status harus RALAN
-     * - reg_periksa.kd_poli tidak boleh IGDK
+     * - reg_periksa.kd_poli tidak boleh IGDK atau 53 (Haemodialisa)
      * - reg_periksa.status_lanjut tidak boleh Ranap
      *
      * Method idempotent: bila no_resep sudah punya antrean, nomor lama dikembalikan
@@ -1420,6 +1420,7 @@ private void BtnSimpanActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIR
 
             hasil.layak=statusResep.equalsIgnoreCase("ralan") &&
                     !kdPoli.equalsIgnoreCase("IGDK") &&
+                    !kdPoli.equals("53") &&
                     !statusLanjut.equalsIgnoreCase("Ranap");
 
             System.out.println("Farmasi POST-COMMIT: verifikasi | no_resep="+resep+

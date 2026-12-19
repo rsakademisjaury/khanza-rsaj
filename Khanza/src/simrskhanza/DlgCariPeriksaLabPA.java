@@ -2669,6 +2669,7 @@ private void tbDokterKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_
         BtnUpload.setEnabled(allowedUsers.contains(akses.getkode()) && akses.getberkas_digital_perawatan()); 
         bolehUbahPeriksaPA=allowedUsers.contains(akses.getkode())&&akses.getperiksa_lab();
         if(menuUbahPeriksaPA!=null)menuUbahPeriksaPA.setEnabled(bolehUbahPeriksaPA);
+        if(menuUbahNilaiPA!=null)menuUbahNilaiPA.setEnabled(bolehUbahPeriksaPA);
         ppRiwayat.setEnabled(akses.getresume_pasien());   
         ppBerkasDigital.setEnabled(akses.getberkas_digital_perawatan());     
     }
@@ -3477,6 +3478,7 @@ private void tbDokterKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_
         } finally { request.disconnect(); }
     }
     private javax.swing.JMenuItem menuUbahPeriksaPA;
+    private javax.swing.JMenuItem menuUbahNilaiPA;
     private boolean bolehUbahPeriksaPA;
     private String keteranganAwalUbahPA="";
     private void siapkanMenuUbahPeriksaPA(){
@@ -3488,6 +3490,14 @@ private void tbDokterKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_
         menuUbahPeriksaPA.setPreferredSize(new Dimension(210,28));
         menuUbahPeriksaPA.setEnabled(bolehUbahPeriksaPA);
         menuUbahPeriksaPA.addActionListener(e->ubahPeriksaPA());jPopupMenu1.insert(menuUbahPeriksaPA,0);
+        menuUbahNilaiPA=new javax.swing.JMenuItem("Ubah Nilai Hasil");
+        menuUbahNilaiPA.setName("menuUbahNilaiPA");
+        menuUbahNilaiPA.setFont(menuUbahPeriksaPA.getFont());
+        menuUbahNilaiPA.setIcon(menuUbahPeriksaPA.getIcon());
+        menuUbahNilaiPA.setPreferredSize(new Dimension(210,28));
+        menuUbahNilaiPA.setEnabled(bolehUbahPeriksaPA);
+        menuUbahNilaiPA.addActionListener(e->ubahNilaiHasilPA());
+        jPopupMenu1.insert(menuUbahNilaiPA,1);
         tbDokter.addMouseListener(new java.awt.event.MouseAdapter(){
             private void pilih(java.awt.event.MouseEvent e){
                 if(!e.isPopupTrigger())return;
@@ -3497,6 +3507,50 @@ private void tbDokterKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_
             @Override public void mousePressed(java.awt.event.MouseEvent e){pilih(e);}
             @Override public void mouseReleased(java.awt.event.MouseEvent e){pilih(e);}
         });
+    }
+    private void ubahNilaiHasilPA(){
+        if(!bolehUbahPeriksaPA||!akses.getperiksa_lab())return;
+        if(sedangUploadFotoPA||sedangHapusFotoPA){
+            JOptionPane.showMessageDialog(this,"Tunggu proses foto PA selesai sebelum mengubah nilai hasil.");return;
+        }
+        if(TabRawat.getSelectedIndex()!=0||tbDokter.getSelectedRow()<0){
+            JOptionPane.showMessageDialog(this,"Pilih pemeriksaan PA pada tab Data Pemeriksaan terlebih dahulu.");return;
+        }
+        bukaPilihanPanelPA();
+        if(!cocokPilihanHasilPA())return;
+        int row=tbDokter.getSelectedRow();
+        if(bahanHasilBerubahPA()||!KeteranganKlinisPA.getText().equals(keteranganAwalUbahPA)
+                ||!DiagnosaKlinis.getText().equals(String.valueOf(tbDokter.getValueAt(row,9)))
+                ||!Makroskopis.getText().equals(String.valueOf(tbDokter.getValueAt(row,10)))
+                ||!Mikroskopis.getText().equals(String.valueOf(tbDokter.getValueAt(row,11)))
+                ||!Kesimpulan.getText().equals(String.valueOf(tbDokter.getValueAt(row,12)))
+                ||!Kesan.getText().equals(String.valueOf(tbDokter.getValueAt(row,13)))){
+            JOptionPane.showMessageDialog(this,"Simpan perubahan hasil/bahan melalui tombol Ubah terlebih dahulu.");return;
+        }
+        try{
+            setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+            fungsi.LabPAUbahNilai.Data data=fungsi.LabPAUbahNilai.muat(koneksi,kunciBahanHasilPA);
+            fungsi.LabPAUbahNilaiDialog dialog=new fungsi.LabPAUbahNilaiDialog(this,koneksi,data,
+                    String.valueOf(tbDokter.getValueAt(row,1)),()->bolehUbahPeriksaPA&&akses.getperiksa_lab());
+            setCursor(Cursor.getDefaultCursor());
+            dialog.setVisible(true);
+            fungsi.LabPAData.Kunci baru=dialog.getTersimpan();
+            if(baru==null)return;
+            tampil();
+            boolean ditemukan=false;
+            for(int r=0;r<tbDokter.getRowCount();r++){
+                if(baru.noRawat.equals(String.valueOf(tbDokter.getValueAt(r,0)))&&baru.kode.equals(String.valueOf(tbDokter.getValueAt(r,14)))
+                        &&baru.tanggal.equals(String.valueOf(tbDokter.getValueAt(r,3)))&&baru.jam.equals(String.valueOf(tbDokter.getValueAt(r,4)))){
+                    tbDokter.setRowSelectionInterval(r,r);getData();panggilPhoto();ditemukan=true;break;
+                }
+            }
+            if(!ditemukan){
+                tbDokter.clearSelection();muatTambahanHasilPA();aturBukaPanelPA(false);
+            }
+            JOptionPane.showMessageDialog(this,"Proses update hasil pemeriksaan PA sudah selesai.");
+        }catch(Exception ex){
+            JOptionPane.showMessageDialog(this,"Nilai hasil PA belum dapat dibuka.\n"+ex.getMessage(),"Ubah Nilai Hasil PA",JOptionPane.WARNING_MESSAGE);
+        }finally{setCursor(Cursor.getDefaultCursor());}
     }
     private void ubahPeriksaPA(){
         if(!bolehUbahPeriksaPA||!akses.getperiksa_lab())return;
