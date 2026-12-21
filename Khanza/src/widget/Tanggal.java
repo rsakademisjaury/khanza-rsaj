@@ -27,6 +27,14 @@ import uz.ncipro.calendar.JDateTimePicker;
 public final class Tanggal extends JDateTimePicker {
     private static final long serialVersionUID = 3L;
     private static final Locale INDONESIA = Locale.forLanguageTag("id-ID");
+    private static final Font FONT_KALENDER = new Font("Segoe UI", Font.PLAIN, 12);
+    private static final Font FONT_PERIODE = FONT_KALENDER.deriveFont(11f);
+    private static final Font FONT_JUDUL = fontJudul();
+
+    private static Font fontJudul() {
+        Font font = new Font("Segoe UI Semibold", Font.PLAIN, 12);
+        return "Dialog".equalsIgnoreCase(font.getFamily()) ? new Font("Segoe UI", Font.BOLD, 12) : font;
+    }
     // State lokal: tidak bergantung pada field internal calendar.jar yang
     // berbeda antara versi lama dan baru. Field ini diisi secara lazy karena
     // updateUI dipanggil sebelum constructor superclass selesai.
@@ -39,7 +47,7 @@ public final class Tanggal extends JDateTimePicker {
 
     public Tanggal() {
         super();
-        setFont(new Font("Tahoma", Font.PLAIN, 11));
+        setFont(new Font("Segoe UI", Font.PLAIN, 11));
         setForeground(ComboBox.TEKS);
         setBackground(Color.WHITE);
         setOpaque(false);
@@ -251,6 +259,13 @@ public final class Tanggal extends JDateTimePicker {
         protected ComboPopup createPopup() { return new PopupKalender(comboBox); }
 
         @Override
+        protected JButton createArrowButton() {
+            JButton button = new TombolKalender();
+            button.setName("ComboBox.arrowButton");
+            return button;
+        }
+
+        @Override
         protected void configureEditor() {
             super.configureEditor();
             // Handler Basic biasa menutup dropdown sebelum editor memproses
@@ -333,6 +348,44 @@ public final class Tanggal extends JDateTimePicker {
         }
     }
 
+    /** Ikon vektor kalender: tetap tajam tanpa bergantung pada font ikon. */
+    private static class TombolKalender extends ComboBox.TombolPanah {
+        private static final long serialVersionUID = 1L;
+
+        TombolKalender() {
+            setToolTipText("Buka kalender");
+            getAccessibleContext().setAccessibleName("Buka kalender");
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            Graphics2D g = (Graphics2D) graphics.create();
+            try {
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                int w = getWidth(), h = getHeight();
+                Component parent = getParent();
+                boolean aktif = isEnabled() && (parent == null || parent.isEnabled());
+                g.setColor(aktif && parent != null ? parent.getBackground() : new Color(0xF7F7F7));
+                g.fillRect(0, 0, w, h);
+                if (aktif && (getModel().isRollover() || getModel().isPressed())) {
+                    g.setColor(ComboBox.TINT);
+                    g.fill(new RoundRectangle2D.Float(1, 1, w - 2, h - 2, 9, 9));
+                }
+                double scale = Math.min(1d, Math.min((w - 4d) / 16d, (h - 2d) / 16d));
+                if (scale <= 0) return;
+                g.translate((w - 16 * scale) / 2d, (h - 16 * scale) / 2d);
+                g.scale(scale, scale);
+                g.setColor(aktif ? new Color(0x666666) : new Color(0xB8B8B8));
+                g.setStroke(new BasicStroke(1.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.draw(new RoundRectangle2D.Float(1, 3, 14, 12, 3, 3));
+                g.draw(new java.awt.geom.Line2D.Float(5, 1, 5, 5));
+                g.draw(new java.awt.geom.Line2D.Float(11, 1, 11, 5));
+                g.draw(new java.awt.geom.Line2D.Float(1, 7, 15, 7));
+                g.fill(new RoundRectangle2D.Float(9, 10, 3, 3, 1, 1));
+            } finally { g.dispose(); }
+        }
+    }
+
     private static class PopupKalender extends BasicComboPopup {
         private static final long serialVersionUID = 1L;
         private final PanelKalender kalender;
@@ -361,9 +414,10 @@ public final class Tanggal extends JDateTimePicker {
             Rectangle bounds = computePopupBounds(0, comboBox.getHeight(), size.width, size.height);
             show(comboBox, bounds.x, bounds.y);
         }
+
     }
 
-    /** Navigasi bulan/tahun bersifat sementara sampai tanggal dipilih. */
+    /** Navigasi bulan/tahun langsung memperbarui tanggal tanpa menutup kalender. */
     private static class PanelKalender extends JPanel {
         private static final long serialVersionUID = 1L;
         private static final String[] BULAN = {"Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -371,17 +425,16 @@ public final class Tanggal extends JDateTimePicker {
         private final Tanggal owner;
         private final Calendar pilihan = Calendar.getInstance();
         private final Calendar halaman = Calendar.getInstance();
-        private final TombolDatar bulan = new TombolDatar("");
-        private final JPanel isi = panel(new CardLayout());
-        private final TombolDatar[] daftarBulan = new TombolDatar[12];
-        private String mode = "hari";
-        private int awalTahun;
-        private final TombolDatar tahun = new TombolDatar("");
-        private final TombolDatar[] daftarTahun = new TombolDatar[12];
-        private final TombolArah prev = new TombolArah(-1);
-        private final TombolArah next = new TombolArah(1);
+        private final JLabel bulan = new JLabel();
+        private final JFormattedTextField tahun = new FieldTahun();
+        private final TombolPeriode bulanNaik = new TombolPeriode(true);
+        private final TombolPeriode bulanTurun = new TombolPeriode(false);
+        private final TombolPeriode tahunNaik = new TombolPeriode(true);
+        private final TombolPeriode tahunTurun = new TombolPeriode(false);
+        private final TombolPeriode bulanSebelumnya = new TombolPeriode(false, true);
+        private final TombolPeriode bulanBerikutnya = new TombolPeriode(true, true);
         private final TombolHari[] hari = new TombolHari[42];
-        private final JLabel ringkasan = new JLabel(" ");
+        private final JPanel gridHari = panel(new GridLayout(6, 7, 2, 2));
         private final JPanel barisJam = new JPanel(new BorderLayout(8, 0));
         private final JSpinner jam = new SpinnerWaktu();
         private boolean sinkron;
@@ -392,39 +445,59 @@ public final class Tanggal extends JDateTimePicker {
             setLayout(new BorderLayout(0, 10));
             setOpaque(true);
             setBackground(Color.WHITE);
-            prev.setToolTipText("Bulan sebelumnya");
-            next.setToolTipText("Bulan berikutnya");
-            prev.setName("bulanSebelumnya"); next.setName("bulanBerikutnya");
-            prev.setPreferredSize(new Dimension(26, 28)); next.setPreferredSize(new Dimension(26, 28));
-            prev.addActionListener(e -> navigasi(-1)); next.addActionListener(e -> navigasi(1));
-            bulan.setName("bulanKalender");
-            bulan.setFont(new Font("Tahoma", Font.PLAIN, 12));
-            bulan.setPreferredSize(new Dimension(123, 28));
-            bulan.panahBawah = true;
-            bulan.setBorder(BorderFactory.createEmptyBorder(6, 9, 6, 21));
-            bulan.setToolTipText("Pilih bulan");
-            tahun.setName("tahunKalender");
-            tahun.setPreferredSize(new Dimension(96, 28));
-            tahun.panahBawah = true;
-            tahun.setBorder(BorderFactory.createEmptyBorder(6, 9, 6, 21));
-            tahun.setToolTipText("Pilih tahun");
-            JPanel tengah = panel(new FlowLayout(FlowLayout.CENTER, 4, 0));
-            tengah.add(bulan); tengah.add(tahun);
-            JPanel header = panel(new BorderLayout(3, 0));
-            header.add(prev, BorderLayout.WEST); header.add(tengah, BorderLayout.CENTER); header.add(next, BorderLayout.EAST);
+            bulan.setName("bulanKalender"); bulan.setFont(FONT_PERIODE); bulan.setForeground(ComboBox.TEKS);
+            tahun.setName("tahunKalender"); tahun.setFont(FONT_PERIODE); tahun.setForeground(ComboBox.TEKS);
+            bulanNaik.setName("bulanNaik"); bulanTurun.setName("bulanTurun");
+            tahunNaik.setName("tahunNaik"); tahunTurun.setName("tahunTurun");
+            bulanSebelumnya.setName("bulanSebelumnya"); bulanBerikutnya.setName("bulanBerikutnya");
+            bulanSebelumnya.setToolTipText("Bulan sebelumnya"); bulanBerikutnya.setToolTipText("Bulan berikutnya");
+            bulanNaik.setToolTipText("Bulan berikutnya"); bulanTurun.setToolTipText("Bulan sebelumnya");
+            tahunNaik.setToolTipText("Tahun berikutnya"); tahunTurun.setToolTipText("Tahun sebelumnya");
+            bulanNaik.addActionListener(e -> ubahPeriode(Calendar.MONTH, 1));
+            bulanTurun.addActionListener(e -> ubahPeriode(Calendar.MONTH, -1));
+            tahunNaik.addActionListener(e -> ubahPeriode(Calendar.YEAR, 1));
+            tahunTurun.addActionListener(e -> ubahPeriode(Calendar.YEAR, -1));
+            bulanSebelumnya.addActionListener(e -> ubahPeriode(Calendar.MONTH, -1));
+            bulanBerikutnya.addActionListener(e -> ubahPeriode(Calendar.MONTH, 1));
+            tahun.addPropertyChangeListener("value", e -> {
+                if (!sinkron && owner.isEnabled() && tahun.getValue() instanceof Number)
+                    pilihTahun(((Number) tahun.getValue()).intValue());
+            });
+            tahun.addActionListener(e -> validasiTahun());
+            for (JComponent control : new JComponent[]{tahun, bulanNaik, bulanTurun, tahunNaik, tahunTurun,
+                    bulanSebelumnya, bulanBerikutnya}) {
+                control.getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "batalKalender");
+                control.getActionMap().put("batalKalender", new AbstractAction() {
+                    @Override public void actionPerformed(ActionEvent e) { owner.setPopupVisible(false); }
+                });
+            }
+            JPanel header = panel(new BorderLayout(4, 0));
+            header.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(0xE5E7EB)),
+                    BorderFactory.createEmptyBorder(0, 0, 10, 0)));
+            GridBagConstraints c = new GridBagConstraints();
+            JPanel periode = panel(new GridBagLayout());
+            c.fill = GridBagConstraints.HORIZONTAL; c.weightx = 1; c.gridx = 0;
+            c.insets = new Insets(0, 0, 0, 8);
+            periode.add(kontrol("Bulan", bulan, bulanNaik, bulanTurun, 112), c);
+            c.gridx = 1; c.weightx = 0; c.insets = new Insets(0, 0, 0, 0);
+            periode.add(kontrol("Tahun", tahun, tahunNaik, tahunTurun, 82), c);
+            header.add(bulanSebelumnya, BorderLayout.WEST);
+            header.add(periode, BorderLayout.CENTER);
+            header.add(bulanBerikutnya, BorderLayout.EAST);
             add(header, BorderLayout.NORTH);
-            bulan.addActionListener(e -> ubahMode("bulan".equals(mode) ? "hari" : "bulan"));
-            tahun.addActionListener(e -> ubahMode("tahun".equals(mode) ? "hari" : "tahun"));
-            JPanel grid = panel(new GridLayout(7, 7, 2, 2));
-            for (String nama : new String[]{"Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"}) {
+            JPanel kalender = panel(new BorderLayout(0, 4));
+            JPanel namaHari = panel(new GridLayout(1, 7, 2, 0));
+            for (String nama : new String[]{"Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"}) {
                 JLabel label = new JLabel(nama, SwingConstants.CENTER);
-                label.setFont(new Font("Tahoma", Font.PLAIN, 11)); label.setForeground(new Color(0x888888)); grid.add(label);
+                label.setFont(FONT_JUDUL); label.setForeground(new Color(0x888888));
+                label.setPreferredSize(new Dimension(34, 22)); namaHari.add(label);
             }
             for (int i = 0; i < hari.length; i++) {
                 final TombolHari day = new TombolHari();
-                day.setPreferredSize(new Dimension(36, 30));
+                day.setPreferredSize(new Dimension(34, 34));
                 day.addActionListener(e -> {
-                    if (!owner.isEnabled()) return;
+                    if (!owner.isEnabled() || !validasiTahun() || day.luarBulan) return;
                     pilihan.set(Calendar.DAY_OF_MONTH, 1);
                     pilihan.set(Calendar.YEAR, day.tanggal.get(Calendar.YEAR));
                     pilihan.set(Calendar.MONTH, day.tanggal.get(Calendar.MONTH));
@@ -432,41 +505,14 @@ public final class Tanggal extends JDateTimePicker {
                     halaman.setTime(pilihan.getTime()); halaman.set(Calendar.DAY_OF_MONTH, 1); gambarHari();
                     terapkan();
                 });
-                hari[i] = day; grid.add(day);
+                hari[i] = day; gridHari.add(day);
             }
-            isi.add(grid, "hari");
-            JPanel gridBulan = panel(new GridLayout(4, 3, 6, 6));
-            for (int i = 0; i < BULAN.length; i++) {
-                final int index = i;
-                TombolDatar b = new TombolDatar(BULAN[i]);
-                b.setName("pilihBulan-" + i);
-                b.addActionListener(e -> {
-                    halaman.set(Calendar.MONTH, index);
-                    ubahMode("hari");
-                });
-                daftarBulan[i] = b;
-                gridBulan.add(b);
-            }
-            isi.add(gridBulan, "bulan");
-            JPanel gridTahun = panel(new GridLayout(4, 3, 6, 6));
-            for (int i = 0; i < daftarTahun.length; i++) {
-                final int index = i;
-                TombolDatar b = new TombolDatar("");
-                b.addActionListener(e -> {
-                    halaman.set(Calendar.YEAR, awalTahun + index);
-                    ubahMode("bulan");
-                });
-                daftarTahun[i] = b;
-                gridTahun.add(b);
-            }
-            isi.add(gridTahun, "tahun");
-            add(isi, BorderLayout.CENTER);
-            ringkasan.setFont(new Font("Tahoma", Font.PLAIN, 11));
-            ringkasan.setForeground(new Color(0x666666));
-            ringkasan.setBorder(BorderFactory.createEmptyBorder(2, 2, 0, 0));
+            kalender.add(namaHari, BorderLayout.NORTH);
+            kalender.add(gridHari, BorderLayout.CENTER);
+            add(kalender, BorderLayout.CENTER);
             barisJam.setOpaque(false);
             JLabel labelJam = new JLabel("Waktu");
-            labelJam.setFont(new Font("Tahoma", Font.PLAIN, 12)); labelJam.setForeground(ComboBox.TEKS);
+            labelJam.setFont(FONT_KALENDER); labelJam.setForeground(ComboBox.TEKS);
             barisJam.add(labelJam, BorderLayout.WEST);
             jam.setName("jamKalender"); jam.setPreferredSize(new Dimension(108, 28)); gayaSpinner(jam);
             barisJam.add(jam, BorderLayout.EAST);
@@ -479,14 +525,7 @@ public final class Tanggal extends JDateTimePicker {
                     owner.setDate(value.getTime());
                 }
             });
-            TombolDatar today = new TombolDatar("Hari ini"); today.setName("hariIniKalender");
-            today.addActionListener(e -> hariIni());
-            JPanel tombol = panel(new BorderLayout());
-            tombol.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
-            tombol.add(today, BorderLayout.WEST);
-            JPanel bawah = panel(new BorderLayout(0, 8));
-            bawah.add(ringkasan, BorderLayout.NORTH); bawah.add(barisJam, BorderLayout.CENTER); bawah.add(tombol, BorderLayout.SOUTH);
-            add(bawah, BorderLayout.SOUTH);
+            add(barisJam, BorderLayout.SOUTH);
             sinkronkan();
         }
 
@@ -494,8 +533,21 @@ public final class Tanggal extends JDateTimePicker {
             JPanel p = new JPanel(layout); p.setOpaque(false); return p;
         }
 
+        private static JPanel kontrol(String title, JComponent value, JButton up, JButton down, int width) {
+            JLabel label = new JLabel(title); label.setFont(FONT_PERIODE); label.setForeground(new Color(0x6B7280));
+            label.setLabelFor(value);
+            JPanel buttons = panel(new GridLayout(1, 2, 4, 0)); buttons.add(up); buttons.add(down);
+            JPanel field = panel(new BorderLayout(6, 0));
+            // Area klik tetap lega meskipun teks dan panah tidak memakai kotak.
+            field.setBorder(BorderFactory.createEmptyBorder(2, 0, 2, 0));
+            field.add(value, BorderLayout.CENTER); field.add(buttons, BorderLayout.EAST);
+            field.setPreferredSize(new Dimension(width, 30));
+            JPanel group = panel(new BorderLayout(0, 5)); group.add(label, BorderLayout.NORTH);
+            group.add(field, BorderLayout.CENTER); return group;
+        }
+
         private static void gayaSpinner(JSpinner spinner) {
-            spinner.setFont(new Font("Tahoma", Font.PLAIN, 12));
+            spinner.setFont(FONT_KALENDER);
             spinner.setBackground(Color.WHITE);
             if (spinner.getEditor() instanceof JSpinner.DefaultEditor) {
                 JFormattedTextField field = ((JSpinner.DefaultEditor) spinner.getEditor()).getTextField();
@@ -524,9 +576,6 @@ public final class Tanggal extends JDateTimePicker {
             sinkron = true;
             try {
                 pilihan.setTime(value); halaman.setTime(value); halaman.set(Calendar.DAY_OF_MONTH, 1);
-                mode = "hari";
-                awalTahun = awalDeret(halaman.get(Calendar.YEAR));
-                ((CardLayout) isi.getLayout()).show(isi, mode);
                 denganJam = adaToken(pattern, "HhKkmsS");
                 jam.setEditor(new JSpinner.DateEditor(jam, adaToken(pattern, "sS") ? "HH:mm:ss" : "HH:mm"));
                 gayaSpinner(jam); jam.setValue(value); barisJam.setVisible(denganJam);
@@ -547,84 +596,81 @@ public final class Tanggal extends JDateTimePicker {
             return false;
         }
 
-        private static int awalDeret(int year) {
-            return Math.max(1, Math.min(9988, (year / 10) * 10));
+        private void ubahPeriode(int field, int amount) {
+            if (owner.isEnabled() && validasiTahun()) geser(field, amount);
         }
 
-        void ubahMode(String nextMode) {
-            if ("tahun".equals(nextMode) && !"tahun".equals(mode)) {
-                awalTahun = awalDeret(halaman.get(Calendar.YEAR));
+        private boolean validasiTahun() {
+            try { tahun.commitEdit(); return true; }
+            catch (java.text.ParseException ex) {
+                tahun.requestFocusInWindow(); tahun.selectAll(); return false;
             }
-            mode = nextMode;
-            ((CardLayout) isi.getLayout()).show(isi, mode);
-            gambarHari();
         }
 
-        void navigasi(int amount) {
-            if ("tahun".equals(mode)) {
-                awalTahun = Math.max(1, Math.min(9988, awalTahun + amount * 12));
-            } else {
-                int field = "bulan".equals(mode) ? Calendar.YEAR : Calendar.MONTH;
-                Calendar value = (Calendar) halaman.clone();
-                value.add(field, amount);
-                if (value.get(Calendar.ERA) != 1 || value.get(Calendar.YEAR) > 9999) return;
-                halaman.setTime(value.getTime());
-            }
-            gambarHari();
+        private void pilihTahun(int year) {
+            if (!owner.isEnabled() || year < 1 || year > 9999 || year == halaman.get(Calendar.YEAR)) return;
+            Calendar changed = (Calendar) pilihan.clone();
+            changed.set(Calendar.DAY_OF_MONTH, 1);
+            changed.set(Calendar.YEAR, year); changed.set(Calendar.MONTH, halaman.get(Calendar.MONTH));
+            terapkanPeriode(changed);
         }
 
         void geser(int field, int amount) {
+            if (!owner.isEnabled()) return;
             Calendar changed = (Calendar) pilihan.clone(); changed.add(field, amount);
             if (changed.get(Calendar.ERA) != 1 || changed.get(Calendar.YEAR) > 9999) return;
+            if (field == Calendar.MONTH || field == Calendar.YEAR) {
+                terapkanPeriode(changed); return;
+            }
             pilihan.setTime(changed.getTime()); halaman.setTime(pilihan.getTime());
             halaman.set(Calendar.DAY_OF_MONTH, 1); gambarHari();
         }
 
-        void hariIni() {
-            Calendar now = Calendar.getInstance();
-            // Pilih hari ini tanpa mereset jam pemeriksaan yang sudah ada.
-            pilihan.set(Calendar.DAY_OF_MONTH, 1); pilihan.set(Calendar.YEAR, now.get(Calendar.YEAR));
-            pilihan.set(Calendar.MONTH, now.get(Calendar.MONTH)); pilihan.set(Calendar.DAY_OF_MONTH, now.get(Calendar.DAY_OF_MONTH));
-            halaman.setTime(pilihan.getTime()); halaman.set(Calendar.DAY_OF_MONTH, 1); gambarHari();
-            terapkan();
+        private static void aturHariPeriode(Calendar target, int hari) {
+            target.set(Calendar.DAY_OF_MONTH, 1);
+            target.set(Calendar.DAY_OF_MONTH, Math.min(hari, target.getActualMaximum(Calendar.DAY_OF_MONTH)));
+        }
+
+        private void terapkanPeriode(Calendar changed) {
+            // Tanpa memilih hari, gunakan nomor hari ini pada bulan/tahun tujuan.
+            aturHariPeriode(changed, Calendar.getInstance().get(Calendar.DAY_OF_MONTH));
+            pilihan.setTime(changed.getTime()); halaman.setTime(changed.getTime());
+            halaman.set(Calendar.DAY_OF_MONTH, 1); gambarHari();
+            // setDate menyelaraskan nilai, teks editor, model, dan event milik form.
+            owner.setDate(gabungkanJam().getTime()); owner.repaint();
         }
 
         private void gambarHari() {
             bulan.setText(BULAN[halaman.get(Calendar.MONTH)]);
-            for (int i = 0; i < daftarBulan.length; i++) {
-                daftarBulan[i].utama = i == halaman.get(Calendar.MONTH);
-                daftarBulan[i].repaint();
-            }
-            boolean deretTahun = "tahun".equals(mode);
-            tahun.setText(deretTahun ? awalTahun + "-" + (awalTahun + 11)
-                    : Integer.toString(halaman.get(Calendar.YEAR)));
-            tahun.panahBawah = !deretTahun;
-            tahun.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, deretTahun ? 6 : 21));
-            for (int i = 0; i < daftarTahun.length; i++) {
-                int year = awalTahun + i;
-                daftarTahun[i].setText(Integer.toString(year));
-                daftarTahun[i].setName("pilihTahun-" + year);
-                daftarTahun[i].utama = year == halaman.get(Calendar.YEAR);
-                daftarTahun[i].repaint();
-            }
-            String periode = deretTahun ? "12 tahun" : "bulan".equals(mode) ? "Tahun" : "Bulan";
-            prev.setToolTipText(periode + " sebelumnya"); next.setToolTipText(periode + " berikutnya");
+            boolean old = sinkron; sinkron = true;
+            try { tahun.setValue(halaman.get(Calendar.YEAR)); }
+            finally { sinkron = old; }
+            int year = halaman.get(Calendar.YEAR), month = halaman.get(Calendar.MONTH);
+            bulanNaik.setEnabled(owner.isEnabled() && (year < 9999 || month < Calendar.DECEMBER));
+            bulanTurun.setEnabled(owner.isEnabled() && (year > 1 || month > Calendar.JANUARY));
+            tahunNaik.setEnabled(owner.isEnabled() && year < 9999);
+            tahunTurun.setEnabled(owner.isEnabled() && year > 1);
+            bulanSebelumnya.setEnabled(bulanTurun.isEnabled());
+            bulanBerikutnya.setEnabled(bulanNaik.isEnabled());
             Calendar first = (Calendar) halaman.clone(); first.set(Calendar.DAY_OF_MONTH, 1);
-            first.add(Calendar.DAY_OF_MONTH, -(first.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY));
+            int offset = Math.floorMod(first.get(Calendar.DAY_OF_WEEK) - Calendar.MONDAY, 7);
+            // Enam baris selalu tersedia agar ukuran dan posisi popup tidak berubah.
+            first.add(Calendar.DAY_OF_MONTH, -offset);
             Calendar today = Calendar.getInstance();
             for (TombolHari b : hari) {
                 b.tanggal = (Calendar) first.clone(); b.setText(Integer.toString(first.get(Calendar.DAY_OF_MONTH)));
                 b.setName(String.format(Locale.ROOT, "hari-%04d-%02d-%02d", first.get(Calendar.YEAR),
                         first.get(Calendar.MONTH) + 1, first.get(Calendar.DAY_OF_MONTH)));
-                b.terpilih = samaHari(first, pilihan); b.hariIni = samaHari(first, today);
                 b.luarBulan = first.get(Calendar.MONTH) != halaman.get(Calendar.MONTH);
-                b.setEnabled(first.get(Calendar.ERA) == 1 && first.get(Calendar.YEAR) <= 9999);
+                b.terpilih = !b.luarBulan && samaHari(first, pilihan);
+                b.hariIni = !b.luarBulan && samaHari(first, today);
+                if (b.luarBulan) b.setText("");
+                b.setEnabled(!b.luarBulan && owner.isEnabled() && first.get(Calendar.ERA) == 1 && first.get(Calendar.YEAR) <= 9999);
                 b.setToolTipText(new SimpleDateFormat("EEEE, d MMMM yyyy", INDONESIA).format(first.getTime()));
                 b.repaint(); first.add(Calendar.DAY_OF_MONTH, 1);
             }
-            ringkasan.setText(deretTahun ? "Pilih tahun " + awalTahun + " - " + (awalTahun + 11)
-                    : "bulan".equals(mode) ? "Pilih bulan pada tahun " + halaman.get(Calendar.YEAR)
-                    : new SimpleDateFormat("EEEE, d MMMM yyyy", INDONESIA).format(pilihan.getTime()));
+            getAccessibleContext().setAccessibleDescription(
+                    new SimpleDateFormat("EEEE, d MMMM yyyy", INDONESIA).format(pilihan.getTime()));
         }
 
         private static boolean samaHari(Calendar a, Calendar b) {
@@ -643,7 +689,7 @@ public final class Tanggal extends JDateTimePicker {
         }
 
         void terapkan() {
-            if (!owner.isEnabled()) return;
+            if (!owner.isEnabled() || !validasiTahun()) return;
             if (denganJam) {
                 sinkron = true;
                 try { jam.commitEdit(); }
@@ -651,6 +697,71 @@ public final class Tanggal extends JDateTimePicker {
                 finally { sinkron = false; }
             }
             owner.setDate(gabungkanJam().getTime()); owner.setPopupVisible(false); owner.repaint();
+        }
+    }
+
+    /** Tahun boleh diketik langsung; border native dihilangkan agar tidak bertumpuk. */
+    private static class FieldTahun extends JFormattedTextField {
+        private static final long serialVersionUID = 1L;
+        FieldTahun() {
+            java.text.DecimalFormat format = new java.text.DecimalFormat("0");
+            format.setGroupingUsed(false);
+            javax.swing.text.NumberFormatter number = new javax.swing.text.NumberFormatter(format);
+            number.setValueClass(Integer.class); number.setMinimum(1); number.setMaximum(9999);
+            number.setAllowsInvalid(true);
+            setFormatterFactory(new javax.swing.text.DefaultFormatterFactory(number));
+            setFocusLostBehavior(JFormattedTextField.COMMIT_OR_REVERT);
+            setHorizontalAlignment(SwingConstants.LEFT); setColumns(4);
+            setBackground(Color.WHITE); setForeground(ComboBox.TEKS);
+            setOpaque(false);
+            setSelectionColor(ComboBox.PILIH_BG); setSelectedTextColor(ComboBox.PILIH_FG);
+            getAccessibleContext().setAccessibleName("Tahun kalender");
+        }
+        @Override public void updateUI() {
+            setUI(new BasicFormattedTextFieldUI()); setBorder(BorderFactory.createEmptyBorder()); setOpaque(false);
+        }
+    }
+
+    /** Panah vertikal ditata berdampingan; tanpa timer atau thread tambahan. */
+    private static class TombolPeriode extends JButton {
+        private static final long serialVersionUID = 1L;
+        private final boolean naik;
+        private final boolean mendatar;
+        TombolPeriode(boolean naik) { this(naik, false); }
+        TombolPeriode(boolean naik, boolean mendatar) {
+            this.naik = naik; this.mendatar = mendatar;
+            setPreferredSize(new Dimension(20, 26)); setMinimumSize(new Dimension(20, 26));
+            setBorder(BorderFactory.createEmptyBorder()); setBorderPainted(false); setContentAreaFilled(false);
+            setFocusPainted(false); setOpaque(false); setRolloverEnabled(true);
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "tekanPeriode");
+            getActionMap().put("tekanPeriode", new AbstractAction() {
+                @Override public void actionPerformed(ActionEvent e) { doClick(); }
+            });
+        }
+        @Override public void setToolTipText(String text) {
+            super.setToolTipText(text); getAccessibleContext().setAccessibleName(text);
+        }
+        @Override protected void paintComponent(Graphics graphics) {
+            Graphics2D g = (Graphics2D) graphics.create();
+            try {
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                // Hover/fokus cukup mengubah warna panah, tanpa kotak atau latar.
+                g.setColor(!isEnabled() ? new Color(0xB8B8B8) : isFocusOwner()
+                        ? new Color(0x2563EB) : getModel().isRollover() || getModel().isPressed()
+                        ? new Color(0x374151) : new Color(0x6B7280));
+                g.setStroke(new BasicStroke(1.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                float x = getWidth() / 2f, y = getHeight() / 2f + (getModel().isPressed() ? 1 : 0), sign = naik ? -1 : 1;
+                Path2D arrow = new Path2D.Float();
+                if (mendatar) {
+                    arrow.moveTo(x + sign * 2, y - 4); arrow.lineTo(x - sign * 2, y);
+                    arrow.lineTo(x + sign * 2, y + 4);
+                } else {
+                    arrow.moveTo(x - 4, y - sign * 2); arrow.lineTo(x, y + sign * 2);
+                    arrow.lineTo(x + 4, y - sign * 2);
+                }
+                g.draw(arrow);
+            } finally { g.dispose(); }
         }
     }
 
@@ -793,10 +904,9 @@ public final class Tanggal extends JDateTimePicker {
     private static class TombolDatar extends JButton {
         private static final long serialVersionUID = 1L;
         boolean utama;
-        boolean panahBawah;
         protected Color warnaUtama() { return new Color(0x555555); }
         TombolDatar(String text) {
-            super(text); setFont(new Font("Tahoma", Font.PLAIN, 12)); setForeground(ComboBox.TEKS);
+            super(text); setFont(FONT_KALENDER); setForeground(ComboBox.TEKS);
             setBorder(BorderFactory.createEmptyBorder(6, 9, 6, 9)); setContentAreaFilled(false);
             setFocusPainted(false); setRolloverEnabled(true); setOpaque(false);
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
@@ -808,43 +918,12 @@ public final class Tanggal extends JDateTimePicker {
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 g2.setColor(utama ? warnaUtama()
                         : getModel().isRollover() || getModel().isPressed() ? new Color(0xEEEEEE) : Color.WHITE);
-                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 8, 8);
+                int sisi = Math.min(getWidth(), getHeight());
+                g2.fillRoundRect((getWidth() - sisi) / 2, (getHeight() - sisi) / 2, sisi, sisi, 8, 8);
             } finally { g2.dispose(); }
             setForeground(utama ? Color.WHITE : ComboBox.TEKS);
             super.paintComponent(g);
-            if (panahBawah) {
-                Graphics2D icon = (Graphics2D) g.create();
-                try {
-                    icon.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                    icon.setColor(utama ? Color.WHITE : new Color(0x666666));
-                    icon.setStroke(new BasicStroke(1.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                    float x = getWidth() - 12, y = getHeight() / 2f;
-                    Path2D chevron = new Path2D.Float();
-                    chevron.moveTo(x - 3, y - 1.5f); chevron.lineTo(x, y + 1.5f); chevron.lineTo(x + 3, y - 1.5f);
-                    icon.draw(chevron);
-                } finally { icon.dispose(); }
-            }
-        }
-    }
 
-    /** Ikon vektor tidak bergantung pada ketersediaan glyph font di Windows. */
-    private static class TombolArah extends TombolDatar {
-        private static final long serialVersionUID = 1L;
-        private final int arah;
-        TombolArah(int arah) { super(""); this.arah = arah; }
-        @Override
-        protected void paintComponent(Graphics g) {
-            super.paintComponent(g);
-            Graphics2D g2 = (Graphics2D) g.create();
-            try {
-                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g2.setColor(ComboBox.TEKS);
-                g2.setStroke(new BasicStroke(1.7f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                float x = getWidth() / 2f, y = getHeight() / 2f;
-                Path2D p = new Path2D.Float();
-                p.moveTo(x - arah * 2, y - 4); p.lineTo(x + arah * 2, y); p.lineTo(x - arah * 2, y + 4);
-                g2.draw(p);
-            } finally { g2.dispose(); }
         }
     }
 
@@ -854,7 +933,7 @@ public final class Tanggal extends JDateTimePicker {
         boolean terpilih, hariIni, luarBulan;
         TombolHari() { super(""); setBorder(BorderFactory.createEmptyBorder(4, 1, 4, 1)); }
         @Override
-        protected Color warnaUtama() { return new Color(0x1976D2); }
+        protected Color warnaUtama() { return new Color(0x2563EB); }
         @Override
         protected void paintComponent(Graphics g) {
             utama = terpilih; super.paintComponent(g);
@@ -862,7 +941,10 @@ public final class Tanggal extends JDateTimePicker {
                 Graphics2D g2 = (Graphics2D) g.create();
                 try {
                     g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                    g2.setColor(new Color(0xAAAAAA)); g2.drawRoundRect(1, 1, getWidth() - 3, getHeight() - 3, 8, 8);
+                    int sisi = Math.min(getWidth(), getHeight());
+                    g2.setColor(new Color(0xAAAAAA));
+                    g2.drawRoundRect((getWidth() - sisi) / 2 + 1, (getHeight() - sisi) / 2 + 1,
+                            sisi - 3, sisi - 3, 8, 8);
                 } finally { g2.dispose(); }
             }
         }
