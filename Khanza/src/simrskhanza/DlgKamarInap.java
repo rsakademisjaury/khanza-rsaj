@@ -264,6 +264,8 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import permintaan.DlgPermintaanEcho;
 import rekammedis.CustomFormSGAMalnutrisi;
+import rekammedis.FormulirKFRProtokolTerapi;
+import rekammedis.LembarProgramTerapiKFR;
 import rekammedis.RMHasilPemeriksaanDoppler;
 import rekammedis.RMHasilPemeriksaanEcho;
 import rekammedis.RMRiwayatPerawatan;
@@ -769,6 +771,7 @@ import rekammedis.RMRiwayatPerawatan;
      public DlgKamarInap(java.awt.Frame parent, boolean modal) {
          super(parent, modal);
          initComponents();
+         initMenuKFRRanap();
          // RSAJ: pintu masuk terpisah; handler surat dan SKDP lama tetap dipakai.
          javax.swing.JMenuItem lepasRawatMandiri = new javax.swing.JMenuItem("Surat Lepas Rawat");
          lepasRawatMandiri.setFont(new java.awt.Font("Segoe UI", 0, 12));
@@ -17796,6 +17799,64 @@ import rekammedis.RMRiwayatPerawatan;
      private void BtnHasilRadActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BtnHasilRadActionPerformed
          bukaDlgHasilPenunjang(DlgHasilPenunjang.JENIS_RAD);
      }//GEN-LAST:event_BtnHasilRadActionPerformed
+
+     // Menu runtime mengikuti pemanggilan KFR di DlgKasirRalan.
+     private void initMenuKFRRanap() {
+         javax.swing.JMenuItem formulirKFR = new javax.swing.JMenuItem();
+         formulirKFR.setBackground(new java.awt.Color(255, 255, 254));
+         formulirKFR.setFont(new java.awt.Font("Segoe UI", 1, 12));
+         formulirKFR.setForeground(new java.awt.Color(50, 50, 50));
+         formulirKFR.setIcon(ICON_CATEGORY);
+         formulirKFR.setText("Formulir KFR Terapi");
+         formulirKFR.setHorizontalAlignment(javax.swing.SwingConstants.LEFT);
+         formulirKFR.setHorizontalTextPosition(javax.swing.SwingConstants.RIGHT);
+         formulirKFR.setName("MnFormulirKFR");
+         formulirKFR.setPreferredSize(new java.awt.Dimension(220, 26));
+         formulirKFR.addActionListener(evt -> bukaFormKFRRanap(false));
+         MnTindakan.add(formulirKFR);
+
+         javax.swing.JMenuItem lembarKFR = new javax.swing.JMenuItem();
+         lembarKFR.setBackground(formulirKFR.getBackground());
+         lembarKFR.setFont(formulirKFR.getFont());
+         lembarKFR.setForeground(formulirKFR.getForeground());
+         lembarKFR.setIcon(ICON_CATEGORY);
+         lembarKFR.setText("Lembar Program Terapi");
+         lembarKFR.setHorizontalAlignment(javax.swing.SwingConstants.LEFT);
+         lembarKFR.setHorizontalTextPosition(javax.swing.SwingConstants.RIGHT);
+         lembarKFR.setName("MnLembarKFR");
+         lembarKFR.setPreferredSize(new java.awt.Dimension(220, 26));
+         lembarKFR.addActionListener(evt -> bukaFormKFRRanap(true));
+         MnTindakan.add(lembarKFR);
+     }
+
+     private void bukaFormKFRRanap(boolean lembarProgram) {
+         String noRawat = getNoRawatBerkasTerpilih();
+         if (noRawat.trim().isEmpty()) {
+             JOptionPane.showMessageDialog(this, "Maaf, silahkan pilih dulu data pasien...!!!");
+             TCari.requestFocus();
+             return;
+         }
+         Date tanggal = R2.isSelected() ? DTPCari2.getDate()
+                 : R3.isSelected() ? DTPCari4.getDate() : new Date();
+         this.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+         try {
+             if (lembarProgram) {
+                 LembarProgramTerapiKFR terapi = new LembarProgramTerapiKFR(null, false);
+                 terapi.setSize(internalFrame1.getWidth()-20, internalFrame1.getHeight()-20);
+                 terapi.setLocationRelativeTo(internalFrame1);
+                 terapi.setNoRm(noRawat, tanggal);
+                 terapi.setVisible(true);
+             } else {
+                 FormulirKFRProtokolTerapi terapi = new FormulirKFRProtokolTerapi(null, false);
+                 terapi.setSize(internalFrame1.getWidth()-20, internalFrame1.getHeight()-20);
+                 terapi.setLocationRelativeTo(internalFrame1);
+                 terapi.setNoRm(noRawat, tanggal);
+                 terapi.setVisible(true);
+             }
+         } finally {
+             this.setCursor(Cursor.getDefaultCursor());
+         }
+     }
 
      private String getNoRawatBerkasTerpilih() {
          String noRawatTerpilih = "";
