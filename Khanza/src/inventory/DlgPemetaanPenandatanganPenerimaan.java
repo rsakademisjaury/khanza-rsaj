@@ -61,7 +61,7 @@ public final class DlgPemetaanPenandatanganPenerimaan extends JDialog {
         };
         form.header.addMouseListener(drag); form.header.addMouseMotionListener(drag);
         Rectangle usable = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
-        setSize(Math.min(820, usable.width - 24), Math.min(960, usable.height - 24));
+        setSize(Math.min(1160, usable.width - 32), Math.min(580, usable.height - 32));
         setLocationRelativeTo(owner);
         load();
     }
@@ -116,8 +116,8 @@ public final class DlgPemetaanPenandatanganPenerimaan extends JDialog {
     private void showFailure(Throwable e) {
         String message = e == null ? "Proses database gagal." : e.getMessage();
         if (message == null) message = "Proses database gagal.";
-        if (message.contains("rsaj_penerimaan_penandatangan"))
-            message = "Tabel pemetaan belum siap. Jalankan SQL instalasi rsaj_penerimaan_penandatangan, lalu Muat Ulang.";
+        if (message.contains("rsaj_penerimaan_penandatangan") || message.contains("nama_manual_"))
+            message = "Tabel pemetaan belum siap. Jalankan SQL upgrade rsaj_penerimaan_penandatangan_r2, lalu Muat Ulang.";
         JOptionPane.showMessageDialog(this, message, "Pemetaan belum dapat diproses", JOptionPane.WARNING_MESSAGE);
     }
 
@@ -152,12 +152,12 @@ final class PemetaanPanel extends JPanel {
     private String currentProfile;
 
     PemetaanPanel(String report, String initialProfile) {
-        super(new BorderLayout(0, 16));
-        setBackground(Color.WHITE); setBorder(BorderFactory.createCompoundBorder(new SoftBorder(12, LINE), new EmptyBorder(20, 24, 20, 24)));
+        super(new BorderLayout(0, 12));
+        setBackground(Color.WHITE); setBorder(BorderFactory.createCompoundBorder(new SoftBorder(12, LINE), new EmptyBorder(16, 20, 16, 20)));
         currentProfile = initialProfile;
         drafts.put(PenerimaanPenandatanganStore.LAB, PenerimaanPenandatanganStore.defaults(PenerimaanPenandatanganStore.LAB));
         drafts.put(PenerimaanPenandatanganStore.FARMASI, PenerimaanPenandatanganStore.defaults(PenerimaanPenandatanganStore.FARMASI));
-        JPanel top = transparent(new BorderLayout(0, 16));
+        JPanel top = transparent(new BorderLayout(0, 12));
         header.setOpaque(false);
         JPanel headings = transparent(new GridLayout(2, 1, 0, 3));
         JLabel title = label("Pemetaan Penandatangan", INK); title.setFont(BODY.deriveFont(Font.BOLD, 21f));
@@ -166,33 +166,34 @@ final class PemetaanPanel extends JPanel {
         close.setPreferredSize(new Dimension(30, 30)); close.setBorder(new EmptyBorder(0, 0, 0, 0)); close.setFont(BODY.deriveFont(22f)); close.setToolTipText("Tutup");
         JPanel closeBox = transparent(new FlowLayout(FlowLayout.RIGHT, 0, 0)); closeBox.add(close);
         header.add(closeBox, BorderLayout.EAST); top.add(header, BorderLayout.NORTH);
-        JPanel meta = transparent(new GridLayout(1, 2, 20, 0));
+        JPanel meta = transparent(new GridBagLayout());
         styleCombo(profile); profile.setSelectedItem(initialProfile);
-        meta.add(fieldBlock("Profil", profile));
+        profile.setPreferredSize(new Dimension(260, 30));
+        GridBagConstraints mg = new GridBagConstraints(); mg.gridx = 0; mg.anchor = GridBagConstraints.WEST;
+        mg.fill = GridBagConstraints.HORIZONTAL; meta.add(fieldBlock("Profil", profile), mg);
         ModernField reportField = new ModernField(50); reportField.setText(report); reportField.setEditable(false); reportField.setBackground(BACK);
-        meta.add(fieldBlock("Cetakan", reportField));
+        reportField.setPreferredSize(new Dimension(180, 30));
+        mg.gridx = 1; mg.insets = new Insets(0, 20, 0, 0); meta.add(fieldBlock("Cetakan", reportField), mg);
+        mg.gridx = 2; mg.weightx = 1; meta.add(Box.createHorizontalGlue(), mg);
         top.add(meta, BorderLayout.CENTER);
         JLabel info = label("Pemetaan terakhir dimuat sesuai pengguna dan profil.", new Color(30, 64, 175));
-        info.setOpaque(true); info.setBackground(PALE_BLUE); info.setBorder(new EmptyBorder(10, 12, 10, 12));
+        info.setOpaque(true); info.setBackground(PALE_BLUE); info.setBorder(new EmptyBorder(8, 12, 8, 12));
         top.add(info, BorderLayout.SOUTH); add(top, BorderLayout.NORTH);
 
-        JPanel body = transparent(new GridBagLayout());
+        JPanel body = transparent(new BorderLayout(0, 12));
+        JPanel cards = transparent(new GridLayout(1, 3, 16, 0));
         String[] titles = {"Kabid Penunjang Medis", "Kepala Instalasi", "Wadir Medis & Keperawatan"};
         String[] positions = {"Kiri atas", "Kanan atas", "Tengah bawah"};
-        GridBagConstraints g = new GridBagConstraints(); g.gridx = 0; g.weightx = 1; g.fill = GridBagConstraints.HORIZONTAL;
         for (int i = 0; i < 3; i++) {
             rows[i] = new OfficerRow(i + 1, titles[i], positions[i], this::changed);
-            g.gridy = i; g.insets = new Insets(0, 0, 16, 0); body.add(rows[i], g);
+            cards.add(rows[i]);
         }
-        JPanel helpers = transparent(new BorderLayout(4, 4));
-        JLabel hint = label("Pegawai tersedia: WADIR, KABID, KASI, PJ (aktif/cuti)", MUTED); hint.setFont(SMALL);
+        body.add(cards, BorderLayout.NORTH);
+        JPanel helpers = transparent(new GridLayout(2, 1, 0, 4));
+        JLabel hint = label("Ketik minimal 2 karakter untuk saran nama/NIK; nama yang tidak ada dapat diketik manual.", MUTED); hint.setFont(SMALL);
         JLabel hint2 = label("Jabatan dapat disesuaikan untuk Laboratorium atau Farmasi.", MUTED); hint2.setFont(SMALL);
-        helpers.add(hint, BorderLayout.NORTH); helpers.add(hint2, BorderLayout.SOUTH);
-        g.gridy = 3; g.insets = new Insets(0, 0, 0, 0); body.add(helpers, g);
-        g.gridy = 4; g.weighty = 1; g.fill = GridBagConstraints.BOTH; body.add(Box.createVerticalGlue(), g);
-        JScrollPane scroll = new JScrollPane(body); scroll.setBorder(null); scroll.getViewport().setBackground(Color.WHITE);
-        scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER); scroll.getVerticalScrollBar().setUnitIncrement(24); styleScroll(scroll);
-        add(scroll, BorderLayout.CENTER);
+        helpers.add(hint); helpers.add(hint2); body.add(helpers, BorderLayout.SOUTH);
+        add(body, BorderLayout.CENTER);
 
         JPanel footer = transparent(new BorderLayout(0, 10));
         footer.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, LINE), new EmptyBorder(12, 0, 0, 0)));
@@ -229,24 +230,27 @@ final class PemetaanPanel extends JPanel {
     }
     boolean complete() {
         if (!ready || loading) return false;
-        for (OfficerRow row : rows) if (row.title.getText().trim().isEmpty() || row.name.chosen == null) return false;
+        for (OfficerRow row : rows) if (row.title.getText().trim().isEmpty() || row.name.getText().trim().isEmpty()) return false;
         return true;
     }
     Mapping mapping() {
-        String[] titles = new String[3]; Pegawai[] chosen = new Pegawai[3];
-        for (int i = 0; i < 3; i++) { titles[i] = rows[i].title.getText().trim(); chosen[i] = rows[i].name.chosen; }
-        return new Mapping(currentProfile, titles, chosen);
+        String[] titles = new String[3], manual = new String[3]; Pegawai[] chosen = new Pegawai[3];
+        for (int i = 0; i < 3; i++) {
+            titles[i] = rows[i].title.getText().trim(); chosen[i] = rows[i].name.chosen;
+            manual[i] = chosen[i] == null ? rows[i].name.getText().trim() : "";
+        }
+        return new Mapping(currentProfile, titles, chosen, manual);
     }
     private void showMapping(Mapping m) {
         changing = true;
-        for (int i = 0; i < 3; i++) { rows[i].title.setText(m.jabatan(i)); rows[i].name.choose(m.pegawai(i)); }
+        for (int i = 0; i < 3; i++) { rows[i].title.setText(m.jabatan(i)); rows[i].name.restore(m.pegawai(i), m.manual(i)); }
         changing = false; changed();
     }
     private void changed() {
         if (changing || loading) return;
         save.setEnabled(complete());
         if (ready) status.setText(complete() ? "Pemetaan lengkap. Simpan & Cetak untuk melanjutkan."
-                : "Lengkapi 3 jabatan dan pilih nama pejabat dari daftar saran.");
+                : "Lengkapi 3 jabatan dan nama pejabat (dari daftar atau manual).");
     }
     boolean hideSuggestions() {
         boolean visible = false;
@@ -256,8 +260,9 @@ final class PemetaanPanel extends JPanel {
     void stopTimers() { for (OfficerRow row : rows) row.name.timer.stop(); }
 
     private static String fontFamily() {
-        for (String family : GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames())
-            if ("Segoe UI".equalsIgnoreCase(family)) return family;
+        String[] installed = GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames();
+        for (String wanted : new String[]{"Segoe UI", "DejaVu Sans", "Arial"})
+            for (String family : installed) if (wanted.equalsIgnoreCase(family)) return family;
         return Font.SANS_SERIF;
     }
     @Override public void paint(Graphics g) {
@@ -316,16 +321,18 @@ final class PemetaanPanel extends JPanel {
 
     static final class OfficerRow extends JPanel {
         final ModernField title = new ModernField(150);
-        final JLabel identity = label("Ketik minimal 2 karakter nama atau NIK.", MUTED);
+        final JLabel identity = label("Pilih saran atau ketik nama manual.", MUTED);
         final AutoField name;
         OfficerRow(int index, String heading, String position, Runnable changed) {
             super(new GridBagLayout()); setBackground(Color.WHITE);
-            setBorder(BorderFactory.createCompoundBorder(new SoftBorder(10, LINE), new EmptyBorder(14, 16, 14, 16)));
+            setBorder(BorderFactory.createCompoundBorder(new SoftBorder(10, LINE), new EmptyBorder(12, 12, 12, 12)));
             JPanel h = transparent(new BorderLayout(10, 0));
             JLabel number = label(String.format("%02d", index), BLUE); number.setFont(BOLD);
             h.add(number, BorderLayout.WEST);
-            JLabel titleLabel = label(heading, INK); titleLabel.setFont(BOLD); h.add(titleLabel, BorderLayout.CENTER);
-            JLabel pos = label(position, MUTED); pos.setFont(SMALL); h.add(pos, BorderLayout.EAST);
+            JLabel titleLabel = label(heading, INK); titleLabel.setFont(BOLD); titleLabel.setToolTipText(heading);
+            JLabel pos = label("Posisi cetak: " + position.toLowerCase(Locale.ROOT), MUTED); pos.setFont(SMALL);
+            JPanel captions = transparent(new GridLayout(2, 1, 0, 3)); captions.add(titleLabel); captions.add(pos);
+            h.add(captions, BorderLayout.CENTER);
             identity.setFont(SMALL);
             name = new AutoField(identity, changed);
             GridBagConstraints g = new GridBagConstraints();
@@ -354,8 +361,8 @@ final class PemetaanPanel extends JPanel {
         private boolean setting;
 
         AutoField(JLabel identity, Runnable changed) {
-            super(100); this.identity = identity; this.changed = changed;
-            setToolTipText("Ketik minimal 2 karakter nama/NIK; pilih saran dengan klik atau panah lalu Enter.");
+            super(150); this.identity = identity; this.changed = changed;
+            setToolTipText("Ketik nama manual atau pilih saran nama/NIK dengan klik/panah lalu Enter.");
             popup.setLayout(new BorderLayout()); popup.setBorder(new SoftBorder(8, LINE));
             popup.setBackground(Color.WHITE); popup.setFocusable(false);
             feedback.setFont(SMALL); feedback.setBorder(new EmptyBorder(7, 10, 6, 10)); popup.add(feedback, BorderLayout.NORTH);
@@ -370,13 +377,13 @@ final class PemetaanPanel extends JPanel {
             timer = new Timer(160, e -> suggest()); timer.setRepeats(false);
             getDocument().addDocumentListener(listener(() -> {
                 if (setting) return;
-                chosen = null; identity.setForeground(MUTED); identity.setText("Pilih nama dari daftar saran."); changed.run();
+                chosen = null; manualHint(); changed.run();
                 popup.setVisible(false);
                 if (getText().trim().length() >= 2 && isEnabled()) timer.restart(); else timer.stop();
             }));
             addFocusListener(new FocusAdapter() {
                 @Override public void focusGained(FocusEvent e) {
-                    SwingUtilities.invokeLater(() -> scrollRectToVisible(new Rectangle(0, -70, getWidth(), getHeight() + 100)));
+                    // Ketiga input selalu terlihat dalam satu baris; tidak perlu scroll dialog.
                 }
                 @Override public void focusLost(FocusEvent e) { timer.stop(); popup.setVisible(false); }
             });
@@ -393,6 +400,7 @@ final class PemetaanPanel extends JPanel {
             bind(KeyEvent.VK_DOWN, () -> move(1)); bind(KeyEvent.VK_UP, () -> move(-1));
             bind(KeyEvent.VK_ENTER, () -> {
                 if (popup.isVisible() && !model.isEmpty()) choose(list.getSelectedValue());
+                else if (popup.isVisible()) { popup.setVisible(false); transferFocus(); }
                 else suggest();
             });
             bind(KeyEvent.VK_ESCAPE, () -> popup.setVisible(false));
@@ -412,25 +420,46 @@ final class PemetaanPanel extends JPanel {
             timer.stop(); popup.setVisible(false); setting = true; chosen = employee;
             setText(employee == null ? "" : employee.nama); setting = false;
             identity.setForeground(employee == null ? MUTED : new Color(21, 128, 61));
-            identity.setText(employee == null ? "Ketik minimal 2 karakter nama atau NIK."
+            identity.setText(employee == null ? "Pilih saran atau ketik nama manual."
                     : employee.nik + "  \u00b7  " + employee.jenjang + "  \u00b7  " + employee.jabatan);
             identity.setToolTipText(employee == null ? null : identity.getText()); changed.run();
+        }
+        void restore(Pegawai employee, String manual) {
+            choose(employee);
+            if (employee == null && manual != null && !manual.trim().isEmpty()) {
+                setting = true; setText(manual.trim()); setting = false;
+                manualHint(); changed.run();
+            }
+        }
+        private void manualHint() {
+            identity.setForeground(MUTED);
+            identity.setText(getText().trim().isEmpty() ? "Pilih saran atau ketik nama manual."
+                    : "Nama manual (tanpa NIK pegawai)");
+            identity.setToolTipText(identity.getText());
         }
         private void suggest() {
             if (!isShowing() || !isFocusOwner() || !isEnabled() || getText().trim().length() < 2) return;
             model.clear(); for (Pegawai p : matches(catalog, getText())) model.addElement(p);
-            feedback.setText(model.isEmpty() ? "Tidak ada pejabat yang cocok." : "Pilih pejabat \u00b7 maksimal 20 saran");
+            feedback.setText(model.isEmpty() ? "Tidak ditemukan; nama ini dapat digunakan manual."
+                    : "Pilih pejabat \u00b7 maksimal 20 saran");
             if (!model.isEmpty()) list.setSelectedIndex(0);
-            scroll.setPreferredSize(new Dimension(Math.max(240, getWidth() - 4), Math.min(6, model.size()) * 42));
-            int popupHeight = feedback.getPreferredSize().height + popup.getComponent(2).getPreferredSize().height
-                    + popup.getInsets().top + popup.getInsets().bottom + Math.min(6, model.size()) * 42;
-            popup.setPopupSize(getWidth(), popupHeight);
             Point screen = getLocationOnScreen();
             Rectangle bounds = getGraphicsConfiguration().getBounds();
             Insets inset = Toolkit.getDefaultToolkit().getScreenInsets(getGraphicsConfiguration());
-            int y = screen.y + getHeight() + popup.getPreferredSize().height > bounds.y + bounds.height - inset.bottom
-                    ? -popup.getPreferredSize().height : getHeight();
-            popup.show(this, 0, y);
+            int bottom = bounds.y + bounds.height - inset.bottom - 6;
+            PemetaanPanel owner = (PemetaanPanel) SwingUtilities.getAncestorOfClass(PemetaanPanel.class, this);
+            // Sisakan tombol Batal/Simpan agar tetap dapat dijangkau saat popup terbuka.
+            if (owner != null && owner.save.isShowing()) bottom = Math.min(bottom, owner.save.getLocationOnScreen().y - 6);
+            int chrome = feedback.getPreferredSize().height + popup.getComponent(2).getPreferredSize().height
+                    + popup.getInsets().top + popup.getInsets().bottom;
+            int room = bottom - screen.y - getHeight();
+            int visibleRows = Math.min(3, model.size());
+            boolean above = room < chrome + (model.isEmpty() ? 0 : 42);
+            if (!above && !model.isEmpty()) visibleRows = Math.min(visibleRows, Math.max(1, (room - chrome) / 42));
+            int popupHeight = chrome + visibleRows * 42;
+            scroll.setPreferredSize(new Dimension(Math.max(180, getWidth() - 4), visibleRows * 42));
+            popup.setPopupSize(getWidth(), popupHeight);
+            popup.show(this, 0, above ? -popupHeight : getHeight());
         }
         private void move(int delta) {
             if (!popup.isVisible()) { suggest(); return; }

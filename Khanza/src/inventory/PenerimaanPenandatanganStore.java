@@ -35,22 +35,33 @@ public final class PenerimaanPenandatanganStore {
         public final String profil;
         private final String[] jabatan;
         private final Pegawai[] pegawai;
+        private final String[] namaManual;
         public Mapping(String profil, String[] jabatan, Pegawai[] pegawai) {
+            this(profil, jabatan, pegawai, new String[3]);
+        }
+        public Mapping(String profil, String[] jabatan, Pegawai[] pegawai, String[] namaManual) {
             checkProfile(profil);
-            if (jabatan == null || pegawai == null || jabatan.length != 3 || pegawai.length != 3)
+            if (jabatan == null || pegawai == null || namaManual == null
+                    || jabatan.length != 3 || pegawai.length != 3 || namaManual.length != 3)
                 throw new IllegalArgumentException("Pemetaan harus berisi tiga pejabat.");
             this.profil = profil;
             this.jabatan = jabatan.clone(); this.pegawai = pegawai.clone();
+            this.namaManual = namaManual.clone();
+            for (int i = 0; i < 3; i++)
+                if (pegawai[i] != null && !manual(i).isEmpty())
+                    throw new IllegalArgumentException("Pilih pegawai atau nama manual, bukan keduanya.");
         }
         public String jabatan(int i) { return clean(jabatan[i]); }
         public Pegawai pegawai(int i) { return pegawai[i]; }
+        public String manual(int i) { return clean(namaManual[i]); }
+        public String nama(int i) { return pegawai[i] == null ? manual(i) : pegawai[i].nama; }
         public Map<String, Object> reportParameters() {
             Map<String, Object> out = new LinkedHashMap<>();
             for (int i = 0; i < 3; i++) {
-                if (pegawai[i] == null || jabatan(i).isEmpty())
+                if (nama(i).isEmpty() || jabatan(i).isEmpty())
                     throw new IllegalStateException("Pemetaan penandatangan belum lengkap.");
                 out.put("ttd_jabatan_" + (i + 1), jabatan(i));
-                out.put("ttd_nama_" + (i + 1), pegawai[i].nama);
+                out.put("ttd_nama_" + (i + 1), nama(i));
             }
             return out;
         }
@@ -93,20 +104,23 @@ public final class PenerimaanPenandatanganStore {
                     }
                 }
             }
-            try (PreparedStatement p = c.prepareStatement("select profil,jabatan_1,nik_1,"
-                    + "jabatan_2,nik_2,jabatan_3,nik_3 from " + TABLE
+            try (PreparedStatement p = c.prepareStatement("select profil,jabatan_1,nik_1,nama_manual_1,"
+                    + "jabatan_2,nik_2,nama_manual_2,jabatan_3,nik_3,nama_manual_3 from " + TABLE
                     + " where kode_user=? order by diubah_pada,profil")) {
                 p.setQueryTimeout(10); p.setString(1, user);
                 try (ResultSet r = p.executeQuery()) {
                     while (r.next()) {
                         String profile = r.getString("profil");
                         if (!LAB.equals(profile) && !FARMASI.equals(profile)) continue;
-                        String[] titles = new String[3]; Pegawai[] chosen = new Pegawai[3];
+                        String[] titles = new String[3], manual = new String[3]; Pegawai[] chosen = new Pegawai[3];
                         for (int i = 0; i < 3; i++) {
                             titles[i] = r.getString("jabatan_" + (i + 1));
-                            chosen[i] = byNik.get(r.getString("nik_" + (i + 1)));
+                            String nik = clean(r.getString("nik_" + (i + 1)));
+                            chosen[i] = byNik.get(nik);
+                            // NIK lama yang tidak valid tetap harus dipetakan ulang, bukan dijadikan nama manual.
+                            manual[i] = nik.isEmpty() ? r.getString("nama_manual_" + (i + 1)) : "";
                         }
-                        mappings.put(profile, new Mapping(profile, titles, chosen));
+                        mappings.put(profile, new Mapping(profile, titles, chosen, manual));
                         preferred = profile;
                     }
                 }
@@ -118,44 +132,54 @@ public final class PenerimaanPenandatanganStore {
     /** Validasi pegawai terkini dan satu upsert atomik, memakai koneksi terpisah dari transaksi SIMRS. */
     public Mapping save(String user, Mapping input) throws SQLException {
         checkUser(user);
+        boolean hasPegawai = false;
         for (int i = 0; i < 3; i++) {
             if (input.jabatan(i).isEmpty() || input.jabatan(i).length() > 150
-                    || input.pegawai(i) == null || input.pegawai(i).nik.isEmpty())
-                throw new SQLException("Lengkapi tiga jabatan (maksimal 150 karakter) dan pilih pegawai dari daftar.");
+                    || input.nama(i).isEmpty() || input.nama(i).length() > 150
+                    || (input.pegawai(i) != null && input.pegawai(i).nik.isEmpty()))
+                throw new SQLException("Lengkapi tiga jabatan dan nama pejabat, masing-masing maksimal 150 karakter.");
+            hasPegawai |= input.pegawai(i) != null;
         }
         try (Connection c = connections.open()) {
             c.setAutoCommit(false);
             try {
                 Map<String, Pegawai> current = new LinkedHashMap<>();
-                try (PreparedStatement p = c.prepareStatement(OFFICERS
+                if (hasPegawai) try (PreparedStatement p = c.prepareStatement(OFFICERS
                         + "and nik in (?,?,?) order by nik for update")) {
                     p.setQueryTimeout(10);
-                    for (int i = 0; i < 3; i++) p.setString(i + 1, input.pegawai(i).nik);
+                    for (int i = 0; i < 3; i++) p.setString(i + 1,
+                            input.pegawai(i) == null ? null : input.pegawai(i).nik);
                     try (ResultSet r = p.executeQuery()) {
                         while (r.next()) { Pegawai e = employee(r); current.put(e.nik, e); }
                     }
                 }
-                Pegawai[] verified = new Pegawai[3]; String[] titles = new String[3];
+                Pegawai[] verified = new Pegawai[3]; String[] titles = new String[3], manual = new String[3];
                 for (int i = 0; i < 3; i++) {
-                    verified[i] = current.get(input.pegawai(i).nik); titles[i] = input.jabatan(i);
+                    titles[i] = input.jabatan(i);
+                    if (input.pegawai(i) == null) { manual[i] = input.manual(i); continue; }
+                    verified[i] = current.get(input.pegawai(i).nik);
                     if (verified[i] == null || verified[i].nama.isEmpty())
                         throw new SQLException("Pegawai pada posisi " + (i + 1)
-                                + " sudah tidak tersedia pada jenjang WADIR/KABID/KASI/PJ. Muat ulang dan pilih kembali.");
+                                + " sudah tidak tersedia pada jenjang WADIR/KABID/KASI/PJ. Muat ulang dan pilih kembali atau isi nama manual.");
                 }
                 try (PreparedStatement p = c.prepareStatement("insert into " + TABLE
-                        + " (kode_user,profil,jabatan_1,nik_1,jabatan_2,nik_2,jabatan_3,nik_3,diubah_pada)"
-                        + " values (?,?,?,?,?,?,?,?,current_timestamp(6)) on duplicate key update "
-                        + "jabatan_1=values(jabatan_1),nik_1=values(nik_1),jabatan_2=values(jabatan_2),"
-                        + "nik_2=values(nik_2),jabatan_3=values(jabatan_3),nik_3=values(nik_3),"
+                        + " (kode_user,profil,jabatan_1,nik_1,nama_manual_1,jabatan_2,nik_2,nama_manual_2,"
+                        + "jabatan_3,nik_3,nama_manual_3,diubah_pada)"
+                        + " values (?,?,?,?,?,?,?,?,?,?,?,current_timestamp(6)) on duplicate key update "
+                        + "jabatan_1=values(jabatan_1),nik_1=values(nik_1),nama_manual_1=values(nama_manual_1),"
+                        + "jabatan_2=values(jabatan_2),nik_2=values(nik_2),nama_manual_2=values(nama_manual_2),"
+                        + "jabatan_3=values(jabatan_3),nik_3=values(nik_3),nama_manual_3=values(nama_manual_3),"
                         + "diubah_pada=current_timestamp(6)")) {
                     p.setQueryTimeout(10); p.setString(1, user); p.setString(2, input.profil);
                     for (int i = 0; i < 3; i++) {
-                        p.setString(3 + 2 * i, titles[i]); p.setString(4 + 2 * i, verified[i].nik);
+                        p.setString(3 + 3 * i, titles[i]);
+                        p.setString(4 + 3 * i, verified[i] == null ? "" : verified[i].nik);
+                        p.setString(5 + 3 * i, clean(manual[i]));
                     }
                     p.executeUpdate();
                 }
                 c.commit();
-                return new Mapping(input.profil, titles, verified);
+                return new Mapping(input.profil, titles, verified, manual);
             } catch (SQLException | RuntimeException failure) {
                 try { c.rollback(); } catch (SQLException rollback) { failure.addSuppressed(rollback); }
                 throw failure;
