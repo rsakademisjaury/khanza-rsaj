@@ -3,6 +3,7 @@ package widget;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Container;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Font;
@@ -17,6 +18,9 @@ import java.awt.event.FocusEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.KeyEvent;
+import java.awt.event.HierarchyEvent;
+import java.awt.event.HierarchyBoundsAdapter;
+import java.beans.PropertyChangeListener;
 import java.awt.geom.Path2D;
 import java.awt.geom.RoundRectangle2D;
 import javax.swing.AbstractAction;
@@ -44,6 +48,8 @@ import javax.swing.plaf.basic.BasicComboBoxEditor;
 import javax.swing.plaf.basic.BasicComboBoxUI;
 import javax.swing.plaf.basic.BasicComboPopup;
 import javax.swing.plaf.basic.ComboPopup;
+import javax.swing.event.ListDataEvent;
+import javax.swing.event.ListDataListener;
 
 @SuppressWarnings({"rawtypes", "unchecked"})
 public final class ComboBox extends JComboBox {
@@ -60,6 +66,8 @@ public final class ComboBox extends JComboBox {
     static final int   RADIUS    = 6;
 
     private boolean hover;
+    private boolean lebarTerjadwal;
+    private int lebarForm = -1;
 
     public ComboBox() {
         super();
@@ -91,6 +99,68 @@ public final class ComboBox extends JComboBox {
         };
         addFocusListener(f);
         getEditor().getEditorComponent().addFocusListener(f);
+        addHierarchyListener(e -> {
+            if ((e.getChangeFlags() & (HierarchyEvent.PARENT_CHANGED | HierarchyEvent.SHOWING_CHANGED)) != 0)
+                jadwalkanLebar();
+        });
+        addHierarchyBoundsListener(new HierarchyBoundsAdapter() {
+            @Override public void ancestorResized(HierarchyEvent e) { jadwalkanLebar(); }
+        });
+    }
+
+    // Ukuran pilihan berasal dari renderer/model dan cache bawaan Swing,
+    // bukan perkiraan jumlah karakter atau query tambahan.
+    private int lebarIsi() {
+        if (getUI() == null) return 0;
+        int width = getUI().getMinimumSize(this).width;
+        return getUI() instanceof ModernComboUI ? Math.max(width, ((ModernComboUI) getUI()).lebarPilihan()) : width;
+    }
+
+    @Override public Dimension getPreferredSize() {
+        Dimension d = new Dimension(super.getPreferredSize());
+        d.width = Math.max(d.width, lebarIsi());
+        return d;
+    }
+
+    @Override public Dimension getMinimumSize() {
+        Dimension d = new Dimension(super.getMinimumSize());
+        d.width = Math.max(d.width, lebarIsi());
+        return d;
+    }
+
+    private int lebarAman(int x, int y, int width, int height) {
+        Container parent = getParent();
+        if (parent == null || parent.getWidth() <= 0) return width;
+        // Layout manager lain memakai preferred/minimum size. Jangan melawan
+        // batas GridLayout/GroupLayout dengan menggeser komponen tetangga.
+        if (parent.getLayout() != null && !parent.getLayout().getClass().getName()
+                .equals("org.netbeans.lib.awtextra.AbsoluteLayout")) return width;
+        int batas = parent.getWidth() - parent.getInsets().right - x;
+        for (Component sibling : parent.getComponents()) {
+            if (sibling == this || !sibling.isVisible()) continue;
+            Rectangle b = sibling.getBounds();
+            if (b.x > x && b.y < y + height && b.y + b.height > y)
+                batas = Math.min(batas, b.x - x - 2);
+        }
+        return Math.max(width, Math.min(lebarIsi(), Math.max(0, batas)));
+    }
+
+    @Override public void setBounds(int x, int y, int width, int height) {
+        lebarForm = width;
+        super.setBounds(x, y, lebarAman(x, y, width, height), height);
+    }
+
+    private void jadwalkanLebar() {
+        if (lebarTerjadwal) return;
+        lebarTerjadwal = true;
+        SwingUtilities.invokeLater(() -> {
+            lebarTerjadwal = false;
+            if (lebarForm >= 0 && getParent() != null) {
+                int width = lebarAman(getX(), getY(), lebarForm, getHeight());
+                if (width != getWidth()) super.setBounds(getX(), getY(), width, getHeight());
+            }
+            revalidate(); repaint();
+        });
     }
 
     @Override
@@ -195,7 +265,10 @@ public final class ComboBox extends JComboBox {
         public Component getListCellRendererComponent(JList list, Object value, int index,
                                                       boolean isSelected, boolean cellHasFocus) {
             super.getListCellRendererComponent(list, value, index, isSelected, false);
-            setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 6));
+            // Pilihan tertutup perlu ringkas agar nilai dua digit muat di 40px.
+            // Daftar dropdown tetap memakai padding yang lebih lega.
+            int pad = index < 0 ? 3 : 6;
+            setBorder(BorderFactory.createEmptyBorder(0, pad, 0, pad));
             if (index >= 0) {
                 setOpaque(true);
                 setBackground(isSelected ? PILIH_BG : Color.WHITE);
@@ -214,6 +287,39 @@ public final class ComboBox extends JComboBox {
 
 
     static class ModernComboUI extends BasicComboBoxUI {
+
+        private int lebarPilihan() {
+            if (comboBox == null || listBox == null || comboBox.getRenderer() == null) return 0;
+            Component value = comboBox.getRenderer().getListCellRendererComponent(
+                    listBox, comboBox.getSelectedItem(), -1, false, false);
+            value.setFont(comboBox.getFont());
+            Insets insets = comboBox.getInsets();
+            return value.getPreferredSize().width + insets.left + insets.right
+                    + (arrowButton == null ? 14 : arrowButton.getPreferredSize().width);
+        }
+
+        private void ukuranBerubah() {
+            if (comboBox instanceof ComboBox) ((ComboBox) comboBox).jadwalkanLebar();
+        }
+
+        @Override protected ListDataListener createListDataListener() {
+            final ListDataListener base = super.createListDataListener();
+            return new ListDataListener() {
+                @Override public void intervalAdded(ListDataEvent e) { base.intervalAdded(e); ukuranBerubah(); }
+                @Override public void intervalRemoved(ListDataEvent e) { base.intervalRemoved(e); ukuranBerubah(); }
+                @Override public void contentsChanged(ListDataEvent e) { base.contentsChanged(e); ukuranBerubah(); }
+            };
+        }
+
+        @Override protected PropertyChangeListener createPropertyChangeListener() {
+            final PropertyChangeListener base = super.createPropertyChangeListener();
+            return e -> {
+                base.propertyChange(e);
+                String name = e.getPropertyName();
+                if ("model".equals(name) || "font".equals(name) || "renderer".equals(name)
+                        || "prototypeDisplayValue".equals(name) || "editable".equals(name)) ukuranBerubah();
+            };
+        }
 
         private static final String NEXT = "khanzaPilihBerikut";
         private static final String PREV = "khanzaPilihSebelum";
@@ -293,7 +399,10 @@ public final class ComboBox extends JComboBox {
 
         @Override
         protected JButton createArrowButton() {
-            JButton b = new TombolPanah();
+            JButton b = new TombolPanah() {
+                private static final long serialVersionUID = 1L;
+                @Override public Dimension getPreferredSize() { return new Dimension(14, 20); }
+            };
             b.setName("ComboBox.arrowButton");
             return b;
         }
@@ -321,6 +430,20 @@ public final class ComboBox extends JComboBox {
             BasicComboPopup p = new BasicComboPopup(comboBox) {
                 private static final long serialVersionUID = 1L;
 
+                @Override protected Rectangle computePopupBounds(int x, int y, int w, int h) {
+                    int isi = Math.max(ModernComboUI.this.getDisplaySize().width + 6 + 2,
+                            ModernComboUI.this.lebarPilihan() + 2);
+                    if (scroller.getVerticalScrollBar() != null)
+                        isi += scroller.getVerticalScrollBar().getPreferredSize().width;
+                    int width = Math.max(w, isi);
+                    if (comboBox.getGraphicsConfiguration() != null) {
+                        java.awt.GraphicsConfiguration config = comboBox.getGraphicsConfiguration();
+                        Insets layar = java.awt.Toolkit.getDefaultToolkit().getScreenInsets(config);
+                        width = Math.min(width, config.getBounds().width - layar.left - layar.right);
+                    }
+                    return super.computePopupBounds(x, y, width, h);
+                }
+
                 @Override
                 protected JScrollPane createScroller() {
                     JScrollPane sp = super.createScroller();
@@ -338,6 +461,7 @@ public final class ComboBox extends JComboBox {
         @Override
         protected void installDefaults() {
             super.installDefaults();
+            squareButton = false;
             padding = new Insets(0, 0, 0, 0);
         }
 
