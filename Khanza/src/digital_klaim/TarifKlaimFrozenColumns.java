@@ -48,13 +48,22 @@ final class TarifKlaimFrozenColumns extends JPanel {
         final String inacbg;
         final String selisih;
         final int arah;
+        final BigDecimal rsAmount, inacbgAmount;
+        final String rsInfo, inacbgInfo;
         Tarif(String rs, String inacbg) {
-            BigDecimal a = parseAmount(rs), b = parseAmount(inacbg);
+            this(parseAmount(rs), parseAmount(inacbg), "Snapshot finalisasi", "Snapshot finalisasi");
+        }
+        private Tarif(BigDecimal a, BigDecimal b, String rsInfo, String inacbgInfo) {
+            this.rsAmount = a; this.inacbgAmount = b;
+            this.rsInfo = rsInfo; this.inacbgInfo = inacbgInfo;
             this.rs = formatAmount(a);
             this.inacbg = formatAmount(b);
             BigDecimal delta = a == null || b == null ? null : b.subtract(a);
             this.arah = delta == null ? 0 : delta.signum();
             this.selisih = delta == null ? "—" : (arah > 0 ? "+" : "") + nominal(formatAmount(delta));
+        }
+        Tarif with(BigDecimal rs, BigDecimal ina, String rsInfo, String inaInfo) {
+            return new Tarif(rs == null ? rsAmount : rs, ina == null ? inacbgAmount : ina, rsInfo, inaInfo);
         }
     }
 
@@ -272,8 +281,10 @@ final class TarifKlaimFrozenColumns extends JPanel {
             Tarif values = tarif.get(value == null ? "" : value.toString().trim());
             rs.setText(values == null ? "—" : nominal(values.rs));
             inacbg.setText(values == null ? "—" : nominal(values.inacbg));
-            rs.setToolTipText("Tarif RS (biru): " + (values == null ? "—" : values.rs));
-            inacbg.setToolTipText("Tarif INA-CBG (hijau): " + (values == null ? "—" : values.inacbg));
+            rs.setToolTipText("Tarif RS (biru): " + (values == null ? "—" : values.rs)
+                    + (values == null ? "" : "; " + values.rsInfo));
+            inacbg.setToolTipText("Tarif INA-CBG (hijau): " + (values == null ? "—" : values.inacbg)
+                    + (values == null ? "" : "; " + values.inacbgInfo));
             String selisih = values == null ? "—" : values.selisih;
             delta.setText(selisih);
             int arah = values == null ? 0 : values.arah;

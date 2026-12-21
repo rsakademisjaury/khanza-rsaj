@@ -109,6 +109,11 @@ final class KlaimSearchSupport<K, V> {
         cache.clear();
     }
 
+    void invalidateCached(java.util.function.Predicate<V> affected) {
+        requireEdt();
+        cache.removeIf(affected);
+    }
+
     void stop() {
         invalidate();
         busy.accept(false);
@@ -174,6 +179,14 @@ final class KlaimSearchSupport<K, V> {
                     weight -= entry.weight;
                     it.remove();
                 }
+            }
+        }
+
+        synchronized void removeIf(java.util.function.Predicate<V> affected) {
+            Iterator<Entry<V>> it = entries.values().iterator();
+            while (it.hasNext()) {
+                Entry<V> entry = it.next();
+                if (affected.test(entry.value)) { weight -= entry.weight; it.remove(); }
             }
         }
 

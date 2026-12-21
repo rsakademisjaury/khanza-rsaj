@@ -95,6 +95,8 @@ public final class DlgManagemenFileKlaim extends javax.swing.JDialog {
     // Fetch JDBC dibatasi per batch; tabel diperbarui lewat satu event model di EDT.
     private static final int FETCH_SIZE_KLAIM = 200;
     private TarifKlaimFrozenColumns tarifFrozen;
+    private KlaimTarifController sinkronTarif;
+    private KlaimStatusRefresh statusRefresh;
     private final KlaimSearchSupport<java.util.List<Object>, DataDaftarKlaim> pemuatKlaim =
             new KlaimSearchSupport<java.util.List<Object>, DataDaftarKlaim>(
                     DataDaftarKlaim::estimasiBytes,
@@ -545,6 +547,17 @@ public final class DlgManagemenFileKlaim extends javax.swing.JDialog {
     TabRawat.setComponentAt(1, new JPanel());
     tarifFrozen = new TarifKlaimFrozenColumns(tbListPasienRanap, Scroll1);
     TabRawat.setComponentAt(1, tarifFrozen);
+    sinkronTarif = new KlaimTarifController(tbListPasienRanap, Scroll1, tarifFrozen,
+            () -> koneksiDB.condbTransaksi(),
+            () -> akses.getkode() + ":" + koneksiDB.versiSesiDatabase(),
+            sep -> pemuatKlaim.invalidateCached(data -> data.tarif.containsKey(sep)));
+    sinkronTarif.placeBeforeExit(panelisi3, BtnKeluar);
+    statusRefresh = new KlaimStatusRefresh(() -> koneksiDB.condbTransaksi(), this::tabelDaftarKlaim,
+            () -> akses.getkode() + ":" + koneksiDB.versiSesiDatabase(), () -> isShowing() && isActive(),
+            () -> { pemuatKlaim.invalidateCached(data -> true);
+                int tab = TabRawat.getSelectedIndex();
+                KlaimStatusRefresh.counts(tabelDaftarKlaim(tab), tab, LCountBelum, LCountBelumGabung);
+                if (tarifFrozen != null) tarifFrozen.repaint(); });
     TabRawat.addChangeListener(e -> mintaDaftarKlaim(TabRawat.getSelectedIndex(), false));
     cbJenis.addActionListener(e -> {
         if (TabRawat.getSelectedIndex() == 2) tampilLaporan();
@@ -1297,6 +1310,7 @@ public final class DlgManagemenFileKlaim extends javax.swing.JDialog {
 
     private void formWindowActivated(java.awt.event.WindowEvent evt) {//GEN-FIRST:event_formWindowActivated
         TCariKunjungan.requestFocus();
+        if (statusRefresh != null) statusRefresh.refreshNow();
     }//GEN-LAST:event_formWindowActivated
 
     private void DTPTglAwalKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_DTPTglAwalKeyPressed
@@ -1471,7 +1485,9 @@ public final class DlgManagemenFileKlaim extends javax.swing.JDialog {
         idrg.setLocationRelativeTo(internalFrame1);
         idrg.setDiagnosa(noRawat, norm, nmpasien);
         idrg.setVisible(true);
-        mintaDaftarKlaim(TabRawat.getSelectedIndex(), true);
+        pemuatKlaim.invalidateCached(data -> true);
+        if (statusRefresh != null) statusRefresh.refreshNow();
+        if (isRanap && sinkronTarif != null) sinkronTarif.synchronizeSep(noRawat, noSep);
 
     } catch (Exception ex) {
         ex.printStackTrace();
@@ -2259,6 +2275,8 @@ private void mintaDaftarKlaim(final int tab, final boolean refresh) {
         return;
     }
     if (tab < 0 || tab > 3) return;
+    if (statusRefresh != null) statusRefresh.stop();
+    if (sinkronTarif != null) sinkronTarif.viewChanging(tab == 1);
     // Snapshot Swing hanya di EDT. Worker tidak membaca/mengubah komponen form.
     final FilterDaftarKlaim filter = new FilterDaftarKlaim(tab,
             Valid.SetTgl(DTPTglAwal.getSelectedItem() + ""),
@@ -2318,11 +2336,13 @@ private void terapkanDaftarKlaim(int tab, DataDaftarKlaim data) {
         rows.add(new java.util.Vector<Object>(java.util.Arrays.asList(row)));
     }
     model.fireTableDataChanged();
+    if (tab == 1 && sinkronTarif != null) sinkronTarif.show(data.tarif);
     if (TabRawat.getSelectedIndex() == tab) {
         LCount.setText(String.valueOf(data.rows.size()) + (data.peringatan.isEmpty() ? "" : " *"));
         LCount.setToolTipText(data.peringatan.isEmpty() ? null : data.peringatan);
         LCountBelum.setText(String.valueOf(data.belumCoding));
         LCountBelumGabung.setText(String.valueOf(data.belumGabung));
+        if (statusRefresh != null) statusRefresh.show(tab);
     }
 }
 
@@ -2396,6 +2416,8 @@ private void bacaTarifRanap(Connection db, DataDaftarKlaim data,
 private void bersihkanPencarianKlaim() {
     if (pemuatKlaim == null) return;
     pemuatKlaim.stop();
+    if (sinkronTarif != null) sinkronTarif.close();
+    if (statusRefresh != null) statusRefresh.stop();
     readmisiRalan.clear();
     readmisiRanap.clear();
     if (tarifFrozen != null) tarifFrozen.setTarif(null);
@@ -3994,7 +4016,17 @@ private byte[] fetchWithLogin(String pathAndQuery) {
 }
 
 private void refreshSetelahSimpanCatatan() {
-    mintaDaftarKlaim(TabRawat.getSelectedIndex(), true);
+    pemuatKlaim.invalidateCached(data -> true);
+    String sep = SEP.getText().trim(), catatan = TextCatatan.getText();
+    for (int tab : new int[]{0,1,3}) {
+        JTable table = tabelDaftarKlaim(tab);
+        if (table.isEditing()) continue;
+        DefaultTableModel model = (DefaultTableModel) table.getModel();
+        int colSep = tab==3?5:6, colCatatan = tab==0?14:tab==1?16:10;
+        for (int row=0;row<model.getRowCount();row++) if (sep.equals(String.valueOf(model.getValueAt(row,colSep))))
+            model.setValueAt(catatan,row,colCatatan);
+    }
+    if (statusRefresh != null) statusRefresh.refreshNow();
 }
 
 private void hitungBelumCodingRalan() {
