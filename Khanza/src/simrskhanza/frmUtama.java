@@ -769,6 +769,7 @@ import kepegawaian.SKPKategoriPenilaian;
 import kepegawaian.SKPKriteriaPenilaian;
 import kepegawaian.SKPPenilaianPegawai;
 import kepegawaian.SKPRekapitulasiPenilaianPegawai;
+import kepegawaian.SKPRekapKepatuhanPetugas;
 import keuangan.DlgKategoriPiutangJasaPerusahaan;
 import keuangan.DlgLhtBankJabar;
 import keuangan.DlgLhtBankMandiri;
@@ -25932,6 +25933,17 @@ private void updateLoginStatus(String status, String userName, String iconPath) 
         DlgHome.dispose();
         this.setCursor(Cursor.getDefaultCursor());
     }
+
+    private void btnSKPRekapKepatuhanPetugasActionPerformed(java.awt.event.ActionEvent evt) {
+        isTutup();
+        this.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+        SKPRekapKepatuhanPetugas form=new SKPRekapKepatuhanPetugas(this,false);
+        form.setSize(PanelUtama.getWidth(),PanelUtama.getHeight());
+        form.setLocationRelativeTo(PanelUtama);
+        form.setVisible(true);
+        DlgHome.dispose();
+        this.setCursor(Cursor.getDefaultCursor());
+    }
     
     private void btnPCareReferensiAlergiActionPerformed(java.awt.event.ActionEvent evt) {                                                        
         isTutup();
@@ -27623,7 +27635,7 @@ private void updateLoginStatus(String status, String userName, String iconPath) 
             btnKirimDiagnosticReportLabMBSatuSehat,btnKepatuhanKelengkapanKeselamatanBedah,btnNilaiPiutangPerJenisBayarPerBulan,btnRingkasanPiutangPerJenisBayar,
             btnPenilaianPasienImunitasRendah,btnCatatanKeseimbanganCairan,btnCatatanObservasiCHBP,btnCatatanObservasiInduksiPersalinan,btnSKPKategoriPenilaian,btnSKPKriteriaPenilaian,
             btnReferensiPoliMobileJKNFKTP,btnReferensiDokterMobileJKNFKTP,btnSKPPenilaianPegawai,btnMandiriMetodePembayaran,btnMandiriBankTujuanTRansfer,btnPembayaranPihakKe3BankMandiri,
-            btnMandiriKodeTransaksiTujuanTRansfer,btnSKPRekapitulasiPenilaian,btnPCareReferensiAlergi,btnPCareReferensiPrognosa,btnKonsultasiMedik,btnDataSasaranUsiaProduktif,
+            btnMandiriKodeTransaksiTujuanTRansfer,btnSKPRekapitulasiPenilaian,btnSKPRekapKepatuhanPetugas,btnPCareReferensiAlergi,btnPCareReferensiPrognosa,btnKonsultasiMedik,btnDataSasaranUsiaProduktif,
             btnDataSasaranUsiaLansia,btnSkriningMerokokUsiaSekolah,btnSkriningKekerasanPadaPerempuan,btnSkriningObesitas,btnSkriningRisikoKankerPayudara,btnSkriningRisikoKankerParu,
             btnSkriningKesehatanGigiMulutRemaja,btnSkriningTBC,btnPenilaianAwalKeperawatanRanapBayiAnak,btnBookingMCUPerusahaan,btnCatatanObservasiRestrainNonFramakologi,
             btnCatatanObservasiVentilator,btnCatatanAnastesiSedasi,btnSkriningPUMA,btnKirimCarePlanSatuSehat,btnKirimMedicationStatementSatuSehat,btnSkriningAdiksiNikotin,
@@ -28271,10 +28283,14 @@ private boolean isCocokCariMenu(javax.swing.AbstractButton btn) {
                 Panelmenu.add(btnSKPRekapitulasiPenilaian);                 
                 jmlmenu++;
             }
-        }else if(cmbMenu.getSelectedIndex()==3){ 
+            if(akses.getskp_rekap_kepatuhan_petugas()==true){
+                Panelmenu.add(btnSKPRekapKepatuhanPetugas);
+                jmlmenu++;
+            }
+        }else if(cmbMenu.getSelectedIndex()==3){
             jmlmenu=0;
             if(akses.getasal_hibah()==true){
-                Panelmenu.add(btnAsalHibah);  
+                Panelmenu.add(btnAsalHibah);
                 jmlmenu++;
             } 
             
@@ -33904,9 +33920,13 @@ private boolean isCocokCariMenu(javax.swing.AbstractButton btn) {
             Panelmenu.add(btnSKPRekapitulasiPenilaian);                 
             jmlmenu++;
         }
+        if(akses.getskp_rekap_kepatuhan_petugas()==true){
+            Panelmenu.add(btnSKPRekapKepatuhanPetugas);
+            jmlmenu++;
+        }
 
         if(akses.getindustrifarmasi()==true){
-            Panelmenu.add(btnIndustriFarmasi); 
+            Panelmenu.add(btnIndustriFarmasi);
             jmlmenu++;
         }
 
@@ -39673,7 +39693,13 @@ private boolean isCocokCariMenu(javax.swing.AbstractButton btn) {
                 jmlmenu++;
             }                
         }
-        
+        if(akses.getskp_rekap_kepatuhan_petugas()==true){
+            if(btnSKPRekapKepatuhanPetugas.getText().toLowerCase().trim().contains(TCari.getText().toLowerCase().trim())){
+                Panelmenu.add(btnSKPRekapKepatuhanPetugas);
+                jmlmenu++;
+            }
+        }
+
         if(akses.getindustrifarmasi()==true){
             if(btnIndustriFarmasi.getText().toLowerCase().trim().contains(TCari.getText().toLowerCase().trim())){
                 Panelmenu.add(btnIndustriFarmasi); 
@@ -51674,7 +51700,7 @@ private void perbaikiWarnaMenuMac() {
         
         btnSKPKategoriPenilaian = new widget.ButtonBig();
         btnSKPKategoriPenilaian.setIcon(new javax.swing.ImageIcon(getClass().getResource("/48x48/5986210_clothing_equipment_protection_protective_safety_icon.png"))); 
-        btnSKPKategoriPenilaian.setText("Kategori Penilaian SKP");
+        btnSKPKategoriPenilaian.setText("Kategori Pengkajian SKP");
         btnSKPKategoriPenilaian.setIconTextGap(0);
         btnSKPKategoriPenilaian.setName("btnSKPKategoriPenilaian"); 
         btnSKPKategoriPenilaian.setPreferredSize(new java.awt.Dimension(200, 90));
@@ -51682,7 +51708,7 @@ private void perbaikiWarnaMenuMac() {
         
         btnSKPKriteriaPenilaian = new widget.ButtonBig();
         btnSKPKriteriaPenilaian.setIcon(new javax.swing.ImageIcon(getClass().getResource("/48x48/9016856_safety_suit_virus_glove_covid-19_icon.png"))); 
-        btnSKPKriteriaPenilaian.setText("Kriteria Penilaian SKP");
+        btnSKPKriteriaPenilaian.setText("Kriteria Pengkajian SKP");
         btnSKPKriteriaPenilaian.setIconTextGap(0);
         btnSKPKriteriaPenilaian.setName("btnSKPKriteriaPenilaian"); 
         btnSKPKriteriaPenilaian.setPreferredSize(new java.awt.Dimension(200, 90));
@@ -51706,7 +51732,7 @@ private void perbaikiWarnaMenuMac() {
         
         btnSKPPenilaianPegawai = new widget.ButtonBig();
         btnSKPPenilaianPegawai.setIcon(new javax.swing.ImageIcon(getClass().getResource("/48x48/6088187_gloves_hand_safety_secure_icon.png"))); 
-        btnSKPPenilaianPegawai.setText("Penilaian SKP Petugas/Dokter");
+        btnSKPPenilaianPegawai.setText("Pengkajian SKP Petugas/Dokter");
         btnSKPPenilaianPegawai.setIconTextGap(0);
         btnSKPPenilaianPegawai.setName("btnSKPPenilaianPegawai"); 
         btnSKPPenilaianPegawai.setPreferredSize(new java.awt.Dimension(200, 90));
@@ -51746,11 +51772,19 @@ private void perbaikiWarnaMenuMac() {
         
         btnSKPRekapitulasiPenilaian = new widget.ButtonBig();
         btnSKPRekapitulasiPenilaian.setIcon(new javax.swing.ImageIcon(getClass().getResource("/48x48/5958329_crowd patient_disease_epidemic_hospital_infection_icon.png"))); 
-        btnSKPRekapitulasiPenilaian.setText("Rekapitulasi Penilaian SKP");
+        btnSKPRekapitulasiPenilaian.setText("Rekapitulasi Pengkajian SKP");
         btnSKPRekapitulasiPenilaian.setIconTextGap(0);
         btnSKPRekapitulasiPenilaian.setName("btnSKPRekapitulasiPenilaian"); 
         btnSKPRekapitulasiPenilaian.setPreferredSize(new java.awt.Dimension(200, 90));
         btnSKPRekapitulasiPenilaian.addActionListener(this::btnSKPRekapitulasiPenilaianActionPerformed);
+
+        btnSKPRekapKepatuhanPetugas = new widget.ButtonBig();
+        btnSKPRekapKepatuhanPetugas.setIcon(new javax.swing.ImageIcon(getClass().getResource("/48x48/rekap_kepatuhan_skp.png")));
+        btnSKPRekapKepatuhanPetugas.setText("Rekap Kepatuhan Petugas SKP");
+        btnSKPRekapKepatuhanPetugas.setIconTextGap(0);
+        btnSKPRekapKepatuhanPetugas.setName("btnSKPRekapKepatuhanPetugas");
+        btnSKPRekapKepatuhanPetugas.setPreferredSize(new java.awt.Dimension(200, 90));
+        btnSKPRekapKepatuhanPetugas.addActionListener(this::btnSKPRekapKepatuhanPetugasActionPerformed);
         
         btnPCareReferensiAlergi = new widget.ButtonBig();
         btnPCareReferensiAlergi.setIcon(new javax.swing.ImageIcon(getClass().getResource("/48x48/pcare.png"))); 
