@@ -248,8 +248,8 @@ public class DlgUser extends javax.swing.JDialog {
                 "[L]Kirim Service Request Lab PK Satu Sehat","[L]Kirim Service Request Lab MB Satu Sehat","[L]Kirim Specimen Lab PK Satu Sehat","[L]Kirim Specimen Lab MB Satu Sehat",
                 "[L]Kirim Observation Lab PK Satu Sehat","[L]Kirim Observation Lab MB Satu Sehat","[L]Kirim Diagnostic Report Lab PK Satu Sehat","[L]Kirim Diagnostic Report Lab MB Satu Sehat",
                 "[J]Kepatuhan Kelengkapan Keselamatan Bedah","[K]Nilai Piutang Per Cara Bayar Per Bulan","[K]Ringkasan Piutang Per Cara Bayar","[M]Penilaian Pasien Imunitas Rendah",
-                "[M]Keseimbangan Cairan","[M]Catatan Observasi CHBP","[M]Catatan Observasi Induksi Persalinan","[C]Kategori Penilaian SKP","[C]Kriteria Penilaian SKP","[C]Penilaian SKP Petugas/Dokter",
-                "[L]Referensi Poli Mobile JKN FKTP","[L]Referensi Dokter Mobile JKN FKTP","[C]Rekapitulasi Penilaian SKP","[K]Pembayaran Pihak Ke 3 Bank Mandiri","[L]Metode Pembayaran Bank Mandiri",
+                "[M]Keseimbangan Cairan","[M]Catatan Observasi CHBP","[M]Catatan Observasi Induksi Persalinan","[C]Kategori Pengkajian SKP","[C]Kriteria Pengkajian SKP","[C]Pengkajian SKP Petugas/Dokter",
+                "[L]Referensi Poli Mobile JKN FKTP","[L]Referensi Dokter Mobile JKN FKTP","[C]Rekapitulasi Pengkajian SKP","[K]Pembayaran Pihak Ke 3 Bank Mandiri","[L]Metode Pembayaran Bank Mandiri",
                 "[L]Bank Tujuan Transfer Bank Mandiri","[L]Kode Transaksi Tujuan Transfer Bank Mandiri","[M]Konsultasi Medik","[M]Jawaban Konsultasi Medik","[L]Referensi Alergi PCare",
                 "[L]Referensi Prognosa PCare","[J]Data Sasaran Usia Produktif","[J]Data Sasaran Usia Lansia","[M]Skrining Merokok Usia Sekolah & Remaja","[M]Skrining Kekerasan Pada Perempuan",
                 "[M]Skrining Obesitas","[M]Skrining Risiko Kanker Payudara","[M]Skrining Risiko Kanker Paru","[M]Skrining TBC","[M]Skrining Kesehatan Gigi & Mulut Remaja",
@@ -266,7 +266,7 @@ public class DlgUser extends javax.swing.JDialog {
                 "[M]Skrining Kesehatan Penglihatan","[M]Catatan Observasi Hemodialisa","[M]Skrining Kesehatan Gigi & Mulut Dewasa","[M]Skrining Risiko Kanker Serviks","[M]Catatan Cairan Hemodialisa",
                 "[M]Skrining Kesehatan Gigi & Mulut Lansia","[M]Skrining Indra Pendengaran","[M]Catatan Pengkajian Paska Operasi","[M]Skrining Frailty Syndrome","[G]Sirkulasi CSSD",
                 "[J]Lama Pelayanan CSSD","[M]Catatan Observasi Bayi","[C]Riwayat Surat Peringatan","[M]Master Kesimpulan & Anjuran MCU","[K]Kategori Piutang Jasa Perusahaan",
-                "[K]Piutang Jasa Perusahaan"
+                "[K]Piutang Jasa Perusahaan","[C]Rekap Kepatuhan Petugas SKP"
         };
         
         tabMode=new DefaultTableModel(null,row){
@@ -584,7 +584,7 @@ public class DlgUser extends javax.swing.JDialog {
         tbUser.setPreferredScrollableViewportSize(new Dimension(500,500));
         tbUser.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
 
-        for (i = 0; i < 1129;i++) {
+        for (i = 0; i < row.length;i++) {
             TableColumn column = tbUser.getColumnModel().getColumn(i);
             switch (i) {
                 case 0:
@@ -5113,7 +5113,8 @@ public class DlgUser extends javax.swing.JDialog {
                     "riwayat_surat_peringatan='"+tbUser.getValueAt(i,1125).toString()+"',"+
                     "master_kesimpulan_anjuran_mcu='"+tbUser.getValueAt(i,1126).toString()+"',"+
                     "kategori_piutang_jasa_perusahaan='"+tbUser.getValueAt(i,1127).toString()+"',"+
-                    "piutang_jasa_perusahaan='"+tbUser.getValueAt(i,1128).toString()+"'")==true){
+                    "piutang_jasa_perusahaan='"+tbUser.getValueAt(i,1128).toString()+"',"+
+                    "skp_rekap_kepatuhan_petugas='"+tbUser.getValueAt(i,1129).toString()+"'")==true){
                     emptTeks();
                 }
             }         
@@ -6458,7 +6459,8 @@ private void BtnPrintKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_
                                         "riwayat_surat_peringatan='"+tbUser.getValueAt(barisdicopy,1125).toString()+"',"+
                                         "master_kesimpulan_anjuran_mcu='"+tbUser.getValueAt(barisdicopy,1126).toString()+"',"+
                                         "kategori_piutang_jasa_perusahaan='"+tbUser.getValueAt(barisdicopy,1127).toString()+"',"+
-                                        "piutang_jasa_perusahaan='"+tbUser.getValueAt(barisdicopy,1128).toString()+"'");
+                                        "piutang_jasa_perusahaan='"+tbUser.getValueAt(barisdicopy,1128).toString()+"',"+
+                    "skp_rekap_kepatuhan_petugas='"+tbUser.getValueAt(barisdicopy,1129).toString()+"'");
                                 }
                                 userdicopy="";
                                 copyhakakses="";
@@ -6774,7 +6776,7 @@ private void BtnPrintKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_
                 "user.layanan_program_kfr,user.skrining_hipertensi,user.skrining_kesehatan_penglihatan,user.catatan_observasi_hemodialisa,user.skrining_kesehatan_gigi_mulut_dewasa,"+
                 "user.skrining_risiko_kanker_serviks,user.catatan_cairan_hemodialisa,user.skrining_kesehatan_gigi_mulut_lansia,user.skrining_indra_pendengaran,user.catatan_pengkajian_paska_operasi,"+
                 "user.skrining_frailty_syndrome,user.sirkulasi_cssd,user.lama_pelayanan_cssd,user.catatan_observasi_bayi,user.riwayat_surat_peringatan,user.master_kesimpulan_anjuran_mcu,"+
-                "user.kategori_piutang_jasa_perusahaan,user.piutang_jasa_perusahaan from user order by AES_DECRYPT(user.id_user,'nur')");
+                "user.kategori_piutang_jasa_perusahaan,user.piutang_jasa_perusahaan,user.skp_rekap_kepatuhan_petugas from user order by AES_DECRYPT(user.id_user,'nur')");
             try {
                 rs=ps.executeQuery();
                 while(rs.next()){
@@ -7915,7 +7917,8 @@ private void BtnPrintKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_
                                rs.getBoolean("riwayat_surat_peringatan"),
                                rs.getBoolean("master_kesimpulan_anjuran_mcu"),
                                rs.getBoolean("kategori_piutang_jasa_perusahaan"),
-                               rs.getBoolean("piutang_jasa_perusahaan")
+                               rs.getBoolean("piutang_jasa_perusahaan"),
+                               rs.getBoolean("skp_rekap_kepatuhan_petugas")
                             });
                         }   
                     } catch (Exception e) {
@@ -9045,7 +9048,8 @@ private void BtnPrintKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_
                            rs.getBoolean("riwayat_surat_peringatan"),
                            rs.getBoolean("master_kesimpulan_anjuran_mcu"),
                            rs.getBoolean("kategori_piutang_jasa_perusahaan"),
-                           rs.getBoolean("piutang_jasa_perusahaan")
+                           rs.getBoolean("piutang_jasa_perusahaan"),
+                               rs.getBoolean("skp_rekap_kepatuhan_petugas")
                         });
                     }                                             
                  }
