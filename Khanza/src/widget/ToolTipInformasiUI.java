@@ -17,21 +17,20 @@ import javax.swing.text.MutableAttributeSet;
 import javax.swing.text.html.*;
 import javax.swing.text.html.parser.ParserDelegator;
 
-/** Tooltip kartu informasi RSAJJP: Segoe UI, Semibold, dan pembungkusan teks. */
+/** Tooltip ringkas RSAJJP: hanya keterangan, Segoe UI normal, dan pembungkusan teks. */
 public final class ToolTipInformasiUI extends ToolTipUI {
     public static final String TITLE = "rsajjp.tooltip.title";
     public static final String DESCRIPTION = "rsajjp.tooltip.description";
     private static final String ARROW_TOP = "rsajjp.tooltip.arrowTop";
     private static final String ARROW_X = "rsajjp.tooltip.arrowX";
     private static final String ARROW_SIDE = "rsajjp.tooltip.arrowSide";
-    private static final int POPUP_GAP = 6;
+    private static final int POPUP_GAP = 4;
     private enum Side { TOP, BOTTOM, LEFT, RIGHT }
-    private static final int SHADOW = 6, ARROW = 7, PAD = 13, ICON = 30, GAP = 11;
-    private static final int MIN_WIDTH = 156, MAX_WIDTH = 360;
-    private static final Color INK = new Color(0x1F2937), MUTED = new Color(0x64748B);
-    private static final Font NORMAL = new Font("Segoe UI", Font.PLAIN, 12);
-    private static final Font SEMIBOLD = semibold(12);
-    private static final Font HEADING = semibold(13);
+    private static final int SHADOW = 3, ARROW = 4, PAD_X = 8, PAD_Y = 5;
+    private static final int MAX_WIDTH = 246;
+    private static final Color INK = new Color(0x374151);
+    private static final Color SURFACE = new Color(0xE0F4FF);
+    private static final Font NORMAL = new Font("Segoe UI", Font.PLAIN, 11);
     private static boolean installed;
     private Layout cached;
     private String cacheKey;
@@ -39,6 +38,10 @@ public final class ToolTipInformasiUI extends ToolTipUI {
         if ("tiptext".equals(e.getPropertyName()) || "component".equals(e.getPropertyName())
                 || "font".equals(e.getPropertyName())) {
             cached = null;
+            if (e.getSource() instanceof JToolTip) {
+                JToolTip tip = (JToolTip) e.getSource();
+                if (layout(tip).body.isEmpty()) hideEmptyPopup(tip);
+            }
             ((JComponent) e.getSource()).revalidate();
             ((JComponent) e.getSource()).repaint();
         }
@@ -58,7 +61,7 @@ public final class ToolTipInformasiUI extends ToolTipUI {
     private static void defaults() {
         UIManager.put("ToolTipUI", ToolTipInformasiUI.class.getName());
         UIManager.put("ToolTip.font", NORMAL);
-        UIManager.put("ToolTip.background", Color.WHITE);
+        UIManager.put("ToolTip.background", SURFACE);
         UIManager.put("ToolTip.foreground", INK);
         UIManager.put("ToolTip.border", BorderFactory.createEmptyBorder());
         PopupFactory factory = PopupFactory.getSharedInstance();
@@ -67,28 +70,21 @@ public final class ToolTipInformasiUI extends ToolTipUI {
         }
     }
 
-    /** Opsional: judul dan keterangan eksplisit tanpa perlu merangkai HTML. */
+    /** API lama tetap tersedia; tampilkan keterangan saja jika diisi. */
     public static void setInformationTip(JComponent component, String title, String description) {
         component.putClientProperty(TITLE, title);
         component.putClientProperty(DESCRIPTION, description);
         String t = title == null ? "" : title;
         String d = description == null ? "" : description;
-        component.setToolTipText(d.isEmpty() ? t : t.isEmpty() ? d : t + "\n" + d);
+        String text = d.trim().isEmpty() ? t : d;
+        component.setToolTipText(hasVisibleText(parse(text)) ? text : null);
     }
 
     public static ComponentUI createUI(JComponent c) { return new ToolTipInformasiUI(); }
 
-    private static Font semibold(float size) {
-        Font f = new Font("Segoe UI Semibold", Font.PLAIN, Math.round(size));
-        return "Dialog".equalsIgnoreCase(f.getFamily()) ? NORMAL_FALLBACK(size) : f;
-    }
-    private static Font NORMAL_FALLBACK(float size) {
-        return new Font("Segoe UI", Font.BOLD, Math.round(size));
-    }
-
     @Override public void installUI(JComponent c) {
         c.setOpaque(false); c.setBorder(BorderFactory.createEmptyBorder());
-        c.setFont(NORMAL); c.setBackground(Color.WHITE); c.setForeground(INK);
+        c.setFont(NORMAL); c.setBackground(SURFACE); c.setForeground(INK);
         c.addPropertyChangeListener(changed);
     }
     @Override public void uninstallUI(JComponent c) {
@@ -96,6 +92,7 @@ public final class ToolTipInformasiUI extends ToolTipUI {
     }
     @Override public Dimension getPreferredSize(JComponent c) {
         Layout l = layout((JToolTip) c);
+        if (l.body.isEmpty()) return new Dimension(0, 0);
         return popupSize(new Dimension(l.width, l.height), side((JToolTip) c));
     }
 
@@ -113,73 +110,60 @@ public final class ToolTipInformasiUI extends ToolTipUI {
 
     private Layout layout(JToolTip tip) {
         JComponent owner = tip.getComponent();
-        Object title = owner == null ? null : owner.getClientProperty(TITLE);
         Object description = owner == null ? null : owner.getClientProperty(DESCRIPTION);
-        String caption = caption(owner);
+        String rawDescription = description == null ? "" : description.toString();
+        String rawText = tip.getTipText() == null ? "" : tip.getTipText();
         int maxWidth = MAX_WIDTH;
         GraphicsConfiguration gc = owner == null ? tip.getGraphicsConfiguration() : owner.getGraphicsConfiguration();
-        if (gc != null) maxWidth = Math.min(maxWidth, Math.max(120, gc.getBounds().width - 32));
-        String key = tip.getTipText() + "\0" + title + "\0" + description + "\0" + caption + "\0" + maxWidth;
+        if (gc != null) {
+            Insets screen = Toolkit.getDefaultToolkit().getScreenInsets(gc);
+            maxWidth = Math.min(maxWidth, Math.max(20, gc.getBounds().width - screen.left - screen.right - 32));
+        }
+        String key = rawDescription + "\0" + rawText + "\0" + maxWidth;
         if (cached != null && key.equals(cacheKey)) return cached;
-        Styled all = parse(tip.getTipText());
-        Styled heading, body;
-        if (title != null || description != null) {
-            heading = parse(title == null ? "Informasi" : title.toString());
-            body = parse(description == null ? "" : description.toString());
-        } else {
-            int newline = all.text.indexOf('\n');
-            if (newline > 0 && newline <= 80) {
-                heading = all.slice(0, newline); body = all.slice(newline + 1, all.text.length());
-            } else if (!caption.isEmpty() && !caption.equalsIgnoreCase(all.text)) {
-                heading = parse(caption); body = all;
-            } else if (all.text.length() <= 70 && newline < 0) {
-                heading = all; body = parse("");
-            } else {
-                heading = parse(caption.isEmpty() ? "Informasi" : caption); body = all;
-            }
+        String body = parse(rawDescription);
+        if (!hasVisibleText(body)) body = parse(rawText);
+        if (!hasVisibleText(body)) {
+            cached = new Layout(0, 0, java.util.Collections.emptyList());
+            cacheKey = key;
+            return cached;
         }
         FontRenderContext frc = new FontRenderContext(null, true, true);
-        float natural = Math.max(heading.natural(HEADING, frc), body.natural(NORMAL, frc));
-        int columnOffset = PAD + ICON + GAP;
-        int width = Math.min(maxWidth, Math.max(Math.min(MIN_WIDTH, maxWidth), (int) Math.ceil(natural) + columnOffset + PAD));
-        int textWidth = Math.max(24, width - columnOffset - PAD);
-        List<Line> h = lines(heading, HEADING, textWidth, frc, true);
-        List<Line> b = lines(body, NORMAL, textWidth, frc, false);
-        float hh = height(h), bh = height(b), between = h.isEmpty() || b.isEmpty() ? 0 : 5;
-        int height = (int) Math.ceil(Math.max(ICON, hh + between + bh)) + PAD * 2;
-        cached = new Layout(width, height, columnOffset, h, b, hh + between);
+        float natural = 0;
+        for (String paragraph : body.split("\n", -1))
+            if (!paragraph.isEmpty()) natural = Math.max(natural, new TextLayout(paragraph, NORMAL, frc).getAdvance());
+        int width = Math.min(maxWidth, Math.max(20, (int) Math.ceil(natural) + PAD_X * 2));
+        List<Line> content = lines(body, Math.max(1, width - PAD_X * 2), frc);
+        cached = new Layout(width, (int) Math.ceil(height(content)) + PAD_Y * 2, content);
         cacheKey = key;
         return cached;
     }
 
-    private static String caption(JComponent c) {
-        String s = c instanceof AbstractButton ? ((AbstractButton) c).getText()
-                : c instanceof JLabel ? ((JLabel) c).getText() : "";
-        return parse(s).text;
-    }
-
-    private static List<Line> lines(Styled styled, Font font, int width, FontRenderContext frc, boolean heading) {
+    private static List<Line> lines(String text, int width, FontRenderContext frc) {
         List<Line> result = new ArrayList<>();
-        if (styled.text.isEmpty()) return result;
-        AttributedString attributed = new AttributedString(styled.text);
-        attributed.addAttribute(TextAttribute.FONT, font);
-        if (!heading) for (Span span : styled.bold) {
-            if (span.end > span.start) attributed.addAttribute(TextAttribute.FONT, SEMIBOLD, span.start, span.end);
-        }
+        if (text.isEmpty()) return result;
+        AttributedString attributed = new AttributedString(text);
+        // HTML bold/headings are rendered as normal description text too.
+        attributed.addAttribute(TextAttribute.FONT, NORMAL);
         int from = 0;
-        while (from <= styled.text.length()) {
-            int end = styled.text.indexOf('\n', from);
-            if (end < 0) end = styled.text.length();
-            if (end == from) result.add(new Line(null, font.getLineMetrics("Ag", frc).getHeight() + 2));
+        while (from <= text.length()) {
+            int end = text.indexOf('\n', from);
+            if (end < 0) end = text.length();
+            if (end == from) result.add(new Line(null, NORMAL.getSize2D() + 3, NORMAL.getSize2D()));
             else {
                 LineBreakMeasurer measurer = new LineBreakMeasurer(attributed.getIterator(null, from, end), frc);
                 while (measurer.getPosition() < end) {
-                    TextLayout text = measurer.nextLayout(width);
-                    if (text == null) break;
-                    result.add(new Line(text, (float) Math.ceil(text.getAscent() + text.getDescent() + text.getLeading()) + 2));
+                    TextLayout line = measurer.nextLayout(width);
+                    if (line == null) break;
+                    // Font pengganti kadang menyisakan leading besar. Ukur tinta
+                    // glyph agar padding tipis tetap konsisten tanpa memotong aksen.
+                    Rectangle2D ink = line.getBounds();
+                    float baseline = (float) Math.ceil(Math.max(NORMAL.getSize2D(), -ink.getMinY()));
+                    float descent = (float) Math.ceil(Math.max(2, ink.getMaxY()));
+                    result.add(new Line(line, baseline + descent + 1, baseline));
                 }
             }
-            if (end == styled.text.length()) break;
+            if (end == text.length()) break;
             from = end + 1;
         }
         return result;
@@ -189,60 +173,54 @@ public final class ToolTipInformasiUI extends ToolTipUI {
     @Override public void paint(Graphics g, JComponent c) {
         JToolTip tip = (JToolTip) c;
         Layout l = layout(tip);
+        if (l.body.isEmpty()) return;
         Graphics2D g2 = (Graphics2D) g.create();
         try {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             Side edge = side(tip);
             Area card = silhouette(tip, l);
-            for (int stroke : new int[]{10, 7, 4}) {
+            for (int stroke : new int[]{4, 2}) {
                 Graphics2D shadow = (Graphics2D) g2.create();
-                shadow.translate(0, 2); shadow.setStroke(new BasicStroke(stroke));
-                shadow.setColor(new Color(0, 0, 0, 5)); shadow.draw(card); shadow.dispose();
+                shadow.translate(0, 1); shadow.setStroke(new BasicStroke(stroke));
+                shadow.setColor(new Color(0, 0, 0, 8)); shadow.draw(card); shadow.dispose();
             }
-            g2.setColor(Color.WHITE); g2.fill(card);
-            g2.setColor(new Color(0xD6DDE5)); g2.setStroke(new BasicStroke(1)); g2.draw(card);
+            g2.setColor(SURFACE); g2.fill(card);
+            g2.setColor(new Color(0xD1D5DB)); g2.setStroke(new BasicStroke(1)); g2.draw(card);
             float left = SHADOW + (edge == Side.LEFT ? ARROW : 0);
             float top = SHADOW + (edge == Side.TOP ? ARROW : 0);
-            float x = left + PAD, y = top + PAD;
-            g2.setColor(new Color(0xEFF6FF)); g2.fill(new Ellipse2D.Float(x, y, ICON, ICON));
-            // Ikon outline: lingkaran dan huruf i tanpa serif, seluruhnya vektor.
-            g2.setColor(new Color(0x2563EB));
-            g2.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            g2.draw(new Ellipse2D.Float(x + 6, y + 6, 18, 18));
-            g2.fill(new Ellipse2D.Float(x + 14, y + 10, 2, 2));
-            g2.draw(new Line2D.Float(x + 15, y + 15, x + 15, y + 20));
-            float textX = left + l.textX;
-            paintLines(g2, l.heading, textX, y, INK);
-            paintLines(g2, l.body, textX, y + l.bodyOffset, MUTED);
+            paintLines(g2, l.body, left + PAD_X, top + PAD_Y, INK);
         } finally { g2.dispose(); }
     }
 
     private static void paintLines(Graphics2D g, List<Line> lines, float x, float y, Color color) {
         g.setColor(color);
         for (Line line : lines) {
-            if (line.text != null) line.text.draw(g, x, y + line.text.getAscent());
+            if (line.text != null) line.text.draw(g, x, y + line.baseline);
             y += line.height;
         }
     }
 
     private Area silhouette(JToolTip tip, Layout l) {
+        if (l.body.isEmpty()) return new Area();
         Side edge = side(tip);
         float x = SHADOW + (edge == Side.LEFT ? ARROW : 0);
         float y = SHADOW + (edge == Side.TOP ? ARROW : 0);
-        float anchor = tip.getClientProperty(ARROW_X) instanceof Number
-                ? ((Number) tip.getClientProperty(ARROW_X)).floatValue() : SHADOW + 30;
         boolean horizontal = edge == Side.LEFT || edge == Side.RIGHT;
+        float anchor = tip.getClientProperty(ARROW_X) instanceof Number
+                ? ((Number) tip.getClientProperty(ARROW_X)).floatValue()
+                : horizontal ? y + l.height / 2f : x + l.width / 2f;
         // Ujung mengarah tepat ke target; hanya pangkal segitiga dijauhkan dari sudut.
-        float base = horizontal ? clamp(anchor, y + 18, y + l.height - 18)
-                : clamp(anchor, x + 18, x + l.width - 18);
-        Area a = new Area(new RoundRectangle2D.Float(x + .5f, y + .5f, l.width - 1, l.height - 1, 12, 12));
+        float margin = Math.min(9, (horizontal ? l.height : l.width) / 2f);
+        float base = horizontal ? clamp(anchor, y + margin, y + l.height - margin)
+                : clamp(anchor, x + margin, x + l.width - margin);
+        Area a = new Area(new RoundRectangle2D.Float(x + .5f, y + .5f, l.width - 1, l.height - 1, 10, 10));
         Path2D arrow = new Path2D.Float();
         switch (edge) {
-            case TOP: arrow.moveTo(base - 7, y + 1); arrow.lineTo(anchor, y - ARROW); arrow.lineTo(base + 7, y + 1); break;
-            case BOTTOM: arrow.moveTo(base - 7, y + l.height - 1); arrow.lineTo(anchor, y + l.height + ARROW); arrow.lineTo(base + 7, y + l.height - 1); break;
-            case LEFT: arrow.moveTo(x + 1, base - 7); arrow.lineTo(x - ARROW, anchor); arrow.lineTo(x + 1, base + 7); break;
-            case RIGHT: arrow.moveTo(x + l.width - 1, base - 7); arrow.lineTo(x + l.width + ARROW, anchor); arrow.lineTo(x + l.width - 1, base + 7); break;
+            case TOP: arrow.moveTo(base - 4, y + 1); arrow.lineTo(anchor, y - ARROW); arrow.lineTo(base + 4, y + 1); break;
+            case BOTTOM: arrow.moveTo(base - 4, y + l.height - 1); arrow.lineTo(anchor, y + l.height + ARROW); arrow.lineTo(base + 4, y + l.height - 1); break;
+            case LEFT: arrow.moveTo(x + 1, base - 4); arrow.lineTo(x - ARROW, anchor); arrow.lineTo(x + 1, base + 4); break;
+            case RIGHT: arrow.moveTo(x + l.width - 1, base - 4); arrow.lineTo(x + l.width + ARROW, anchor); arrow.lineTo(x + l.width - 1, base + 4); break;
         }
         arrow.closePath(); a.add(new Area(arrow)); return a;
     }
@@ -264,13 +242,13 @@ public final class ToolTipInformasiUI extends ToolTipUI {
         }
     }
 
-    /** Tempatkan kartu terhadap batas target, bukan arah dari posisi popup bawaan. */
+    /** Tempatkan tooltip terhadap batas target, bukan arah dari posisi popup bawaan. */
     private static Placement place(Rectangle target, Rectangle usable, Dimension card, int fallbackX, int fallbackY) {
         Rectangle safe = new Rectangle(usable); safe.grow(-4, -4);
         if (target == null) {
             Dimension size = popupSize(card, Side.TOP);
             return new Placement(new Rectangle(clamp(fallbackX, safe.x, safe.x + safe.width - size.width),
-                    clamp(fallbackY, safe.y, safe.y + safe.height - size.height), size.width, size.height), Side.TOP, SHADOW + 30);
+                    clamp(fallbackY, safe.y, safe.y + safe.height - size.height), size.width, size.height), Side.TOP, SHADOW + card.width / 2);
         }
         int cx = target.x + target.width / 2, cy = target.y + target.height / 2;
         Rectangle best = null; Side bestSide = Side.BOTTOM; long bestArea = -1;
@@ -327,72 +305,82 @@ public final class ToolTipInformasiUI extends ToolTipUI {
         } catch (IllegalComponentStateException | SecurityException ex) { return null; }
     }
 
-    private static Styled parse(String input) {
-        String source = input == null ? "" : input.replace("\r\n", "\n").replace('\r', '\n');
-        if (!source.trim().toLowerCase(Locale.ROOT).startsWith("<html")) return new Styled(source.trim(), new ArrayList<Span>());
-        final StringBuilder text = new StringBuilder(); final List<Span> bold = new ArrayList<>();
+    private static boolean hasVisibleText(String text) {
+        if (text == null) return false;
+        for (int i = 0; i < text.length();) {
+            int cp = text.codePointAt(i); i += Character.charCount(cp);
+            int type = Character.getType(cp);
+            if (!Character.isWhitespace(cp) && !Character.isSpaceChar(cp)
+                    && type != Character.FORMAT && type != Character.CONTROL
+                    && !(cp >= 0xFE00 && cp <= 0xFE0F) && !(cp >= 0xE0100 && cp <= 0xE01EF)) return true;
+        }
+        return false;
+    }
+
+    private static void hideEmptyPopup(JToolTip tip) {
+        Window ancestor = SwingUtilities.getWindowAncestor(tip);
+        if (ancestor instanceof JWindow) {
+            JWindow window = (JWindow) ancestor;
+            if (Boolean.TRUE.equals(window.getRootPane().getClientProperty("rsajjp.tooltip.ownedPopup"))) {
+                window.setVisible(false); window.getContentPane().removeAll(); window.dispose();
+            }
+        }
+    }
+
+    private static String parse(String input) {
+        String source = input == null ? "" : input.replace("\r\n", "\n").replace('\r', '\n').replace('\t', ' ');
+        if (!source.trim().toLowerCase(Locale.ROOT).startsWith("<html")) return source.trim();
+        final StringBuilder text = new StringBuilder();
         try {
             new ParserDelegator().parse(new StringReader(source), new HTMLEditorKit.ParserCallback() {
-                int weight;
+                int hiddenDepth;
+                private boolean hidden(HTML.Tag tag) { return tag == HTML.Tag.HEAD || tag == HTML.Tag.STYLE || tag == HTML.Tag.SCRIPT; }
                 private void newline() { if (text.length() > 0 && text.charAt(text.length() - 1) != '\n') text.append('\n'); }
                 @Override public void handleStartTag(HTML.Tag tag, MutableAttributeSet attrs, int pos) {
-                    if (tag == HTML.Tag.B || tag == HTML.Tag.STRONG || tag == HTML.Tag.H1 || tag == HTML.Tag.H2 || tag == HTML.Tag.H3) weight++;
+                    if (hidden(tag)) { hiddenDepth++; return; }
+                    if (hiddenDepth > 0) return;
                     if (tag == HTML.Tag.P || tag == HTML.Tag.TR || tag == HTML.Tag.LI || tag == HTML.Tag.DIV) newline();
-                    if (tag == HTML.Tag.LI) text.append("\u2022 ");
                     if ((tag == HTML.Tag.TD || tag == HTML.Tag.TH) && text.length() > 0 && text.charAt(text.length() - 1) != '\n') text.append("  ");
                 }
                 @Override public void handleEndTag(HTML.Tag tag, int pos) {
-                    if (tag == HTML.Tag.B || tag == HTML.Tag.STRONG || tag == HTML.Tag.H1 || tag == HTML.Tag.H2 || tag == HTML.Tag.H3) weight = Math.max(0, weight - 1);
+                    if (hidden(tag)) { hiddenDepth = Math.max(0, hiddenDepth - 1); return; }
+                    if (hiddenDepth > 0) return;
                     if (tag == HTML.Tag.P || tag == HTML.Tag.TR || tag == HTML.Tag.LI || tag == HTML.Tag.DIV) newline();
                 }
                 @Override public void handleSimpleTag(HTML.Tag tag, MutableAttributeSet attrs, int pos) {
+                    if (hiddenDepth > 0) return;
                     if (tag == HTML.Tag.BR) text.append('\n');
                     if (tag == HTML.Tag.IMG) { Object alt = attrs.getAttribute(HTML.Attribute.ALT); if (alt != null) text.append(alt); }
                 }
-                @Override public void handleText(char[] data, int pos) {
-                    int start = text.length(); text.append(data); if (weight > 0) bold.add(new Span(start, text.length()));
-                }
+                @Override public void handleText(char[] data, int pos) { if (hiddenDepth == 0) text.append(data); }
             }, true);
-        } catch (IOException ex) { return new Styled(source, new ArrayList<Span>()); }
-        Styled parsed = new Styled(text.toString(), bold);
-        int start = 0, end = parsed.text.length();
-        while (start < end && Character.isWhitespace(parsed.text.charAt(start))) start++;
-        while (end > start && Character.isWhitespace(parsed.text.charAt(end - 1))) end--;
-        return parsed.slice(start, end);
+        } catch (IOException ex) { return source.trim(); }
+        return text.toString().trim();
     }
 
-    private static final class Span { final int start, end; Span(int s, int e) { start = s; end = e; } }
-    private static final class Styled {
-        final String text; final List<Span> bold;
-        Styled(String text, List<Span> bold) { this.text = text; this.bold = bold; }
-        Styled slice(int start, int end) {
-            List<Span> spans = new ArrayList<>();
-            for (Span s : bold) { int a = Math.max(start, s.start), b = Math.min(end, s.end); if (b > a) spans.add(new Span(a - start, b - start)); }
-            return new Styled(text.substring(start, end).trim(), trimSpans(text.substring(start, end), spans));
-        }
-        private static List<Span> trimSpans(String text, List<Span> spans) {
-            int offset = 0; while (offset < text.length() && Character.isWhitespace(text.charAt(offset))) offset++;
-            int length = text.trim().length(); List<Span> result = new ArrayList<>();
-            for (Span s : spans) { int a = Math.max(0, s.start - offset), b = Math.min(length, s.end - offset); if (b > a) result.add(new Span(a, b)); }
-            return result;
-        }
-        float natural(Font font, FontRenderContext frc) {
-            float max = 0; for (String p : text.split("\n", -1)) if (!p.isEmpty()) max = Math.max(max, new TextLayout(p, font, frc).getAdvance()); return max;
-        }
+    private static final class Line {
+        final TextLayout text; final float height, baseline;
+        Line(TextLayout t, float h, float baseline) { text = t; height = h; this.baseline = baseline; }
     }
-    private static final class Line { final TextLayout text; final float height; Line(TextLayout t, float h) { text = t; height = h; } }
     private static final class Layout {
-        final int width, height, textX; final List<Line> heading, body; final float bodyOffset;
-        Layout(int w, int h, int x, List<Line> title, List<Line> body, float offset) { width = w; height = h; textX = x; heading = title; this.body = body; bodyOffset = offset; }
+        final int width, height; final List<Line> body;
+        Layout(int w, int h, List<Line> body) { width = w; height = h; this.body = body; }
     }
 
-    /** Hanya tooltip kartu ini yang memakai window transparan; menu tetap memakai factory asli. */
+    private static final Popup EMPTY_POPUP = new Popup() {
+        @Override public void show() { }
+        @Override public void hide() { }
+    };
+
+    /** Hanya tooltip ringkas ini yang memakai window transparan; menu tetap memakai factory asli. */
     private static final class InfoPopupFactory extends PopupFactory {
         final PopupFactory original;
         InfoPopupFactory(PopupFactory original) { this.original = original; }
         @Override public Popup getPopup(Component owner, Component contents, int x, int y) {
-            if (contents instanceof JToolTip && ((JToolTip) contents).getUI() instanceof ToolTipInformasiUI && !GraphicsEnvironment.isHeadless()) {
-                return new InfoPopup(owner, (JToolTip) contents, x, y);
+            if (contents instanceof JToolTip && ((JToolTip) contents).getUI() instanceof ToolTipInformasiUI) {
+                JToolTip tip = (JToolTip) contents;
+                if (((ToolTipInformasiUI) tip.getUI()).layout(tip).body.isEmpty()) return EMPTY_POPUP;
+                if (!GraphicsEnvironment.isHeadless()) return new InfoPopup(owner, tip, x, y);
             }
             return original.getPopup(owner, contents, x, y);
         }
@@ -400,10 +388,13 @@ public final class ToolTipInformasiUI extends ToolTipUI {
 
     private static final class InfoPopup extends Popup {
         private final JWindow window;
+        private final JToolTip tip;
         InfoPopup(Component owner, JToolTip tip, int x, int y) {
+            this.tip = tip;
             Component trigger = tip.getComponent() == null ? owner : tip.getComponent();
             Window parent = trigger == null ? null : SwingUtilities.getWindowAncestor(trigger);
             window = new JWindow(parent);
+            window.getRootPane().putClientProperty("rsajjp.tooltip.ownedPopup", Boolean.TRUE);
             window.setType(Window.Type.POPUP); window.setFocusableWindowState(false);
             GraphicsConfiguration gc = trigger == null ? null : trigger.getGraphicsConfiguration();
             if (gc == null) gc = window.getGraphicsConfiguration();
@@ -421,14 +412,18 @@ public final class ToolTipInformasiUI extends ToolTipUI {
                 window.getRootPane().setOpaque(false); window.getContentPane().setBackground(new Color(0, 0, 0, 0));
                 if (window.getContentPane() instanceof JComponent) ((JComponent) window.getContentPane()).setOpaque(false);
             } else {
-                window.setBackground(Color.WHITE);
+                window.setBackground(SURFACE);
             }
             window.getContentPane().add(tip); window.pack(); window.setLocation(placement.bounds.x, placement.bounds.y);
             if (!alpha && gc.getDevice().isWindowTranslucencySupported(GraphicsDevice.WindowTranslucency.PERPIXEL_TRANSPARENT)) {
                 window.setShape(ui.silhouette(tip, ui.layout(tip)));
             }
         }
-        @Override public void show() { window.setVisible(true); }
+        @Override public void show() {
+            if (!(tip.getUI() instanceof ToolTipInformasiUI)
+                    || ((ToolTipInformasiUI) tip.getUI()).layout(tip).body.isEmpty()) { hide(); return; }
+            window.setVisible(true);
+        }
         @Override public void hide() { window.setVisible(false); window.getContentPane().removeAll(); window.dispose(); }
     }
 }
