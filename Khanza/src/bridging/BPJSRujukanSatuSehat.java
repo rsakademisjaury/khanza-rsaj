@@ -80,7 +80,7 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
     private PreparedStatement ps;
     private ResultSet rs;   
     // ===== Service =====
-    private final SisruteService sisrute = new SisruteService();
+    private final SisruteService sisrute = new SisruteService(this::catatTransaksiRujukan);
 
     // ===== State data dari parent (BPJSDataSEP) =====
     private String noSep = "";
@@ -3131,28 +3131,27 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
     // =================================================================
     //  DIALOG RESPON API (riwayat lengkap selama sesi form, read-only)
     // =================================================================
-    private void rememberApiResponse(String source, JsonNode response) {
-        String formatted;
-        try {
-            formatted = response == null
-                    ? "{}"
-                    : mapper.writerWithDefaultPrettyPrinter().writeValueAsString(response);
-        } catch (Exception e) {
-            formatted = response == null ? "{}" : response.toString();
-        }
-        storeApiResponse(source, formatted, responseLooksError(response));
+    private void catatTransaksiRujukan(com.fasterxml.jackson.databind.node.ObjectNode detail) {
+        catatTransaksiRujukan(noRawat, detail);
     }
 
-    private void rememberApiResponse(String source, String rawJson) {
-        try {
-            JsonNode parsed = mapper.readTree(rawJson == null ? "{}" : rawJson);
-            storeApiResponse(
-                    source,
-                    mapper.writerWithDefaultPrettyPrinter().writeValueAsString(parsed),
-                    responseLooksError(parsed));
-        } catch (Exception e) {
-            storeApiResponse(source, rawJson == null ? "" : rawJson.trim(), true);
-        }
+    private void catatTransaksiRujukan(String rawat, com.fasterxml.jackson.databind.node.ObjectNode detail) {
+        Runnable tampilkan = () -> {
+            if (!java.util.Objects.equals(rawat, noRawat)) return;
+            String url = detail.path("url").asText();
+            String sumber = "BPJS/SISRUTE - " + url.substring(url.lastIndexOf('/') + 1);
+            if (url.contains("/Referensi/kelompoklayanan/")) sumber = "BPJS - Referensi Kelompok Layanan";
+            else if (url.contains("/Referensi/strata/")) sumber = "BPJS - Referensi Strata Layanan";
+            else if (url.contains("/Referensi/spesialis/")) sumber = "BPJS - Referensi Spesialis";
+            try {
+                storeApiResponse(sumber, mapper.writerWithDefaultPrettyPrinter().writeValueAsString(detail),
+                        !"SUKSES".equals(detail.path("status").asText()), detail.path("waktuResponseWITA").asText());
+            } catch (java.io.IOException ex) {
+                storeApiResponse(sumber, detail.toString(), !"SUKSES".equals(detail.path("status").asText()));
+            }
+        };
+        if (SwingUtilities.isEventDispatchThread()) tampilkan.run();
+        else SwingUtilities.invokeLater(tampilkan);
     }
 
     private void rememberApiException(String source, Exception exception) {
@@ -3337,7 +3336,7 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
         titleRow.setOpaque(false);
 
         javax.swing.JLabel title = new javax.swing.JLabel(
-                "API Response History");
+                "Riwayat Request & Respons API");
         title.setFont(new java.awt.Font("Segoe UI Semibold", java.awt.Font.PLAIN, 16));
         title.setForeground(textColor);
 
@@ -3369,16 +3368,17 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
         header.add(heading, java.awt.BorderLayout.CENTER);
         header.add(closeHeader, java.awt.BorderLayout.EAST);
 
-        javax.swing.JTextPane jsonPane = new javax.swing.JTextPane();
-        jsonPane.setEditable(false);
-        jsonPane.setBackground(java.awt.Color.WHITE);
-        jsonPane.setCaretColor(textColor);
-        jsonPane.setBorder(javax.swing.BorderFactory.createEmptyBorder(12, 14, 12, 14));
-
-        javax.swing.JScrollPane jsonScroll = new javax.swing.JScrollPane(jsonPane);
-        jsonScroll.setBorder(javax.swing.BorderFactory.createLineBorder(lineColor));
-        jsonScroll.getViewport().setBackground(java.awt.Color.WHITE);
-        jsonScroll.getVerticalScrollBar().setUnitIncrement(16);
+        javax.swing.JTabbedPane tabsHttp = new javax.swing.JTabbedPane();
+        javax.swing.JScrollPane bodyScroll = buatPanelJsonApi(lineColor);
+        javax.swing.JScrollPane headersScroll = buatPanelJsonApi(lineColor);
+        javax.swing.JScrollPane requestScroll = buatPanelJsonApi(lineColor);
+        javax.swing.JScrollPane detailScroll = buatPanelJsonApi(lineColor);
+        tabsHttp.addTab("Body", bodyScroll);
+        tabsHttp.addTab("Headers", headersScroll);
+        tabsHttp.addTab("Request", requestScroll);
+        tabsHttp.addTab("Detail HTTP", detailScroll);
+        tabsHttp.setEnabledAt(1, false);
+        tabsHttp.setEnabledAt(2, false);
 
         javax.swing.JLabel responseSource = new javax.swing.JLabel("Belum ada respons API");
         responseSource.setFont(new java.awt.Font("Segoe UI Semibold", java.awt.Font.PLAIN, 12));
@@ -3403,19 +3403,19 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
         responseIdentity.add(responseSource);
         responseIdentity.add(responseTime);
 
-        javax.swing.JLabel bodyTab = new javax.swing.JLabel("Body");
-        bodyTab.setFont(new java.awt.Font("Segoe UI Semibold", java.awt.Font.PLAIN, 12));
-        bodyTab.setForeground(primaryBlue);
-        bodyTab.setBorder(javax.swing.BorderFactory.createCompoundBorder(
-                javax.swing.BorderFactory.createMatteBorder(0, 0, 2, 0, primaryBlue),
-                javax.swing.BorderFactory.createEmptyBorder(8, 12, 7, 12)));
+        javax.swing.JTextField responseEndpoint = new javax.swing.JTextField();
+        responseEndpoint.setEditable(false);
+        responseEndpoint.setBackground(java.awt.Color.WHITE);
+        responseEndpoint.setForeground(textColor);
+        responseEndpoint.setBorder(javax.swing.BorderFactory.createEmptyBorder(5, 10, 5, 10));
 
         javax.swing.JPanel responseToolbar = new javax.swing.JPanel(
                 new java.awt.BorderLayout(14, 0));
         responseToolbar.setBackground(java.awt.Color.WHITE);
         responseToolbar.setBorder(javax.swing.BorderFactory.createMatteBorder(
                 0, 0, 1, 0, lineColor));
-        responseToolbar.add(bodyTab, java.awt.BorderLayout.WEST);
+        responseIdentity.setBorder(javax.swing.BorderFactory.createEmptyBorder(5, 10, 5, 0));
+        responseToolbar.add(responseEndpoint, java.awt.BorderLayout.SOUTH);
         responseToolbar.add(responseIdentity, java.awt.BorderLayout.CENTER);
 
         javax.swing.JPanel statusBox = new javax.swing.JPanel(new java.awt.GridBagLayout());
@@ -3495,7 +3495,7 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
         javax.swing.JPanel responsePanel = new javax.swing.JPanel(new java.awt.BorderLayout());
         responsePanel.setBackground(java.awt.Color.WHITE);
         responsePanel.add(responseToolbar, java.awt.BorderLayout.NORTH);
-        responsePanel.add(jsonScroll, java.awt.BorderLayout.CENTER);
+        responsePanel.add(tabsHttp, java.awt.BorderLayout.CENTER);
 
         javax.swing.JSplitPane responseSplit = new javax.swing.JSplitPane(
                 javax.swing.JSplitPane.HORIZONTAL_SPLIT, historyPanel, responsePanel);
@@ -3518,7 +3518,7 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
                 1, 0, 0, 0, lineColor));
 
         final String[] selectedJson = {""};
-        javax.swing.JButton copySelected = new javax.swing.JButton("Salin Respon");
+        javax.swing.JButton copySelected = new javax.swing.JButton("Salin Detail");
         styleDialogButton(copySelected, true);
         copySelected.setEnabled(false);
         copySelected.addActionListener(e -> {
@@ -3526,7 +3526,7 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
                     new java.awt.datatransfer.StringSelection(selectedJson[0]);
             java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
                     .setContents(selection, selection);
-            showModernToast(dialog, "Respon JSON berhasil disalin.", ToastMessage.SUCCESS, 1);
+            showModernToast(dialog, "Detail riwayat disalin.", ToastMessage.SUCCESS, 1);
         });
 
         javax.swing.JButton copyAll = new javax.swing.JButton("Salin Semua");
@@ -3567,10 +3567,39 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
                     ? new java.awt.Color(255, 232, 232)
                     : new java.awt.Color(224, 246, 233));
 
+            JsonNode rekaman = bacaRekamanHttp(entry.json);
+            tabsHttp.setEnabledAt(1, rekaman != null);
+            tabsHttp.setEnabledAt(2, rekaman != null);
+            if (rekaman != null) {
+                String endpoint = rekaman.path("method").asText() + "  " + rekaman.path("url").asText();
+                responseEndpoint.setText(endpoint);
+                responseEndpoint.setToolTipText(endpoint);
+                JsonNode respons = rekaman.path("response");
+                String http = respons.path("httpStatus").asText();
+                if (!http.isEmpty() && !"null".equals(http)) {
+                    responseStatus.setText("HTTP " + http + "  ·  " + (entry.error ? "GAGAL" : "BERHASIL"));
+                }
+                if (rekaman.has("durasiMs")) {
+                    responseTime.setText(responseTime.getText() + "  ·  " + rekaman.path("durasiMs").asLong() + " ms");
+                }
+                JsonNode isiRespons = respons.has("bodyTerurai") ? respons.path("bodyTerurai") : respons.path("body");
+                tampilkanJsonApi(bodyScroll, isiRespons.isTextual() ? isiRespons.asText() : formatJsonApi(isiRespons));
+                tampilkanJsonApi(headersScroll, respons.has("headersTersedia") && !respons.path("headersTersedia").asBoolean()
+                        ? "Header respons tidak tersedia pada transaksi ini." : formatJsonApi(respons.path("headers")));
+                tampilkanJsonApi(requestScroll, formatJsonApi(rekaman.path("request")));
+                tampilkanJsonApi(detailScroll, entry.json);
+            } else {
+                String info = "Entri ini hanya menyimpan isi respons. Detail HTTP belum tercatat.";
+                responseEndpoint.setText(info);
+                responseEndpoint.setToolTipText(info);
+                tampilkanJsonApi(bodyScroll, entry.json);
+                tampilkanJsonApi(headersScroll, "");
+                tampilkanJsonApi(requestScroll, "");
+                tampilkanJsonApi(detailScroll, formatJsonApi(mapper.createObjectNode().put("informasi", info)));
+            }
+            tabsHttp.setSelectedIndex(0);
+            responseEndpoint.setCaretPosition(0);
             selectedJson[0] = entry.json;
-            setJsonDocument(jsonPane, entry.json);
-            jsonPane.setCaretPosition(0);
-            jsonScroll.setRowHeaderView(createJsonLineNumbers(entry.json));
             copySelected.setEnabled(true);
         });
 
@@ -3579,9 +3608,7 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
             historyList.ensureIndexIsVisible(apiResponseHistory.size() - 1);
         } else {
             String emptyJson = "{\n  \"message\" : \"Belum ada respon API pada sesi ini\"\n}";
-            setJsonDocument(jsonPane, emptyJson);
-            jsonScroll.setRowHeaderView(createJsonLineNumbers(emptyJson));
-            jsonPane.setCaretPosition(0);
+            tampilkanJsonApi(bodyScroll, emptyJson);
         }
 
         root.add(header, java.awt.BorderLayout.NORTH);
@@ -3604,6 +3631,43 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
         dialog.setSize(1040, 680);
         dialog.setLocationRelativeTo(this);
         showModalDialogWithBlur(dialog);
+    }
+
+    private javax.swing.JScrollPane buatPanelJsonApi(java.awt.Color garis) {
+        javax.swing.JTextPane panel = new javax.swing.JTextPane();
+        panel.setEditable(false);
+        panel.setBackground(java.awt.Color.WHITE);
+        panel.setBorder(javax.swing.BorderFactory.createEmptyBorder(12, 14, 12, 14));
+        javax.swing.JScrollPane scroll = new javax.swing.JScrollPane(panel);
+        scroll.setBorder(javax.swing.BorderFactory.createLineBorder(garis));
+        scroll.getViewport().setBackground(java.awt.Color.WHITE);
+        scroll.getVerticalScrollBar().setUnitIncrement(16);
+        return scroll;
+    }
+
+    private void tampilkanJsonApi(javax.swing.JScrollPane scroll, String isi) {
+        javax.swing.JTextPane panel = (javax.swing.JTextPane) scroll.getViewport().getView();
+        setJsonDocument(panel, isi);
+        panel.setCaretPosition(0);
+        scroll.setRowHeaderView(createJsonLineNumbers(isi));
+    }
+
+    private String formatJsonApi(JsonNode nilai) {
+        try {
+            return mapper.writerWithDefaultPrettyPrinter().writeValueAsString(nilai);
+        } catch (java.io.IOException ex) {
+            return nilai.toString();
+        }
+    }
+
+    private JsonNode bacaRekamanHttp(String isi) {
+        try {
+            JsonNode nilai = mapper.readTree(isi);
+            return nilai != null && nilai.has("method") && nilai.has("url")
+                    && nilai.path("request").isObject() && nilai.path("response").isObject() ? nilai : null;
+        } catch (java.io.IOException ex) {
+            return null;
+        }
     }
 
     /**
@@ -7922,12 +7986,16 @@ private String escapeHtml(String s) {
 
         org.springframework.http.HttpEntity<String> entity =
                 new org.springframework.http.HttpEntity<>(headers);
-        String raw = api.getRest().exchange(
-                koneksiDB.URLAPIBPJS() + endpoint,
-                org.springframework.http.HttpMethod.GET,
-                entity, String.class).getBody();
-        JsonNode root = mapper.readTree(raw == null ? "{}" : raw);
+        String url = koneksiDB.URLAPIBPJS() + endpoint;
+        return BPJSRujukanAudit.kirim(org.springframework.http.HttpMethod.GET,
+                url, null, () -> api.getRest().exchange(
+                        url, org.springframework.http.HttpMethod.GET, entity, String.class),
+                raw -> bacaResponsPemulihanBpjs(api, utc, raw));
+    }
 
+    private JsonNode bacaResponsPemulihanBpjs(ApiBPJS api, String utc, String raw) throws Exception {
+        JsonNode root = mapper.readTree(raw == null ? "" : raw);
+        if (root == null) return null;
         if (isBpjsRecoverySuccess(root) && root.has("response")) {
             JsonNode responseNode = root.path("response");
             JsonNode decoded = responseNode;
@@ -9292,8 +9360,6 @@ private String escapeHtml(String s) {
                     deletePayload[2], deletePayload[3],
                     deletePayload[4], deletePayload[5], deletePayload[6]);
 
-            rememberApiResponse("BPJS/SISRUTE - Hapus Rujukan", resp);
-
             if (!SisruteService.isOk(resp)) {
                 showModernToast(this,
                         "Gagal menghapus rujukan:\n"
@@ -9773,7 +9839,9 @@ private String escapeHtml(String s) {
     private void handleApiError(Exception ex) {
         System.out.println("API error: " + ex);
         ex.printStackTrace();
-        rememberApiException("API BPJS/SATUSEHAT", ex);
+        if (!(ex instanceof org.springframework.web.client.RestClientException)) {
+            rememberApiException("API BPJS/SATUSEHAT", ex);
+        }
         String msg = ex.toString();
         if (msg.contains("UnknownHostException")) {
             showModernToast(this,

@@ -1497,7 +1497,9 @@ public final class BPJSRujukanKeluarSatuSehat extends javax.swing.JDialog {
                                     "}" +
                                   "}";
                     requestEntity = new HttpEntity(requestJson,headers);
-                    root = mapper.readTree(api.getRest().exchange(URL, HttpMethod.PUT, requestEntity, String.class).getBody());
+                    root = BPJSRujukanAudit.kirim(HttpMethod.PUT, URL, requestJson,
+                            () -> api.getRest().exchange(URL, HttpMethod.PUT, requestEntity, String.class),
+                            mapper::readTree);
                     nameNode = root.path("metaData");
                     System.out.println("code : "+nameNode.path("code").asText());
                     System.out.println("message : "+nameNode.path("message").asText());

@@ -75,15 +75,17 @@ public class SisruteService {
     // ==== Helper (reuse signature dari ApiBPJS) ====
     private final ApiBPJS api = new ApiBPJS();
     private final ObjectMapper mapper = new ObjectMapper();
+    private final java.util.function.Consumer<ObjectNode> riwayatHttp;
 
     // ==== Workspace request ====
-    private HttpHeaders headers;
-    private HttpEntity<String> requestEntity;
-    private JsonNode root;
     private String utc;
-    private String responseBody;
 
     public SisruteService() {
+        this(null);
+    }
+
+    SisruteService(java.util.function.Consumer<ObjectNode> riwayatHttp) {
+        this.riwayatHttp = riwayatHttp;
         try {
             // Tidak memerlukan key khusus BPJS SISRUTE di setting/database.xml.
             // Gunakan konfigurasi BPJS/VClaim dan IDSATUSEHAT yang sudah ada.
@@ -268,10 +270,11 @@ public class SisruteService {
                 connection.setReadTimeout(15000);
             }
         };
-        String body = new RestTemplate(factory)
-                .exchange(baseUrl + path, HttpMethod.GET, new HttpEntity<String>(requestHeaders), String.class)
-                .getBody();
-        return processBpjsResponse(normalizeResponseBody(body));
+        String url = baseUrl + path;
+        return BPJSRujukanAudit.kirim(HttpMethod.GET, url, null, requestHeaders,
+                () -> new RestTemplate(factory).exchange(url, HttpMethod.GET,
+                        new HttpEntity<String>(requestHeaders), String.class),
+                this::bacaRespons, riwayatHttp);
     }
 
     // =================================================================
@@ -513,56 +516,34 @@ public class SisruteService {
     // =================================================================
 
     private JsonNode doPost(String url, String body) throws Exception {
-        headers = buildHeaders();
-        if (url.endsWith("/Rujukan/Insert")) tambahAuthorization(headers);
-        requestEntity = new HttpEntity<>(body, headers);
-
-        System.out.println("==== Sisrute POST ====");
-        System.out.println("URL : " + url);
-        System.out.println("Body: " + body);
-
-        try {
-            responseBody = api.getRest()
-                    .exchange(url, HttpMethod.POST, requestEntity, String.class)
-                    .getBody();
-
-            responseBody = normalizeResponseBody(responseBody);
-            System.out.println("Response: " + responseBody);
-            root = processBpjsResponse(responseBody);
-            return root;
-        } catch (HttpStatusCodeException e) {
-            System.out.println("==== Sisrute HTTP ERROR ==== ");
-            System.out.println("Status : " + e.getStatusCode());
-            System.out.println("Body   : " + e.getResponseBodyAsString());
-            throw e;
-        }
+        HttpHeaders requestHeaders = buildHeaders();
+        boolean penerbitan = url.endsWith("/Rujukan/Insert");
+        if (penerbitan) tambahAuthorization(requestHeaders);
+        HttpEntity<String> request = new HttpEntity<>(body, requestHeaders);
+        return BPJSRujukanAudit.kirim(HttpMethod.POST, url, body, requestHeaders,
+                () -> api.getRest().exchange(url, HttpMethod.POST, request, String.class),
+                raw -> {
+                    JsonNode hasil = bacaRespons(raw);
+                    if (penerbitan && isOk(hasil)
+                            && isBlank(hasil.path("response").path("rujukan").path("noRujukan").asText())) {
+                        throw new IllegalStateException("BPJS merespons sukses tanpa nomor rujukan. "
+                                + "Periksa riwayat BPJS sebelum mengirim ulang.");
+                    }
+                    return hasil;
+                }, riwayatHttp);
     }
 
     private JsonNode doDelete(String url, String body) throws Exception {
-        headers = buildHeaders();
-        HttpEntity<String> req = new HttpEntity<>(body, headers);
-
-        System.out.println("==== Sisrute DELETE ====");
-        System.out.println("URL : " + url);
-        System.out.println("Body: " + body);
-
-        try {
-            responseBody = getRestWithDeleteBody()
-                    .exchange(url, HttpMethod.DELETE, req, String.class)
-                    .getBody();
-
-            responseBody = normalizeResponseBody(responseBody);
-            System.out.println("Response: " + responseBody);
-            root = processBpjsResponse(responseBody);
-            return root;
-        } catch (HttpStatusCodeException e) {
-            System.out.println("==== Sisrute HTTP ERROR ==== ");
-            System.out.println("Status : " + e.getStatusCode());
-            System.out.println("Body   : " + e.getResponseBodyAsString());
-            throw e;
-        }
+        HttpEntity<String> request = new HttpEntity<>(body, buildHeaders());
+        return BPJSRujukanAudit.kirim(HttpMethod.DELETE, url, body, request.getHeaders(),
+                () -> getRestWithDeleteBody().exchange(url, HttpMethod.DELETE, request, String.class),
+                this::bacaRespons, riwayatHttp);
     }
 
+    private JsonNode bacaRespons(String raw) throws Exception {
+        if (isBlank(raw)) throw new IllegalStateException("Respons BPJS kosong.");
+        return processBpjsResponse(normalizeResponseBody(raw));
+    }
 
     // =================================================================
     //  RESPONSE NORMALIZER + DECRYPT BPJS
@@ -609,7 +590,6 @@ public class SisruteService {
                 try {
                     String decrypted = decryptBpjsResponse(encrypted);
                     if (!isBlank(decrypted)) {
-                        System.out.println("Response Decrypted: " + shortLog(decrypted));
                         if (!looksJsonText(decrypted)) {
                             throw new IllegalStateException("Response BPJS berhasil di-decrypt, tetapi hasil decompress belum berbentuk JSON. Prefix: " + shortLog(decrypted));
                         }
