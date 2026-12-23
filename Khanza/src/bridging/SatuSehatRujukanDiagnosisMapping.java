@@ -89,6 +89,11 @@ public final class SatuSehatRujukanDiagnosisMapping {
         return result;
     }
 
+    static int kelompokPrioritas(String icd10, String namaDiagnosis) {
+        String kode = normalizeCode(icd10);
+        return kode.isEmpty() ? 0 : preferredGroup(kode, safe(namaDiagnosis).toLowerCase(Locale.ENGLISH));
+    }
+
     private static void fillServiceGroup(Result r, int group) {
         r.serviceGroupDisplay = SatuSehatRujukanKompetensiData.display(group);
         String code = SatuSehatRujukanKompetensiData.serviceCode(group);

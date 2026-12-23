@@ -15,6 +15,7 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Insets;
 import java.awt.Point;
+import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
@@ -59,6 +60,7 @@ final class BPJSRujukanSaranDiagnosa {
     private final Timer timer;
     private final Pencarian pencarian;
     private final String namaReferensi;
+    private final boolean pakaiBatasTerlihat;
 
     @FunctionalInterface
     interface Pencarian {
@@ -81,7 +83,14 @@ final class BPJSRujukanSaranDiagnosa {
 
     BPJSRujukanSaranDiagnosa(JTextField field, BiConsumer<String, String> pilih, Runnable ubah,
             String kodeHeader, String namaHeader, String namaReferensi, int delay, Pencarian pencarian) {
+        this(field, pilih, ubah, kodeHeader, namaHeader, namaReferensi, delay, pencarian, false);
+    }
+
+    BPJSRujukanSaranDiagnosa(JTextField field, BiConsumer<String, String> pilih, Runnable ubah,
+            String kodeHeader, String namaHeader, String namaReferensi, int delay,
+            Pencarian pencarian, boolean pakaiBatasTerlihat) {
         this.field = field;
+        this.pakaiBatasTerlihat = pakaiBatasTerlihat;
         this.pilih = pilih;
         this.ubah = ubah;
         this.pencarian = pencarian;
@@ -365,8 +374,12 @@ final class BPJSRujukanSaranDiagnosa {
     }
 
     private void tampilkan() {
-        if (!field.isShowing() || !field.isFocusOwner()
-                || !field.getVisibleRect().contains(0, field.getHeight() - 1)) return;
+        if (!field.isShowing() || !field.isFocusOwner()) return;
+        Rectangle terlihat = field.getVisibleRect();
+        int tinggi = field.getHeight();
+        int yUji = pakaiBatasTerlihat ? tinggi / 2 : tinggi - 1;
+        if (!terlihat.contains(0, yUji)) return;
+        int bawah = pakaiBatasTerlihat ? terlihat.y + terlihat.height : tinggi;
         Point lokasi = field.getLocationOnScreen();
         int barisTerlihat = Math.min(7, model.getRowCount());
         int lebarKode = sesuaikanLebarKode();
@@ -378,7 +391,7 @@ final class BPJSRujukanSaranDiagnosa {
         daftar.setPreferredSize(new Dimension(Math.max(field.getWidth(), lebarMinimum),
                 tabel.getTableHeader().getPreferredSize().height + insets.top + insets.bottom
                 + barisTerlihat * tabel.getRowHeight()));
-        popup = PopupFactory.getSharedInstance().getPopup(field, daftar, lokasi.x, lokasi.y + field.getHeight());
+        popup = PopupFactory.getSharedInstance().getPopup(field, daftar, lokasi.x, lokasi.y + bawah);
         popup.show();
     }
 

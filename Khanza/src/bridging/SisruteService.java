@@ -16,7 +16,7 @@
  * Catatan konfigurasi:
  *   - Cons-ID, Secret Key, dan user_key memakai konfigurasi BPJS/VClaim yang
  *     sudah tersedia di Khanza.
- *   - Base URL Sisrute diturunkan otomatis dari URLAPIBPJS.
+ *   - Base URL Sisrute diturunkan dari URLAPIBPJS dengan versi FKRTL /api/v1.0.
  *   - Organization ID memakai IDSATUSEHAT yang sudah tersedia.
  *   - Endpoint FKRTL/RS memakai /Rujukan/GetKriteriaRujukan, /Rujukan/GetFaskesRujukan,
  *     /Rujukan/Insert, dan /Rujukan/deleteKunjungan.
@@ -40,6 +40,8 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import javax.crypto.Cipher;
 import javax.crypto.spec.IvParameterSpec;
 import java.security.cert.CertificateException;
@@ -61,12 +63,17 @@ import org.springframework.http.MediaType;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestTemplate;
-import org.springframework.web.client.HttpStatusCodeException;
 
 public class SisruteService {
 
+    private static final String PATH_SISRUTE_FKRTL = "/vclaim-sisrute-rest";
+    private static final String VERSI_SISRUTE_DEFAULT = "/api/v1.0";
+    private static final Pattern PATH_LAYANAN_BPJS = Pattern.compile(
+            "(/(?:vclaim-sisrute-rest|pcare-sisrute-rest|sisrute-rest|vclaim-rest|vclaim))"
+            + "(/api/v[0-9]+(?:[.][0-9]+)?)?$");
+
     // ==== Konfigurasi (dari koneksiDB) ====
-    private String baseUrl;       // contoh DEV: https://apijkn-dev.bpjs-kesehatan.go.id/vclaim-sisrute-rest
+    private String baseUrl;
     private String userKey;       // reuse user_key BPJS/VClaim
     private String consId;        // reuse cons id BPJS/VClaim
     private String secretKey;     // reuse secret key BPJS/VClaim
@@ -101,59 +108,30 @@ public class SisruteService {
         }
     }
 
-    /**
-     * Derive URL Integrasi SatuSehat Rujukan dari URL VClaim BPJS.
-     *
-     * Untuk RS/FKRTL gunakan base:
-     *   DEV  : https://apijkn-dev.bpjs-kesehatan.go.id/vclaim-sisrute-rest
-     *   PROD : https://apijkn.bpjs-kesehatan.go.id/vclaim-sisrute-rest
-     *
-     * Catatan penting:
-     *   Endpoint lama /sisrute-rest akan menghasilkan 404 untuk jalur FKRTL.
-     *   /pcare-sisrute-rest dipakai untuk FKTP/PCARE, bukan untuk RS/FKRTL.
-     */
-    private String deriveSisruteUrlFromBpjsUrl(String urlBpjs) {
+    /** Mengubah URL VClaim menjadi URL FKRTL sesuai base pada katalog BPJS. */
+    static String deriveSisruteUrlFromBpjsUrl(String urlBpjs) {
         if (urlBpjs == null || urlBpjs.trim().isEmpty()) {
-            return "https://apijkn.bpjs-kesehatan.go.id/vclaim-sisrute-rest";
+            return "https://apijkn.bpjs-kesehatan.go.id" + PATH_SISRUTE_FKRTL + VERSI_SISRUTE_DEFAULT;
         }
 
-        String url = urlBpjs.trim();
-        if (url.endsWith("/")) url = url.substring(0, url.length() - 1);
-
-        // Kalau sudah benar, pakai apa adanya.
-        if (url.endsWith("/vclaim-sisrute-rest")) {
-            return url;
+        URI url = URI.create(urlBpjs.trim());
+        if (url.getHost() == null || url.getRawUserInfo() != null || url.getRawQuery() != null
+                || url.getRawFragment() != null || !("https".equalsIgnoreCase(url.getScheme())
+                || "http".equalsIgnoreCase(url.getScheme()))) {
+            throw new IllegalArgumentException("Format URL VClaim tidak valid.");
         }
 
-        // Kalau masih memakai endpoint lama/keliru, paksa ke endpoint FKRTL yang benar.
-        if (url.endsWith("/sisrute-rest")) {
-            return url.substring(0, url.length() - "/sisrute-rest".length()) + "/vclaim-sisrute-rest";
+        String path = url.getRawPath().replaceFirst("/+$", "");
+        String prefix = "";
+        String versi = VERSI_SISRUTE_DEFAULT;
+        Matcher layanan = PATH_LAYANAN_BPJS.matcher(path);
+        if (layanan.find()) {
+            prefix = path.substring(0, layanan.start());
+            if (PATH_SISRUTE_FKRTL.equals(layanan.group(1)) && layanan.group(2) != null) {
+                versi = layanan.group(2);
+            }
         }
-        if (url.endsWith("/pcare-sisrute-rest")) {
-            return url.substring(0, url.length() - "/pcare-sisrute-rest".length()) + "/vclaim-sisrute-rest";
-        }
-        if (url.endsWith("/vclaim-rest")) {
-            return url.substring(0, url.length() - "/vclaim-rest".length()) + "/vclaim-sisrute-rest";
-        }
-        if (url.endsWith("/vclaim")) {
-            return url.substring(0, url.length() - "/vclaim".length()) + "/vclaim-sisrute-rest";
-        }
-
-        // Host standar BPJS.
-        if (url.contains("apijkn-dev.bpjs-kesehatan.go.id")) {
-            return "https://apijkn-dev.bpjs-kesehatan.go.id/vclaim-sisrute-rest";
-        }
-        if (url.contains("apijkn.bpjs-kesehatan.go.id")) {
-            return "https://apijkn.bpjs-kesehatan.go.id/vclaim-sisrute-rest";
-        }
-
-        // Fallback: ganti path terakhir menjadi /vclaim-sisrute-rest.
-        int idx = url.indexOf("://");
-        int firstSlashAfterHost = idx > -1 ? url.indexOf("/", idx + 3) : -1;
-        if (firstSlashAfterHost > -1) {
-            return url.substring(0, firstSlashAfterHost) + "/vclaim-sisrute-rest";
-        }
-        return url + "/vclaim-sisrute-rest";
+        return url.getScheme() + "://" + url.getRawAuthority() + prefix + PATH_SISRUTE_FKRTL + versi;
     }
 
     // =================================================================
@@ -323,7 +301,7 @@ public class SisruteService {
      * @param kodeFaskesSatuSehat   kode faskes asal Satu Sehat
      * @param kodeDiagnosa          ICD-10
      * @param idKelompokLayanan     ID dari referensi FKRTL BPJS
-     * @param kodeSpesialis         kode sub-spesialis (3 digit, contoh: "095")
+     * @param kodePoliRujuk         kode poli tujuan VClaim (misalnya "INT"), dikirim sebagai kodeSpesialis
      * @param tglRencanaKunjungan   format: "yyyy-MM-dd" (atau "dd-MM-yyyy" sesuai docs)
      * @param kriteriaJsonItem      JSON string PERSIS sesuai format docs untuk
      *                              field "kriteriaRujukan.item"
@@ -339,7 +317,7 @@ public class SisruteService {
     public JsonNode getFaskesRujukan(String kodeFaskesSatuSehat,
                                      String kodeDiagnosa,
                                      int idKelompokLayanan,
-                                     String kodeSpesialis,
+                                     String kodePoliRujuk,
                                      String tglRencanaKunjungan,
                                      String kriteriaJsonItem,
                                      String kodePropinsi,
@@ -356,7 +334,7 @@ public class SisruteService {
                 + "\"kodeFaskesSatuSehat\":\"" + kodeFaskes + "\","
                 + "\"kodeDiagnosa\":\"" + safe(kodeDiagnosa) + "\","
                 + "\"IdKelompokLayanan\":" + idKelompokLayanan + ","
-                + "\"kodeSpesialis\":\"" + safe(kodeSpesialis) + "\","
+                + "\"kodeSpesialis\":\"" + escape(safe(kodePoliRujuk)) + "\","
                 + "\"tglRencanaKunjungan\":\"" + safe(tglRencanaKunjungan) + "\","
                 + "\"kriteriaRujukan\":{"
                 +   "\"item\":" + (kriteriaJsonItem == null || kriteriaJsonItem.trim().isEmpty()
@@ -386,6 +364,9 @@ public class SisruteService {
      * Karena field-nya banyak, dibungkus dalam class InsertRujukanRequest.
      */
     public JsonNode insertRujukan(InsertRujukanRequest r) throws Exception {
+        if (isBlank(r.idKriteriaRujukan) || isBlank(r.idFaskesRujukan)) {
+            throw new IllegalArgumentException("ID kriteria dan ID faskes dari BPJS wajib diisi sebelum simpan rujukan.");
+        }
         String url = baseUrl + "/Rujukan/Insert";
 
         String body = "{"
@@ -399,7 +380,7 @@ public class SisruteService {
             +     "\"catatan\":\""            + escape(r.catatan) + "\","
             +     "\"diagRujukan\":\""        + safe(r.diagRujukan) + "\","
             +     "\"tipeRujukan\":\""        + safe(r.tipeRujukan) + "\","
-            +     "\"poliRujukan\":\""        + safe(r.poliRujukan) + "\","
+            +     "\"poliRujukan\":\""        + escape(safe(r.poliRujukan)) + "\","
             +     "\"user\":\""               + safe(r.user) + "\","
             +     "\"satuSehatRujukan\":{"
             +       "\"kodeFaskesSatuSehat\":\""           + pilihKodeFaskes(r.kodeFaskesSatuSehat) + "\","
@@ -415,8 +396,8 @@ public class SisruteService {
                                        ? "[]" : r.kriteriaJsonItem)
             +       "},"
             +       "\"keteranganRujukan\":\""             + escape(r.keteranganRujukan) + "\","
-            +       fieldOpsional("idKriteriaRujukan", r.idKriteriaRujukan)
-            +       fieldOpsional("idFaskesRujukan", r.idFaskesRujukan)
+            +       "\"idKriteriaRujukan\":\"" + escape(r.idKriteriaRujukan.trim()) + "\","
+            +       "\"idFaskesRujukan\":\"" + escape(r.idFaskesRujukan.trim()) + "\","
             +       "\"codeJejaringWilayah\":{"
             +         "\"kodePropinsi\":\""  + safe(r.kodePropinsi)  + "\","
             +         "\"namaPropinsi\":\""  + safe(r.namaPropinsi)  + "\","
@@ -429,10 +410,6 @@ public class SisruteService {
             + "}";
 
         return doPost(url, body);
-    }
-
-    private String fieldOpsional(String key, String value) {
-        return isBlank(value) ? "" : "\"" + key + "\":\"" + escape(value) + "\",";
     }
 
     /** Data untuk penerbitan rujukan FKRTL. */
@@ -1046,7 +1023,7 @@ public class SisruteService {
             int idKelompok = BPJSReferensiRujukanKompetensi.idKelompok(
                     svc.getKelompokLayanan("I10"), SatuSehatRujukanKompetensiData.pilihan("I10")[0]);
             JsonNode r2 = svc.getFaskesRujukan(
-                    "100010951", "I10", idKelompok, "095",
+                    "100010951", "I10", idKelompok, "INT",
                     "2026-03-01",
                     kriteriaItem,
                     "31", "DKI Jakarta", "", "",
@@ -1068,7 +1045,7 @@ public class SisruteService {
             req.catatan = "tolong untuk dirujuk";
             req.diagRujukan = "I10";
             req.tipeRujukan = "0";
-            req.poliRujukan = "005";
+            req.poliRujukan = "INT";
             req.user = "tester";
             req.kodeFaskesSatuSehat = "100010939";
             req.idPasienSatuSehat = "P20395452616";
@@ -1077,6 +1054,10 @@ public class SisruteService {
             req.encounterReference = "897d7713-77cd-492e-bd1e-1fd8d7c2b33d";
             req.patientInstruction = "Rujukan ke RSUP HASAN SADIKIN";
             req.kriteriaJsonItem = kriteriaItem;
+            req.idKriteriaRujukan = BPJSReferensiRujukanKompetensi.field(
+                    BPJSReferensiRujukanKompetensi.data(r1), "idKriteriaRujukan");
+            req.idFaskesRujukan = BPJSReferensiRujukanKompetensi.field(
+                    BPJSReferensiRujukanKompetensi.data(r2), "idFaskesRujukan");
             req.keteranganRujukan = "Rujukan ke RSUP HASAN SADIKIN";
             req.kodePropinsi = "31";
             req.namaPropinsi = "DKI Jakarta";

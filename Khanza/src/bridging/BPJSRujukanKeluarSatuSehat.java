@@ -101,10 +101,19 @@ public final class BPJSRujukanKeluarSatuSehat extends javax.swing.JDialog {
     private static final Color UI_TEXT = new Color(30, 41, 59);
     private static final Color UI_MUTED = new Color(100, 116, 139);
     private static final Color UI_BLUE = new Color(37, 99, 235);
-    private final JTextField pasienUi = new JTextField();
-    private final JTextField noRawatUi = new JTextField();
-    private final JTextField noRmUi = new JTextField();
-    private final JTextField encounterUi = new JTextField();
+    private final widget.TextBox pasienUi = new widget.TextBox();
+    private final widget.TextBox noRawatUi = new widget.TextBox();
+    private final widget.TextBox noRmUi = new widget.TextBox();
+    private final widget.TextBox encounterUi = new widget.TextBox();
+    private final widget.TextBox ihsPasienUi = new widget.TextBox();
+    private final widget.TextBox ihsDokterUi = new widget.TextBox();
+    private final widget.TextBox kelompokUi = new widget.TextBox();
+    private final widget.TextBox strataUi = new widget.TextBox();
+    private final widget.TextBox spesialisUi = new widget.TextBox();
+    private final widget.TextBox provinsiUi = new widget.TextBox();
+    private final widget.TextArea keteranganUi = new widget.TextArea();
+    private final widget.Button bukaDetailUi = new widget.Button();
+    private final widget.Button cetakSepUi = new widget.Button();
     private final JLabel statusRujukanUi = new JLabel("Belum dipilih");
     /** Creates new form DlgRujuk
      * @param parent
@@ -324,10 +333,12 @@ public final class BPJSRujukanKeluarSatuSehat extends javax.swing.JDialog {
         setTitle("Data Rujukan Keluar BPJS + SATUSEHAT");
         setResizable(true);
         setMinimumSize(new Dimension(640, 520));
-        for (JTextField field : new JTextField[]{pasienUi, noRawatUi, noRmUi, encounterUi}) {
+        for (JTextField field : new JTextField[]{pasienUi, noRawatUi, noRmUi, encounterUi,
+                ihsPasienUi, ihsDokterUi, kelompokUi, strataUi, spesialisUi, provinsiUi}) {
             field.setEditable(false);
         }
         for (JComponent field : new JComponent[]{pasienUi, noRawatUi, noRmUi, encounterUi,
+                ihsPasienUi, ihsDokterUi, kelompokUi, strataUi, spesialisUi, provinsiUi,
                 NoSep, NoRujukanBPJS, NoRujukanSatuSehat, KdPpkRujukan1, NmPpkRujukan1,
                 KdPenyakit1, NmPenyakit1, KdPoli1, NmPoli1, JenisPelayanan1, TipeRujukan,
                 TanggalRujukKeluar, TanggalKunjungRujukan, Catatan1, tAlasan,
@@ -358,21 +369,25 @@ public final class BPJSRujukanKeluarSatuSehat extends javax.swing.JDialog {
         JPanel identity = rowsUi(
                 formRowUi(new JLabel("Nama Pasien"), pasienUi),
                 pairedRowUi(new JLabel("No. Rawat"), noRawatUi, new JLabel("No. RM"), noRmUi),
-                formRowUi(jLabel15, NoSep),
-                formRowUi(jLabel13, copyFieldUi(NoRujukanBPJS)),
+                pairedRowUi(jLabel15, NoSep, jLabel13, copyFieldUi(NoRujukanBPJS)),
                 formRowUi(jLabel14, copyFieldUi(NoRujukanSatuSehat)),
-                formRowUi(new JLabel("Encounter"), encounterUi));
+                formRowUi(new JLabel("Encounter"), encounterUi),
+                pairedRowUi(new JLabel("IHS Pasien"), ihsPasienUi, new JLabel("IHS Dokter"), ihsDokterUi));
         JPanel identityCard = cardUi("Identitas Pasien",
                 "Data kunjungan dan identitas integrasi SATUSEHAT", identity);
         styleBadgeUi(statusRujukanUi, new Color(239, 246, 255), UI_BLUE);
         ((JPanel) identityCard.getComponent(0)).add(statusRujukanUi, BorderLayout.EAST);
 
         JPanel detail = rowsUi(
-                formRowUi(jLabel12, pickerUi(KdPpkRujukan1, NmPpkRujukan1, btnPPKRujukan1)),
                 formRowUi(jLabel32, pickerUi(KdPenyakit1, NmPenyakit1, btnDiagnosa1)),
+                formRowUi(new JLabel("Kelompok Layanan"), kelompokUi),
+                formRowUi(new JLabel("Strata Layanan"), strataUi),
+                formRowUi(new JLabel("Spesialis RBKP"), spesialisUi),
                 formRowUi(LabelPoli1, pickerUi(KdPoli1, NmPoli1, btnPoli1)),
                 pairedRowUi(jLabel31, JenisPelayanan1, jLabel33, TipeRujukan),
-                pairedRowUi(jLabel30, TanggalRujukKeluar, jLabel50, TanggalKunjungRujukan));
+                pairedRowUi(jLabel30, TanggalRujukKeluar, jLabel50, TanggalKunjungRujukan),
+                formRowUi(new JLabel("Provinsi"), provinsiUi),
+                formRowUi(jLabel12, pickerUi(KdPpkRujukan1, NmPpkRujukan1, btnPPKRujukan1)));
 
         tStatus.setEditable(false);
         tStatus.setLineWrap(true);
@@ -387,7 +402,12 @@ public final class BPJSRujukanKeluarSatuSehat extends javax.swing.JDialog {
         statusScroll.setPreferredSize(new Dimension(100, 52));
         statusScroll.setBorder(BorderFactory.createLineBorder(UI_LINE));
         tAlasan.setToolTipText("Isi alasan sebelum menghapus atau membatalkan rujukan");
+        keteranganUi.setEditable(false);
+        keteranganUi.setLineWrap(true);
+        keteranganUi.setWrapStyleWord(true);
+        keteranganUi.setFont(Catatan1.getFont());
         JPanel notes = rowsUi(formRowUi(jLabel34, Catatan1),
+                formRowUi(new JLabel("Keterangan"), BPJSRujukanInput.catatan(keteranganUi)),
                 formRowUi(new JLabel("Alasan Pembatalan"), tAlasan),
                 formRowUi(new JLabel("Status Proses"), statusScroll));
 
@@ -460,7 +480,8 @@ public final class BPJSRujukanKeluarSatuSehat extends javax.swing.JDialog {
                         compact ? cards.getPreferredSize().height : 590));
             }
             java.awt.GridLayout layout = (java.awt.GridLayout) actions.getLayout();
-            int columns = internalFrame1.getWidth() < 760 ? 3 : 5;
+            int width = internalFrame1.getWidth();
+            int columns = width < 760 ? 3 : width < 1080 ? 4 : 7;
             if (layout.getColumns() != columns) {
                 layout.setColumns(columns);
                 actions.revalidate();
@@ -576,19 +597,24 @@ public final class BPJSRujukanKeluarSatuSehat extends javax.swing.JDialog {
     }
 
     private JPanel createActionBarUi() {
-        JPanel actions = new JPanel(new java.awt.GridLayout(0, 5, 8, 8));
+        JPanel actions = new JPanel(new java.awt.GridLayout(0, 7, 8, 8));
         actions.setBackground(Color.WHITE);
         actions.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(1, 0, 0, 0, UI_LINE),
                 BorderFactory.createEmptyBorder(10, 12, 10, 12)));
         for (javax.swing.AbstractButton button : new javax.swing.AbstractButton[]{
-                btnKirim, BtnEdit, BtnPrint, BtnHapus, BtnKeluar}) {
+                btnKirim, bukaDetailUi, BtnEdit, cetakSepUi, BtnPrint, BtnHapus, BtnKeluar}) {
             styleButtonUi(button, Color.WHITE, UI_TEXT);
             actions.add(button);
         }
         btnKirim.setText("Input Rujukan");
         BtnEdit.setText("Ganti Data");
-        BtnPrint.setText("Cetak Data");
+        BtnPrint.setText("Cetak Daftar");
+        bukaDetailUi.setText("Buka Detail");
+        bukaDetailUi.addActionListener(e -> bukaSnapshotTerpilih());
+        cetakSepUi.setText("Cetak SEP Rujukan");
+        cetakSepUi.setIcon(new javax.swing.ImageIcon(getClass().getResource("/picture/b_print.png")));
+        cetakSepUi.addActionListener(e -> cetakRujukanTerpilih());
         BtnHapus.setText("Hapus Rujukan");
         btnKirim.putClientProperty("ui.button.background", UI_BLUE);
         btnKirim.setBackground(UI_BLUE);
@@ -710,9 +736,7 @@ public final class BPJSRujukanKeluarSatuSehat extends javax.swing.JDialog {
                 ? UI_PAGE : Color.WHITE);
         field.setPreferredSize(new Dimension(120, 28));
         field.setMinimumSize(new Dimension(40, 28));
-        field.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(203, 213, 225)),
-                BorderFactory.createEmptyBorder(0, 6, 0, 6)));
+        // TextBox, ComboBox, dan Tanggal melukis bingkai dari widget Khanza.
     }
 
     private void styleBadgeUi(JLabel label, Color background, Color foreground) {
@@ -845,11 +869,130 @@ public final class BPJSRujukanKeluarSatuSehat extends javax.swing.JDialog {
         String status = selectedValueUi(22);
         statusRujukanUi.setText(status.isEmpty() ? "Belum dipilih" : status);
         boolean active = "Aktif".equals(status);
+        boolean bisaCetak = active && !NoRujukanBPJS.getText().trim().isEmpty();
+        cetakSepUi.setEnabled(bisaCetak);
+        MnSuratRujukan.setEnabled(bisaCetak);
+        muatDetailTersimpan(NoRujukanBPJS.getText().trim(), active);
         styleBadgeUi(statusRujukanUi, status.isEmpty() ? UI_PAGE
                 : active ? new Color(240, 253, 244) : new Color(255, 247, 237),
                 status.isEmpty() ? UI_MUTED : active ? new Color(22, 101, 52) : new Color(154, 52, 18));
     }
 
+
+    private void muatDetailTersimpan(String nomor, boolean aktif) {
+        for (JTextField field : new JTextField[]{ihsPasienUi, ihsDokterUi,
+                kelompokUi, strataUi, spesialisUi, provinsiUi}) {
+            isiDetailUi(field, "");
+        }
+        keteranganUi.setText(selectedValueUi(21));
+        keteranganUi.setCaretPosition(0);
+        bukaDetailUi.setEnabled(false);
+        if (nomor.isEmpty()) return;
+
+        String tabel = aktif ? "bridging_rujukan_satusehat" : "bridging_rujukan_satusehat_batal";
+        String sql = "SELECT id_pasien_satusehat,kd_dokter_satusehat,kode_propinsi,nama_propinsi"
+                + " FROM " + tabel + " WHERE no_rujukan=?";
+        try (PreparedStatement ps = koneksi.prepareStatement(sql)) {
+            ps.setString(1, nomor);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    isiDetailUi(ihsPasienUi, safe(rs.getString("id_pasien_satusehat")));
+                    isiDetailUi(ihsDokterUi, safe(rs.getString("kd_dokter_satusehat")));
+                    String kode = safe(rs.getString("kode_propinsi"));
+                    String nama = safe(rs.getString("nama_propinsi"));
+                    isiDetailUi(provinsiUi, kode.isEmpty() ? nama : kode + (nama.isEmpty() ? "" : " - " + nama));
+                }
+            }
+        } catch (SQLException ex) {
+            System.err.println("Identitas SATUSEHAT Data Rujukan gagal dimuat: " + ex.getSQLState());
+        }
+
+        try (PreparedStatement ps = koneksi.prepareStatement(
+                "SELECT form_json FROM bridging_rujukan_satusehat_form WHERE no_rujukan_bpjs=? AND no_rawat=?")) {
+            ps.setString(1, nomor);
+            ps.setString(2, selectedValueUi(1));
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) return;
+                JsonNode snapshot = mapper.readTree(safe(rs.getString("form_json")));
+                if (snapshot == null || !snapshot.isObject()) return;
+                isiDetailUi(kelompokUi, SatuSehatRujukanKompetensiData.display(
+                        snapshot.path("kelompokWorkbook").asInt(0)));
+                isiDetailUi(strataUi, snapshot.path("strataLayanan").asText());
+                String spesialis = snapshot.path("namaSpesialisKompetensi").asText();
+                isiDetailUi(spesialisUi, spesialis.isEmpty()
+                        ? snapshot.path("kodeSpesialisKompetensi").asText() : spesialis);
+                bukaDetailUi.setEnabled(aktif);
+            }
+        } catch (SQLException ex) {
+            if (!"42S02".equals(ex.getSQLState())) {
+                System.err.println("Snapshot Data Rujukan gagal dimuat: " + ex.getSQLState());
+            }
+        } catch (java.io.IOException ex) {
+            System.err.println("Format snapshot Data Rujukan tidak valid.");
+        }
+    }
+
+    private void isiDetailUi(JTextField field, String nilai) {
+        field.setText(nilai);
+        field.setCaretPosition(0);
+        field.setToolTipText(nilai.isEmpty() ? null : nilai);
+    }
+
+    void tampilkanRujukanAktif(String nomor, String tanggal) {
+        if (!nomor.isEmpty() && !tanggal.isEmpty()) {
+            Valid.SetTgl(DTPCari1, tanggal);
+            Valid.SetTgl(DTPCari2, tanggal);
+        }
+        tampil();
+        if (nomor.isEmpty()) return;
+        for (int row = 0; row < tbObat.getRowCount(); row++) {
+            if (nomor.equals(tbObat.getValueAt(row, 5))) {
+                tbObat.setRowSelectionInterval(row, row);
+                tbObat.scrollRectToVisible(tbObat.getCellRect(row, 5, true));
+                break;
+            }
+        }
+    }
+
+    private void bukaSnapshotTerpilih() {
+        if (!"Aktif".equals(selectedValueUi(22)) || selectedValueUi(5).isEmpty()) return;
+        String nomor = selectedValueUi(5);
+        BPJSRujukanSatuSehat detail = new BPJSRujukanSatuSehat(
+                getOwner() instanceof java.awt.Frame ? (java.awt.Frame) getOwner() : null, true);
+        try {
+            if (detail.bukaSnapshotRujukan(selectedValueUi(1), nomor)) {
+                detail.setVisible(true);
+                tampil();
+            } else {
+                JOptionPane.showMessageDialog(this, "Rincian lengkap rujukan ini belum tersimpan.",
+                        "Data Rujukan", JOptionPane.INFORMATION_MESSAGE);
+            }
+        } finally {
+            detail.dispose();
+        }
+    }
+
+    private void cetakRujukanTerpilih() {
+        String nomor = selectedValueUi(5);
+        if (!"Aktif".equals(selectedValueUi(22)) || nomor.isEmpty()) return;
+        final net.sf.jasperreports.engine.JasperPrint hasil;
+        setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+        try {
+            hasil = BPJSRujukanSatuSehat.siapkanCetakanRujukan(koneksi, Sequel, nomor);
+        } catch (Exception ex) {
+            JOptionPane.showMessageDialog(this, "Cetakan belum bisa ditampilkan. " + safe(ex.getMessage()),
+                    "Cetak SEP Rujukan", JOptionPane.ERROR_MESSAGE);
+            return;
+        } finally {
+            setCursor(Cursor.getDefaultCursor());
+        }
+        javax.swing.JDialog preview = new javax.swing.JDialog(this, "Cetak SEP Rujukan " + nomor, true);
+        preview.setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
+        preview.add(new net.sf.jasperreports.swing.JRViewer(hasil));
+        preview.setSize(Math.min(1000, getWidth()), Math.min(760, getHeight()));
+        preview.setLocationRelativeTo(this);
+        preview.setVisible(true);
+    }
 
     /** This method is called from within the constructor to
      * initialize the form.
@@ -1461,7 +1604,11 @@ public final class BPJSRujukanKeluarSatuSehat extends javax.swing.JDialog {
 }//GEN-LAST:event_BtnHapusKeyPressed
 
     private void BtnEditActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BtnEditActionPerformed
-        if(tbObat.getSelectedRow()!= -1){
+        if ("Aktif".equals(selectedValueUi(22))) {
+            if (TipeRujukan.getSelectedIndex() < 0) {
+                JOptionPane.showMessageDialog(this, "Pilih tipe rujukan terlebih dahulu.");
+                return;
+            }
             if (KdPpkRujukan1.getText().trim().equals("")||NmPpkRujukan1.getText().trim().equals("")) {
                 Valid.textKosong(KdPpkRujukan1, "PPK Rujukan");
             }else if (KdPenyakit1.getText().trim().equals("")||NmPenyakit1.getText().trim().equals("")) {
@@ -1508,7 +1655,7 @@ public final class BPJSRujukanKeluarSatuSehat extends javax.swing.JDialog {
                         //response = root.path("response");
                     
                         Sequel.mengedit3("bridging_rujukan_bpjs","no_rujukan=?","ppkDirujuk=?,tipeRujukan=?,jnsPelayanan=?,catatan=?,diagRujukan=?,poliRujukan=?,nm_ppkDirujuk=?,nama_diagRujukan=?,nama_poliRujukan=?,tglRencanaKunjungan=?",11,new String[]{
-                            KdPpkRujukan1.getText(),TipeRujukan.getSelectedItem().toString(),JenisPelayanan1.getSelectedItem().toString().substring(0,1),Catatan1.getText(),KdPenyakit1.getText(),KdPoli1.getText(),NmPpkRujukan1.getText(),
+                            KdPpkRujukan1.getText(),TipeRujukan.getSelectedItem().toString().substring(0,1),JenisPelayanan1.getSelectedItem().toString().substring(0,1),Catatan1.getText(),KdPenyakit1.getText(),KdPoli1.getText(),NmPpkRujukan1.getText(),
                             NmPenyakit1.getText(),NmPoli1.getText(),Valid.SetTgl(TanggalKunjungRujukan.getSelectedItem()+""),tbObat.getValueAt(tbObat.getSelectedRow(),5).toString()
                         });
                         Sequel.mengedit3("rujuk","no_rujuk=?","keterangan_diagnosa=?,keterangan=?",3,new String[]{
@@ -1624,22 +1771,7 @@ public final class BPJSRujukanKeluarSatuSehat extends javax.swing.JDialog {
 }//GEN-LAST:event_tbObatMouseClicked
 
     private void MnSuratRujukanActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_MnSuratRujukanActionPerformed
-        if(tbObat.getSelectedRow()!= -1){
-            this.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR)); 
-            Map<String, Object> param = new HashMap<>();
-            param.put("namars",akses.getnamars());
-            param.put("alamatrs",akses.getalamatrs());
-            param.put("kotars",akses.getkabupatenrs());
-            param.put("propinsirs",akses.getpropinsirs());
-            param.put("kontakrs",akses.getkontakrs());
-            param.put("norujuk",tbObat.getValueAt(tbObat.getSelectedRow(),5).toString());
-            //param.put("norujuksatusehat",tbObat.getValueAt(tbObat.getSelectedRow(),16).toString());
-            param.put("logo",Sequel.cariGambar("select gambar.bpjs from gambar")); 
-            Valid.MyReport("rptBridgingRujukanBPJSsatuSehat.jasper",param,"::[ Surat Rujukan Keluar VClaim BPJS Satu Sehat ]::");
-            this.setCursor(Cursor.getDefaultCursor());
-        }else{
-            JOptionPane.showMessageDialog(null,"Maaf, silahkan pilih data SEP yang mau dicetak...!!!!");
-        }   
+        cetakRujukanTerpilih();
     }//GEN-LAST:event_MnSuratRujukanActionPerformed
 
     private void btnPPKRujukan1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnPPKRujukan1ActionPerformed
@@ -2070,7 +2202,16 @@ public final class BPJSRujukanKeluarSatuSehat extends javax.swing.JDialog {
 
     private void getData() {
         if(tbObat.getSelectedRow()!= -1){
-            TipeRujukan.setSelectedItem(tbObat.getValueAt(tbObat.getSelectedRow(),9).toString());
+            String tipe = selectedValueUi(9);
+            TipeRujukan.setSelectedIndex(-1);
+            if (!tipe.isEmpty()) {
+                for (int index = 0; index < TipeRujukan.getItemCount(); index++) {
+                    if (TipeRujukan.getItemAt(index).toString().startsWith(tipe.substring(0, 1) + ".")) {
+                        TipeRujukan.setSelectedIndex(index);
+                        break;
+                    }
+                }
+            }
             KdPpkRujukan1.setText(tbObat.getValueAt(tbObat.getSelectedRow(),6).toString());
             NmPpkRujukan1.setText(tbObat.getValueAt(tbObat.getSelectedRow(),7).toString());
             KdPenyakit1.setText(tbObat.getValueAt(tbObat.getSelectedRow(),11).toString());
