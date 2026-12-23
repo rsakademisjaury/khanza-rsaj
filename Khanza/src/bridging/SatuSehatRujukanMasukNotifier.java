@@ -6,7 +6,16 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
+import java.io.File;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.awt.image.BufferedImage;
+import java.util.Base64;
+import java.util.prefs.Preferences;
+import javax.imageio.ImageIO;
 import javax.swing.*;
+import javax.swing.filechooser.FileNameExtensionFilter;
 
 /** Tombol inbox tanpa judul, badge dan toast. Tidak mengubah notifier konsul/ranap yang lain. */
 public final class SatuSehatRujukanMasukNotifier {
@@ -26,13 +35,17 @@ public final class SatuSehatRujukanMasukNotifier {
         active=true;
         button.setEnabled(true);
         button.setToolTipText("Buka Rujukan Masuk");
+        button.reloadIcon();
+        JPopupMenu menu=new JPopupMenu();
         if(admin.getAsBoolean()){
-            JPopupMenu menu=new JPopupMenu();
             JMenuItem pengaturan=new JMenuItem("Pengaturan Penerima");
             pengaturan.addActionListener(e->bukaPengaturan());
             menu.add(pengaturan);
-            button.setComponentPopupMenu(menu);
+            menu.addSeparator();
         }
+        JMenuItem icon=new JMenuItem("Ganti Ikon...");icon.addActionListener(e->gantiIkon());menu.add(icon);
+        JMenuItem reset=new JMenuItem("Gunakan Ikon Bawaan");reset.addActionListener(e->resetIkon());menu.add(reset);
+        button.setComponentPopupMenu(menu);
         service.start(operator,login,admin.getAsBoolean());
     }
     public void stop(){active=false;service.stop();button.setComponentPopupMenu(null);button.count=0;button.repaint();button.setEnabled(false);button.setToolTipText("Rujukan masuk IGD / Rawat Inap");if(dialog!=null){dialog.dispose();dialog=null;}}
@@ -56,7 +69,7 @@ public final class SatuSehatRujukanMasukNotifier {
     }
     public void open(){
         if(!active||!allowed.getAsBoolean())return;
-        if(dialog!=null&&dialog.isDisplayable()){dialog.toFront();dialog.requestFocus();return;}
+        if(dialog!=null&&dialog.isDisplayable()){dialog.refreshIncoming();dialog.toFront();dialog.requestFocus();return;}
         Runnable pengaturan=admin.getAsBoolean()?this::bukaPengaturan:null;
         SatuSehatRujukanMasuk opened=new SatuSehatRujukanMasuk(owner,anchor,service,pengaturan);dialog=opened;
         opened.addWindowListener(new java.awt.event.WindowAdapter(){@Override public void windowClosed(java.awt.event.WindowEvent e){if(dialog==opened)dialog=null;}});
@@ -73,12 +86,48 @@ public final class SatuSehatRujukanMasukNotifier {
         return active&&allowed.getAsBoolean()&&admin.getAsBoolean();
     }
 
+    private static final String ICON_KEY="inbox.icon.png";
+    private static Preferences iconPreferences(){return Preferences.userNodeForPackage(SatuSehatRujukanMasukNotifier.class).node("rujukan-masuk");}
+    /** Pilihan visual disimpan per pengguna Windows/OS, terpisah dari pengaturan penerima. */
+    private void gantiIkon(){
+        if(!active||!allowed.getAsBoolean())return;
+        JFileChooser chooser=new JFileChooser();chooser.setDialogTitle("Pilih Ikon Rujukan Masuk");chooser.setAcceptAllFileFilterUsed(false);
+        chooser.setFileFilter(new FileNameExtensionFilter("Gambar ikon (PNG, JPG, GIF)","png","jpg","jpeg","gif"));
+        if(chooser.showOpenDialog(anchor!=null?anchor:owner)!=JFileChooser.APPROVE_OPTION)return;
+        try{
+            byte[] png=iconPng(chooser.getSelectedFile());Preferences preferences=iconPreferences();preferences.put(ICON_KEY,Base64.getEncoder().encodeToString(png));preferences.flush();button.reloadIcon();
+        }catch(Exception ex){JOptionPane.showMessageDialog(anchor!=null?anchor:owner,"Ikon belum dapat disimpan: "+ex.getMessage(),"Ikon Rujukan Masuk",JOptionPane.WARNING_MESSAGE);}
+    }
+    private void resetIkon(){
+        if(!active||!allowed.getAsBoolean())return;
+        try{Preferences preferences=iconPreferences();preferences.remove(ICON_KEY);preferences.flush();button.reloadIcon();}
+        catch(Exception ex){JOptionPane.showMessageDialog(anchor!=null?anchor:owner,"Ikon bawaan belum dapat dipulihkan: "+ex.getMessage(),"Ikon Rujukan Masuk",JOptionPane.WARNING_MESSAGE);}
+    }
+    static byte[] iconPng(File file)throws IOException{
+        if(file==null||!file.isFile()||file.length()>4*1024*1024)throw new IOException("Pilih file gambar ikon berukuran maksimal 4 MB.");
+        BufferedImage source=ImageIO.read(file);if(source==null)throw new IOException("Format gambar tidak dapat dibaca. Gunakan PNG, JPG, atau GIF.");
+        BufferedImage result=new BufferedImage(22,22,BufferedImage.TYPE_INT_ARGB);Graphics2D graphics=result.createGraphics();
+        graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        double ratio=Math.min(22.0/source.getWidth(),22.0/source.getHeight());int width=Math.max(1,(int)Math.round(source.getWidth()*ratio)),height=Math.max(1,(int)Math.round(source.getHeight()*ratio));
+        graphics.drawImage(source,(22-width)/2,(22-height)/2,width,height,null);graphics.dispose();
+        ByteArrayOutputStream output=new ByteArrayOutputStream();ImageIO.write(result,"png",output);return output.toByteArray();
+    }
+    private static Icon savedIcon(){
+        try{
+            String value=iconPreferences().get(ICON_KEY,"");if(value.isEmpty())return null;
+            BufferedImage image=ImageIO.read(new ByteArrayInputStream(Base64.getDecoder().decode(value)));
+            return image!=null&&image.getWidth()==22&&image.getHeight()==22?new ImageIcon(image):null;
+        }catch(Exception ex){return null;}
+    }
+
     private static final class InboxButton extends JButton {
-        private int count;private final Icon inbox;
+        private int count;private Icon inbox;
         InboxButton(){
-            java.net.URL url=SatuSehatRujukanMasukNotifier.class.getResource("/picture/inbox.png");
-            inbox=url==null?null:new ImageIcon(new ImageIcon(url).getImage().getScaledInstance(22,22,Image.SCALE_SMOOTH));
+            reloadIcon();
             Dimension size=new Dimension(38,27);setPreferredSize(size);setMinimumSize(size);setMaximumSize(size);setMargin(new Insets(0,0,0,0));setFocusable(false);setFocusPainted(false);setBorderPainted(false);setContentAreaFilled(false);setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        }
+        void reloadIcon(){
+            inbox=savedIcon();if(inbox==null){java.net.URL url=SatuSehatRujukanMasukNotifier.class.getResource("/picture/inbox.png");inbox=url==null?null:new ImageIcon(new ImageIcon(url).getImage().getScaledInstance(22,22,Image.SCALE_SMOOTH));}repaint();
         }
         @Override protected void paintComponent(Graphics graphics){
             super.paintComponent(graphics);Graphics2D g=(Graphics2D)graphics.create();g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
