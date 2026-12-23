@@ -398,7 +398,7 @@ public class SisruteService {
         data.put("tipeRujukan", safe(r.tipeRujukan));
         data.put("poliRujukan", safe(r.poliRujukan));
         data.put("user", safe(r.user));
-        ObjectNode satuSehat = isiSatuSehat(data, r, idEncounterUntukSimpan(r.encounterReference));
+        ObjectNode satuSehat = isiSatuSehat(data, r, idEncounterTanpaPrefix(r.encounterReference));
         if (!isBlank(nomorUbah)) {
             satuSehat.put("kodeFaskesPerujukBPJS", safe(r.kodeFaskesPerujukBPJS));
             satuSehat.put("kodeFaskesRujukanBPJS", safe(r.ppkDirujuk));
@@ -502,7 +502,7 @@ public class SisruteService {
         ObjectNode data = root.putObject("request").putObject("t_rujukan");
         data.put("noRujukan", safe(noRujukan));
         data.put("user", safe(r.user));
-        isiSatuSehat(data, r, normalizeEncounterRef(r.encounterReference));
+        isiSatuSehat(data, r, idEncounterTanpaPrefix(r.encounterReference));
         return mapper.writeValueAsString(root);
     }
 
@@ -971,8 +971,8 @@ public class SisruteService {
         return "Encounter/" + t;
     }
 
-    /** VClaim Insert dan Update menerima ID polos dan menambahkan prefix FHIR di server. */
-    private String idEncounterUntukSimpan(String reference) {
+    /** VClaim Insert, Update dan Delete menerima ID Encounter tanpa prefix FHIR. */
+    private String idEncounterTanpaPrefix(String reference) {
         String id = safe(reference);
         String prefix = "Encounter/";
         while (id.regionMatches(true, 0, prefix, 0, prefix.length())) {
