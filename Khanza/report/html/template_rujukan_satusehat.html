@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>%JUDUL_SURAT%</title>
+<style>
+    @page { size: A4 portrait; margin: 18mm; }
+    body { margin: 0 auto; max-width: 174mm; color: #111; font: 10.5pt/1.32 "Times New Roman", serif; }
+    h1 { text-align: center; font-size: 13pt; margin: 0 0 14pt; }
+    p { margin: 10pt 0; }
+    table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 0 0 10pt; }
+    th, td { text-align: left; vertical-align: top; padding: 3pt 5pt; overflow-wrap: anywhere; }
+    .label { width: 36%; font-weight: normal; }
+    .isian { white-space: pre-wrap; }
+    .identitas th, .identitas td, .resume th, .resume td { border: 1px solid #444; }
+    .resume .urutan { width: 8%; text-align: center; }
+    .resume .uraian { width: 38%; }
+    .resume .isi-bagian { white-space: pre-wrap; }
+    .tanpa-judul { margin: 0; }
+    .ttd { margin: 13pt 0 7pt; break-inside: avoid; page-break-inside: avoid; }
+    .ttd td { width: 50%; text-align: center; }
+    .garis-ttd { display: block; padding-top: 29pt; }
+    .catatan { font-size: 9.5pt; }
+    .halaman-resume { break-before: page; page-break-before: always; }
+    .resume .judul-bagian { break-after: avoid; page-break-after: avoid; }
+    @media screen { body { padding: 18mm; } }
+</style>
+</head>
+<body>
+<section aria-labelledby="surat">
+    <h1 id="surat">%JUDUL_SURAT%</h1>
+    <table aria-label="Nomor dan tanggal">
+        <tr><th scope="row" class="label">Nomor Rujukan (SSR)</th><td class="isian">%SSR%</td></tr>
+        <tr><th scope="row" class="label">Nomor Rujukan BPJS*</th><td class="isian">%RUJUKAN_BPJS%</td></tr>
+        <tr><th scope="row" class="label">No. SEP*</th><td class="isian">%SEP%</td></tr>
+        <tr><th scope="row" class="label">Tanggal %JENIS%</th><td>%TANGGAL%</td></tr>
+    </table>
+    <table aria-label="Fasilitas kesehatan">
+        <tr><th scope="row" class="label">Fasyankes Perujuk</th><td class="isian">%ASAL%</td></tr>
+        <tr><th scope="row" class="label">Kode Fasyankes</th><td>%KODE_ASAL%</td></tr>
+        <tr><th scope="row" class="label">Alamat Asal</th><td class="isian">%ALAMAT_ASAL%</td></tr>
+        <tr><th scope="row" class="label">Fasyankes Penerima</th><td class="isian">%TUJUAN%</td></tr>
+        <tr><th scope="row" class="label">Kode Fasyankes</th><td>%KODE_TUJUAN%</td></tr>
+        <tr><th scope="row" class="label">Alamat Tujuan</th><td class="isian">%ALAMAT_TUJUAN%</td></tr>
+    </table>
+    <p>Dengan hormat,<br>Mohon dilakukan perawatan dan pengobatan lanjutan pada pasien berikut.</p>
+    <table class="identitas" aria-label="Identitas pasien rujukan">
+        <tr><th scope="row" class="label">Nama Pasien</th><td class="isian">%PASIEN%</td></tr>
+        <tr><th scope="row" class="label">No. Medical Record</th><td>%RM%</td></tr>
+        <tr><th scope="row" class="label">Nomor Jaminan</th><td>%JAMINAN%</td></tr>
+        <tr><th scope="row" class="label">Umur</th><td>%UMUR%</td></tr>
+        <tr><th scope="row" class="label">Jenis Kelamin</th><td>%JK%</td></tr>
+        <tr><th scope="row" class="label">Alamat Rumah</th><td class="isian">%ALAMAT_PASIEN%</td></tr>
+        <tr><th scope="row" class="label">Diagnosis Saat %JENIS%</th><td class="isian">%DIAGNOSIS%</td></tr>
+    </table>
+    <p>Persetujuan pasien atau keluarga (lisan/tertulis) ........................................................</p>
+    <p>Demikian kami sampaikan. Atas perhatian dan kerja sama, kami ucapkan terima kasih.</p>
+    <table class="ttd" aria-label="Tanda tangan surat">
+        <tr>
+            <td>Tenaga Medis/Tenaga Kesehatan<br>Penerima %JENIS%<span class="garis-ttd">(........................................)</span></td>
+            <td>%KOTA%, %TANGGAL%<br>Dokter Penanggung Jawab Pasien (Perujuk)<span class="garis-ttd">(%DOKTER%)</span></td>
+        </tr>
+    </table>
+    <p class="catatan">Konfirmasi fasyankes penerima dan persetujuan DPJP ................................................<br>
+        * Hanya untuk peserta BPJS Kesehatan.</p>
+</section>
+<section class="halaman-resume" aria-labelledby="resume">
+    <h1 id="resume">%JUDUL_RESUME%</h1>
+    <table class="resume" aria-label="Resume klinis pasien">
+        <colgroup><col class="urutan"><col class="uraian"><col></colgroup>
+        <tr class="judul-bagian"><th>I</th><th colspan="2">Identitas Pasien</th></tr>
+        <tr><td></td><th scope="row">Nama Pasien</th><td class="isian">%PASIEN%</td></tr>
+        <tr><td></td><th scope="row">Umur</th><td>%UMUR%</td></tr>
+        <tr><td></td><th scope="row">Jenis Kelamin</th><td>%JK%</td></tr>
+        <tr><td></td><th scope="row">Alamat</th><td class="isian">%ALAMAT_PASIEN%</td></tr>
+        <tr><td></td><th scope="row">No. MR</th><td>%RM%</td></tr>
+        <tr class="judul-bagian"><th>II</th><th colspan="2">Keluhan Utama Pasien</th></tr>
+        <tr><td></td><td colspan="2" class="isi-bagian">%KELUHAN%</td></tr>
+        <tr class="judul-bagian"><th>III</th><th colspan="2">Pemeriksaan Fisik</th></tr>
+        <tr><td></td><th scope="row">Keadaan Umum</th><td class="isian">%KEADAAN_UMUM%</td></tr>
+        <tr><td></td><th scope="row">Kesadaran / GCS</th><td class="isian">%KESADARAN% / %GCS%</td></tr>
+        <tr><td></td><th scope="row">Tanda-Tanda Vital</th><td>TD %TD% · Nadi %NADI% · Suhu %SUHU% · Frek. napas %NAPAS%</td></tr>
+        <tr><td></td><th scope="row">Kondisi Kelainan Bermasalah</th><td class="isian">%KELAINAN%</td></tr>
+        <tr><td></td><th scope="row">Alergi</th><td class="isian">%ALERGI%</td></tr>
+        <tr class="judul-bagian"><th>IV</th><th colspan="2">Diagnosis %JENIS%</th></tr>
+        <tr><td></td><td colspan="2" class="isi-bagian">%DIAGNOSIS%</td></tr>
+        <tr class="judul-bagian"><th>V</th><th colspan="2">Alasan dan Kriteria %JENIS%</th></tr>
+        <tr><td></td><td colspan="2" class="isi-bagian">%KRITERIA%</td></tr>
+        <tr class="judul-bagian"><th>VI</th><th colspan="2">Prosedur Diagnostik, Pemeriksaan Penunjang, dan Hasil</th></tr>
+        <tr><td></td><td colspan="2" class="isi-bagian">%PENUNJANG%</td></tr>
+        <tr class="judul-bagian"><th>VII</th><th colspan="2">Terapi yang Telah Diberikan</th></tr>
+        <tr><td></td><td colspan="2" class="isi-bagian">%TERAPI%</td></tr>
+        <tr class="judul-bagian"><th>VIII</th><th colspan="2">Tindakan Medis yang Telah Dilakukan</th></tr>
+        <tr><td></td><td colspan="2" class="isi-bagian">%TINDAKAN%</td></tr>
+        %BAGIAN_TINDAK_LANJUT%
+    </table>
+    <table class="ttd" aria-label="Tanda tangan resume">
+        <tr><td></td><td>%KOTA%, %TANGGAL%<br>Dokter Penanggung Jawab Pasien (Perujuk)<span class="garis-ttd">(%DOKTER%)</span></td></tr>
+    </table>
+</section>
+</body>
+</html>

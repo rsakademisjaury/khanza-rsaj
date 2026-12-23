@@ -127,14 +127,36 @@ final class BPJSReferensiRujukanKompetensi {
     }
 
     static List<Referensi> spesialis(JsonNode response) {
-        List<Referensi> hasil = new ArrayList<>();
-        for (JsonNode baris : daftar(data(response), "spesialis", "list")) {
-            String kode = field(baris, "kodeSpesialis", "kdSpesialis", "kode", "code");
-            String nama = field(baris, "namaSpesialis", "nmSpesialis", "nama", "name");
-            if (!kode.isEmpty() && !nama.isEmpty()) hasil.add(new Referensi(kode, nama));
+        java.util.LinkedHashMap<String, Referensi> hasil = new java.util.LinkedHashMap<>();
+        tambahSpesialis(data(response), hasil);
+        if (hasil.isEmpty()) throw new IllegalStateException("BPJS belum mengembalikan daftar spesialis untuk kelompok dan strata ini.");
+        return new ArrayList<>(hasil.values());
+    }
+
+    private static void tambahSpesialis(JsonNode node, Map<String, Referensi> hasil) {
+        if (node.isArray()) {
+            for (JsonNode baris : node) tambahSpesialis(baris, hasil);
+            return;
         }
-        if (hasil.isEmpty()) throw new IllegalStateException("Daftar spesialis untuk kelompok dan strata ini belum tersedia.");
-        return hasil;
+        if (!node.isObject()) return;
+        String kode = field(node, "kodeSpesialis", "kdSpesialis", "kode", "code", "idSpesialis", "id");
+        String nama = field(node, "namaSpesialis", "nmSpesialis", "spesialis", "nama", "name", "display");
+        if (!kode.isEmpty() && !nama.isEmpty()) {
+            hasil.putIfAbsent(kode.toUpperCase(Locale.ROOT), new Referensi(kode, nama));
+            return;
+        }
+        java.util.Iterator<Map.Entry<String, JsonNode>> properti = node.fields();
+        while (properti.hasNext()) {
+            Map.Entry<String, JsonNode> item = properti.next();
+            switch (item.getKey().toLowerCase(Locale.ROOT)) {
+                case "respons": case "response": case "data": case "items": case "list":
+                case "spesialis": case "listspesialis": case "daftarspesialis": case "spesialistik":
+                    tambahSpesialis(item.getValue(), hasil);
+                    break;
+                default:
+                    break;
+            }
+        }
     }
 
     static String field(JsonNode node, String... keys) {

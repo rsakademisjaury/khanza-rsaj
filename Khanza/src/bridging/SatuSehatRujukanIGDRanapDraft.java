@@ -32,7 +32,7 @@ public final class SatuSehatRujukanIGDRanapDraft {
         "practitioner_speciality_code", "practitioner_speciality_display",
         "criteria_state_json", "candidate_state_json", "approval_state_json", "pre_request_signature", "candidate_query_signature",
         "task_pre_id", "task_candidate_id", "task_candidate_response_id", "careplan_id",
-        "service_request_id", "national_referral_number",
+        "service_request_id", "national_referral_number", "referral_authored_on",
         "selected_org_id", "selected_org_name", "selected_approval_task_id",
         "no_rujukan_pcare",
         "last_api_action", "last_api_request", "last_api_response"));

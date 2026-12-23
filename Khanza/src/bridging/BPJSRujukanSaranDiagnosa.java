@@ -76,6 +76,12 @@ final class BPJSRujukanSaranDiagnosa {
                 BPJSRujukanSaranDiagnosa::cariMaster);
     }
 
+    static BPJSRujukanSaranDiagnosa untukDiagnosaRawatJalan(JTextField field,
+            BiConsumer<String, String> pilih, Runnable ubah) {
+        return new BPJSRujukanSaranDiagnosa(field, pilih, ubah, "Kode ICD-10",
+                "Nama Diagnosis", "diagnosis", 240, BPJSRujukanSaranDiagnosa::cariDiagnosaRawatJalan, true);
+    }
+
     static BPJSRujukanSaranDiagnosa untukPoli(JTextField field, BiConsumer<String, String> pilih, Runnable ubah) {
         return new BPJSRujukanSaranDiagnosa(field, pilih, ubah, "Kode", "Nama Poli", "poli", 420,
                 BPJSRujukanSaranDiagnosa::cariPoli);
@@ -298,11 +304,34 @@ final class BPJSRujukanSaranDiagnosa {
         return "Ketik minimal dua karakter kode atau nama " + namaReferensi + ", lalu pilih dari daftar.";
     }
 
+    private static List<String[]> cariDiagnosaRawatJalan(String kata) throws Exception {
+        SQLException kendalaMaster = null;
+        try {
+            List<String[]> lokal = cariMaster(kata);
+            if (!lokal.isEmpty()) return lokal;
+        } catch (SQLException ex) {
+            kendalaMaster = ex;
+        }
+
+        // Form referensi diagnosis menggunakan katalog VClaim yang sama.
+        try {
+            return cariReferensiVClaim(kata, "diagnosa", "diagnosis");
+        } catch (Exception ex) {
+            if (kendalaMaster != null) ex.addSuppressed(kendalaMaster);
+            throw ex;
+        }
+    }
+
     private static List<String[]> cariPoli(String kata) throws Exception {
+        return cariReferensiVClaim(kata, "poli", "poli");
+    }
+
+    private static List<String[]> cariReferensiVClaim(String kata, String jenis, String namaReferensi)
+            throws Exception {
         String base = koneksiDB.URLAPIBPJS().trim().replaceFirst("/+$", "");
         String path = URLEncoder.encode(kata, StandardCharsets.UTF_8).replace("+", "%20");
         HttpURLConnection connection = (HttpURLConnection)
-                URI.create(base + "/referensi/poli/" + path).toURL().openConnection();
+                URI.create(base + "/referensi/" + jenis + "/" + path).toURL().openConnection();
         try {
             ApiBPJS api = new ApiBPJS();
             String utc = String.valueOf(api.GetUTCdatetimeAsString());
@@ -319,16 +348,16 @@ final class BPJSRujukanSaranDiagnosa {
             try (InputStream response = connection.getInputStream()) {
                 ObjectMapper mapper = new ObjectMapper();
                 JsonNode result = mapper.readTree(response.readNBytes(256 * 1024));
-                if (result == null) throw new IOException("Referensi poli kosong.");
+                if (result == null) throw new IOException("Referensi " + namaReferensi + " kosong.");
                 JsonNode meta = result.path("metaData");
                 if (!"200".equals(meta.path("code").asText())) {
                     String message = meta.path("message").asText().toLowerCase(java.util.Locale.ROOT);
                     if (message.contains("tidak ditemukan") || message.contains("tidak ada data")) return List.of();
-                    throw new IOException("Referensi poli BPJS menolak pencarian.");
+                    throw new IOException("Referensi " + namaReferensi + " BPJS menolak pencarian.");
                 }
                 JsonNode data = result.path("response");
                 if (data.isTextual()) data = mapper.readTree(api.Decrypt(data.asText(), utc));
-                return bacaPoli(data);
+                return bacaReferensi(data, jenis, namaReferensi);
             }
         } finally {
             connection.disconnect();
@@ -336,14 +365,18 @@ final class BPJSRujukanSaranDiagnosa {
     }
 
     static List<String[]> bacaPoli(JsonNode data) throws IOException {
-        if (data == null || !data.path("poli").isArray()) {
-            throw new IOException("Format referensi poli BPJS tidak valid.");
+        return bacaReferensi(data, "poli", "poli");
+    }
+
+    private static List<String[]> bacaReferensi(JsonNode data, String jenis, String namaReferensi) throws IOException {
+        if (data == null || !data.path(jenis).isArray()) {
+            throw new IOException("Format referensi " + namaReferensi + " BPJS tidak valid.");
         }
         List<String[]> hasil = new ArrayList<>();
         java.util.Set<String> kodeTerlihat = new java.util.HashSet<>();
-        for (JsonNode poli : data.path("poli")) {
-            String kode = poli.path("kode").asText().trim();
-            String nama = poli.path("nama").asText().trim();
+        for (JsonNode item : data.path(jenis)) {
+            String kode = item.path("kode").asText().trim();
+            String nama = item.path("nama").asText().trim();
             if (!kode.isEmpty() && !nama.isEmpty() && kodeTerlihat.add(kode)) {
                 hasil.add(new String[]{kode, nama});
                 if (hasil.size() >= 24) break;
@@ -376,10 +409,10 @@ final class BPJSRujukanSaranDiagnosa {
     private void tampilkan() {
         if (!field.isShowing() || !field.isFocusOwner()) return;
         Rectangle terlihat = field.getVisibleRect();
+        if (terlihat.isEmpty()) return;
         int tinggi = field.getHeight();
-        int yUji = pakaiBatasTerlihat ? tinggi / 2 : tinggi - 1;
-        if (!terlihat.contains(0, yUji)) return;
-        int bawah = pakaiBatasTerlihat ? terlihat.y + terlihat.height : tinggi;
+        if (!pakaiBatasTerlihat && !terlihat.contains(0, tinggi - 1)) return;
+
         Point lokasi = field.getLocationOnScreen();
         int barisTerlihat = Math.min(7, model.getRowCount());
         int lebarKode = sesuaikanLebarKode();
@@ -388,11 +421,39 @@ final class BPJSRujukanSaranDiagnosa {
         if (model.getRowCount() > barisTerlihat) {
             lebarMinimum += daftar.getVerticalScrollBar().getPreferredSize().width;
         }
-        daftar.setPreferredSize(new Dimension(Math.max(field.getWidth(), lebarMinimum),
-                tabel.getTableHeader().getPreferredSize().height + insets.top + insets.bottom
-                + barisTerlihat * tabel.getRowHeight()));
-        popup = PopupFactory.getSharedInstance().getPopup(field, daftar, lokasi.x, lokasi.y + bawah);
+        int tinggiJudul = tabel.getTableHeader().getPreferredSize().height + insets.top + insets.bottom;
+        int bawahInput = pakaiBatasTerlihat ? terlihat.y + terlihat.height : tinggi;
+        Rectangle target = new Rectangle(lokasi.x, lokasi.y + bawahInput, Math.max(field.getWidth(), lebarMinimum),
+                tinggiJudul + barisTerlihat * tabel.getRowHeight());
+        if (pakaiBatasTerlihat && field.getGraphicsConfiguration() != null) {
+            java.awt.GraphicsConfiguration monitor = field.getGraphicsConfiguration();
+            Rectangle area = monitor.getBounds();
+            Insets panelSistem = field.getToolkit().getScreenInsets(monitor);
+            area = new Rectangle(area.x + panelSistem.left, area.y + panelSistem.top,
+                    area.width - panelSistem.left - panelSistem.right,
+                    area.height - panelSistem.top - panelSistem.bottom);
+            terlihat.translate(lokasi.x, lokasi.y);
+            target = posisiPopup(terlihat, area, target.width, target.height,
+                    tinggiJudul + tabel.getRowHeight());
+            if (target.isEmpty()) return;
+        }
+        daftar.setPreferredSize(target.getSize());
+        popup = PopupFactory.getSharedInstance().getPopup(field, daftar, target.x, target.y);
         popup.show();
+    }
+
+    static Rectangle posisiPopup(Rectangle inputTerlihat, Rectangle monitor,
+            int lebar, int tinggi, int tinggiMinimum) {
+        int bawahInput = inputTerlihat.y + inputTerlihat.height;
+        int ruangBawah = monitor.y + monitor.height - bawahInput;
+        int ruangAtas = inputTerlihat.y - monitor.y;
+        boolean diBawah = ruangBawah >= tinggi || ruangBawah >= ruangAtas;
+        int tinggiTampil = Math.min(tinggi, diBawah ? ruangBawah : ruangAtas);
+        if (tinggiTampil < tinggiMinimum) return new Rectangle();
+        int lebarTampil = Math.min(lebar, monitor.width);
+        int x = Math.max(monitor.x, Math.min(inputTerlihat.x, monitor.x + monitor.width - lebarTampil));
+        int y = diBawah ? bawahInput : inputTerlihat.y - tinggiTampil;
+        return new Rectangle(x, y, lebarTampil, tinggiTampil);
     }
 
     private void pindah(int arah) {

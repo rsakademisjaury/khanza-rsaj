@@ -522,7 +522,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
             keep.set("service_group_system",DEFAULT_SERVICE_GROUP_SYSTEM);keep.set("service_group_code","");keep.set("service_group_display","");
             keep.set("clinical_speciality_code","");keep.set("clinical_speciality_display","");
             // State workflow lokal selalu dikosongkan pada refresh eksplisit.
-            String[] workflowKeys={"criteria_state_json","candidate_state_json","approval_state_json","pre_request_signature","candidate_query_signature","task_pre_id","task_candidate_id","task_candidate_response_id","careplan_id","service_request_id","national_referral_number","selected_org_id","selected_org_name","selected_approval_task_id"};
+            String[] workflowKeys={"criteria_state_json","candidate_state_json","approval_state_json","pre_request_signature","candidate_query_signature","task_pre_id","task_candidate_id","task_candidate_response_id","careplan_id","service_request_id","national_referral_number","referral_authored_on","selected_org_id","selected_org_name","selected_approval_task_id"};
             for(String k:workflowKeys)keep.set(k,"");
             visit=fresh;draft=keep;visit.draft=keep.copy();draftAvailable=fresh.draftAvailable;
             name.setText(fresh.name);rm.setText("No. RM  "+fresh.noRm);rawat.setText("No. Rawat  "+fresh.noRawat);
@@ -543,7 +543,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     }
     private void resetWorkflowForClinicalChange(String reason){
         if(draft==null)return;
-        String[] keys={"criteria_state_json","candidate_state_json","approval_state_json","pre_request_signature","candidate_query_signature","task_pre_id","task_candidate_id","task_candidate_response_id","careplan_id","service_request_id","national_referral_number","selected_org_id","selected_org_name","selected_approval_task_id"};
+        String[] keys={"criteria_state_json","candidate_state_json","approval_state_json","pre_request_signature","candidate_query_signature","task_pre_id","task_candidate_id","task_candidate_response_id","careplan_id","service_request_id","national_referral_number","referral_authored_on","selected_org_id","selected_org_name","selected_approval_task_id"};
         for(String k:keys)draft.set(k,"");
         restoring=true;try{criteriaModel.setRowCount(0);candidateModel.setRowCount(0);approvalModel.setRowCount(0);criteriaGroupId.clear();criteriaGroupText.clear();}finally{restoring=false;}
         selectedStage=0;dirty=true;updateWorkflowLabels();refresh();toast(reason+" Workflow rujukan lokal direset agar Task lama tidak dipakai untuk data klinis baru.",true);
@@ -858,7 +858,11 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         printReferral.setIcon(new LineIcon("print",Color.WHITE,15));
         printReferral.setToolTipText("Buka report Surat Rujukan SATUSEHAT.");
         printReferral.addActionListener(e -> doCetakRujukan());
+        JButton suratResume = button("Surat & Resume", Color.WHITE, BLUE);
+        suratResume.setIcon(new LineIcon("print", BLUE, 15));
+        suratResume.addActionListener(e -> doCetakSuratDanResume());
         actions.add(copyNationalReferral);actions.add(Box.createHorizontalStrut(8));actions.add(printReferral);
+        actions.add(suratResume);
         finalResultCard.add(actions);
         p.add(finalResultCard);
         return p;
@@ -1300,6 +1304,30 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         if(!jasper.isFile()||jasper.lastModified()<jrxml.lastModified())JasperCompileManager.compileReportToFile(jrxml.getPath(),jasper.getPath());
     }
 
+    private void doCetakSuratDanResume() {
+        if (preview || visit == null || draft == null || draft.get("national_referral_number").isEmpty()) {
+            toast("Surat tersedia setelah Nomor Rujukan Nasional terbit.", true);
+            return;
+        }
+        final String rawat = visit.noRawat;
+        final String dokter = value("doctor");
+        final String sepTepat = visit.sepNumbers.size() == 1 ? visit.sepNumbers.get(0) : "";
+        final SatuSehatRujukanIGDRanapDraft data = draft.copy();
+        new SwingWorker<Void, Void>() {
+            @Override protected Void doInBackground() throws Exception {
+                CetakSuratRujukan.bukaSatusehat(rawat, data, dokter, sepTepat);
+                return null;
+            }
+            @Override protected void done() {
+                try { get(); }
+                catch (Exception ex) {
+                    Throwable sebab = ex.getCause() == null ? ex : ex.getCause();
+                    toast("Cetak Surat dan Resume: " + or(sebab.getMessage(), sebab.getClass().getSimpleName()), true);
+                }
+            }
+        }.execute();
+    }
+
     private void doCetakRujukan(){
         if(preview){toast("Mode pratinjau tidak mencetak report.",true);return;}
         if(visit==null||draft==null){toast("Muat kunjungan pasien terlebih dahulu.",true);return;}
@@ -1732,9 +1760,11 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
                 if(id.isEmpty())throw new IllegalStateException("SATUSEHAT tidak mengembalikan ID ServiceRequest.");
                 String national=apiClient.getNomorRujukanNasional(r);
                 draft.set("service_request_id",id);draft.set("national_referral_number",national);draft.set("selected_org_id",target.orgId);
+                String waktuRujukan = r.path("authoredOn").asText();
+                if (!waktuRujukan.isEmpty()) draft.set("referral_authored_on", waktuRujukan);
                 draft.set("selected_org_name",target.name);draft.set("selected_approval_task_id",target.taskId);setBusy(false,"ServiceRequest: "+id);
                 persistApiSuccess(national.isEmpty()?"ServiceRequest berhasil dibuat. Nomor rujukan nasional belum ada pada respons; klik Finalisasi Rujukan lagi untuk memuat ServiceRequest terbaru.":"Rujukan final berhasil. No. Rujukan Nasional: "+national);
-                if(!national.isEmpty()&&oldNational.isEmpty())SwingUtilities.invokeLater(() -> doCetakRujukan());
+                if(!national.isEmpty()&&oldNational.isEmpty())SwingUtilities.invokeLater(() -> doCetakSuratDanResume());
             }catch(Exception ex){rememberApi("Finalisasi / ServiceRequest",true);setBusy(false,"Finalisasi gagal.");failure("Finalisasi Rujukan",ex);}}
         }.execute();
     }

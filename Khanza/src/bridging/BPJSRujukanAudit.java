@@ -63,7 +63,7 @@ final class BPJSRujukanAudit {
         String id = UUID.randomUUID().toString();
         String waktuMulai = waktuSekarang();
         String environment = idEnvironment(url, System.getenv("BPJS_RUJUKAN_ID_ENVIRONMENT"));
-        catatAwal(id, environment, metode, url, request, waktuMulai);
+        boolean siapKirim = false;
         long mulaiHttp = System.nanoTime();
         long durasiHttp = -1;
         String respon = null;
@@ -76,6 +76,9 @@ final class BPJSRujukanAudit {
         String status = "GAGAL";
         String keterangan = null;
         try {
+            catatAwal(id, environment, metode, url, request, waktuMulai);
+            siapKirim = true;
+            mulaiHttp = System.nanoTime();
             ResponseEntity<String> hasil = panggilan.jalankan();
             durasiHttp = System.nanoTime() - mulaiHttp;
             waktuSelesai = waktuSekarang();
@@ -83,6 +86,23 @@ final class BPJSRujukanAudit {
             headerRespon = hasil.getHeaders();
             respon = hasil.getBody();
             kodeBpjs = kodeResponMentah(respon);
+            if (http >= 400 && http < 600) {
+                try {
+                    terbaca = pembaca.baca(respon);
+                    String kode = kodeMetadata(terbaca);
+                    if (!kode.isEmpty()) kodeBpjs = kode;
+                } catch (Exception ignored) {
+                    // Simpan isi HTTP mentah jika BPJS mengembalikan body non-JSON.
+                }
+                byte[] isi = respon == null ? new byte[0] : respon.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                String alasan = hasil.getStatusCode().getReasonPhrase();
+                if (http < 500) {
+                    throw new org.springframework.web.client.HttpClientErrorException(hasil.getStatusCode(),
+                            alasan, isi, java.nio.charset.StandardCharsets.UTF_8);
+                }
+                throw new org.springframework.web.client.HttpServerErrorException(hasil.getStatusCode(),
+                        alasan, isi, java.nio.charset.StandardCharsets.UTF_8);
+            }
             JsonNode json = pembaca.baca(respon);
             if (json == null || json.isNull() || !(json.isObject() || json.isArray())) {
                 throw new IllegalStateException("Respons BPJS kosong atau tidak valid.");
@@ -96,13 +116,15 @@ final class BPJSRujukanAudit {
             if (!diterima) keterangan = "Respons ditolak atau metadata BPJS belum lengkap.";
             return json;
         } catch (HttpStatusCodeException ex) {
-            durasiHttp = System.nanoTime() - mulaiHttp;
-            waktuSelesai = waktuSekarang();
-            http = ex.getStatusCode().value();
-            headerRespon = headerDariException(ex);
-            respon = ex.getResponseBodyAsString();
+            if (http == null) {
+                durasiHttp = System.nanoTime() - mulaiHttp;
+                waktuSelesai = waktuSekarang();
+                http = ex.getStatusCode().value();
+                headerRespon = headerDariException(ex);
+                respon = ex.getResponseBodyAsString();
+                kodeBpjs = kodeResponMentah(respon);
+            }
             kendala = ex;
-            kodeBpjs = kodeResponMentah(respon);
             keterangan = "HTTP " + http;
             throw ex;
         } catch (Exception ex) {
@@ -111,14 +133,15 @@ final class BPJSRujukanAudit {
             throw ex;
         } finally {
             String waktuAkhir = waktuSelesai == null ? waktuSekarang() : waktuSelesai;
-            if (durasiHttp < 0) durasiHttp = System.nanoTime() - mulaiHttp;
-            catatAkhir(id, respon, waktuAkhir, status, http, kodeBpjs, keterangan);
+            if (durasiHttp < 0) durasiHttp = siapKirim ? System.nanoTime() - mulaiHttp : 0;
+            if (siapKirim) catatAkhir(id, respon, waktuAkhir, status, http, kodeBpjs, keterangan);
             if (riwayat != null) {
                 try {
                     ObjectNode detail = MAPPER.createObjectNode();
                     detail.put("idLog", id);
                     detail.put("idEnvironment", environment);
                     detail.put("status", status);
+                    detail.put("statusPengiriman", siapKirim ? "DICOBA" : "BELUM_DIKIRIM");
                     detail.put("method", metode.name());
                     detail.put("url", url);
                     detail.put("createAtWITA", waktuMulai);
@@ -147,7 +170,7 @@ final class BPJSRujukanAudit {
                                 ? ((HttpStatusCodeException) kendala).getStatusText() : kendala.getMessage());
                     }
                     if (Integer.valueOf(401).equals(http) && (url.contains("/Referensi/")
-                            || url.endsWith("/Rujukan/Insert"))
+                            || url.endsWith("/Rujukan/Insert") || url.endsWith("/Rujukan/Update"))
                             && (headerRequest == null || !headerRequest.containsKey("X-Authorization"))) {
                         detail.put("petunjuk", "Header X-Authorization tidak dikirim. "
                                 + "Periksa BPJS_SISRUTE_X_AUTHORIZATION pada proses SIMRS.");

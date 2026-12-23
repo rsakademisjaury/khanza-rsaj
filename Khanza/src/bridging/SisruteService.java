@@ -8,7 +8,7 @@
  *   1. POST /Rujukan/GetKriteriaRujukan
  *   2. POST /Rujukan/GetFaskesRujukan
  *   3. POST /Rujukan/Insert        (Insert Rujukan)
- *   4. DELETE /Rujukan/deleteKunjungan
+ *   4. DELETE /Rujukan/Delete
  *
  * Header autentikasi (sama dengan VClaim):
  *   X-Cons-ID, X-Timestamp, X-Signature, user_key
@@ -19,7 +19,7 @@
  *   - Base URL Sisrute diturunkan dari URLAPIBPJS dengan versi FKRTL /api/v1.0.
  *   - Organization ID memakai IDSATUSEHAT yang sudah tersedia.
  *   - Endpoint FKRTL/RS memakai /Rujukan/GetKriteriaRujukan, /Rujukan/GetFaskesRujukan,
- *     /Rujukan/Insert, dan /Rujukan/deleteKunjungan.
+ *     /Rujukan/Insert, dan /Rujukan/Delete.
  *
  * @author dibuat untuk SIMRS Khanza - Bridging Sisrute SATUSEHAT
  */
@@ -250,7 +250,7 @@ public class SisruteService {
         };
         String url = baseUrl + path;
         return BPJSRujukanAudit.kirim(HttpMethod.GET, url, null, requestHeaders,
-                () -> new RestTemplate(factory).exchange(url, HttpMethod.GET,
+                () -> responsHttpLengkap(new RestTemplate(factory)).exchange(url, HttpMethod.GET,
                         new HttpEntity<String>(requestHeaders), String.class),
                 this::bacaRespons, riwayatHttp);
     }
@@ -361,55 +361,72 @@ public class SisruteService {
 
     /**
      * Kirim data rujukan lengkap ke Sisrute.
-     * Karena field-nya banyak, dibungkus dalam class InsertRujukanRequest.
+     * Payload penerbitan dan perubahan memakai struktur VClaim FKRTL.
      */
-    public JsonNode insertRujukan(InsertRujukanRequest r) throws Exception {
+    public JsonNode insertRujukan(InsertRujukanRequest request) throws Exception {
+        return doPost(baseUrl + "/Rujukan/Insert", payloadSimpan("", request));
+    }
+
+    public JsonNode updateRujukan(String noRujukan, InsertRujukanRequest request) throws Exception {
+        if (isBlank(noRujukan) || isBlank(request.kodeFaskesPerujukBPJS) || isBlank(request.ppkDirujuk)) {
+            throw new IllegalArgumentException("Nomor rujukan serta kode BPJS faskes asal dan tujuan wajib diisi.");
+        }
+        String url = baseUrl + "/Rujukan/Update";
+        String body = payloadSimpan(noRujukan, request);
+        HttpHeaders headers = buildHeaders();
+        tambahAuthorization(headers);
+        HttpEntity<String> entity = new HttpEntity<>(body, headers);
+        return BPJSRujukanAudit.kirim(HttpMethod.PUT, url, body, headers,
+                () -> responsHttpLengkap(api.getRest()).exchange(url, HttpMethod.PUT, entity, String.class),
+                this::bacaRespons, riwayatHttp);
+    }
+
+    String payloadSimpan(String nomorUbah, InsertRujukanRequest r) throws Exception {
         if (isBlank(r.idKriteriaRujukan) || isBlank(r.idFaskesRujukan)) {
             throw new IllegalArgumentException("ID kriteria dan ID faskes dari BPJS wajib diisi sebelum simpan rujukan.");
         }
-        String url = baseUrl + "/Rujukan/Insert";
+        ObjectNode root = mapper.createObjectNode();
+        ObjectNode data = root.putObject("request").putObject("t_rujukan");
+        if (!isBlank(nomorUbah)) data.put("noRujukan", safe(nomorUbah));
+        data.put("noSep", safe(r.noSep));
+        data.put("tglRujukan", safe(r.tglRujukan));
+        data.put("tglRencanaKunjungan", safe(r.tglRencanaKunjungan));
+        data.put("ppkDirujuk", safe(r.ppkDirujuk));
+        data.put("jnsPelayanan", safe(r.jnsPelayanan));
+        data.put("catatan", r.catatan == null ? "" : r.catatan);
+        data.put("diagRujukan", safe(r.diagRujukan));
+        data.put("tipeRujukan", safe(r.tipeRujukan));
+        data.put("poliRujukan", safe(r.poliRujukan));
+        data.put("user", safe(r.user));
+        ObjectNode satuSehat = isiSatuSehat(data, r, idEncounterUntukSimpan(r.encounterReference));
+        if (!isBlank(nomorUbah)) {
+            satuSehat.put("kodeFaskesPerujukBPJS", safe(r.kodeFaskesPerujukBPJS));
+            satuSehat.put("kodeFaskesRujukanBPJS", safe(r.ppkDirujuk));
+        }
+        satuSehat.put("idKriteriaRujukan", safe(r.idKriteriaRujukan));
+        satuSehat.put("idFaskesRujukan", safe(r.idFaskesRujukan));
+        return mapper.writeValueAsString(root);
+    }
 
-        String body = "{"
-            + "\"request\":{"
-            +   "\"t_rujukan\":{"
-            +     "\"noSep\":\""              + safe(r.noSep) + "\","
-            +     "\"tglRujukan\":\""         + safe(r.tglRujukan) + "\","
-            +     "\"tglRencanaKunjungan\":\""+ safe(r.tglRencanaKunjungan) + "\","
-            +     "\"ppkDirujuk\":\""         + safe(r.ppkDirujuk) + "\","
-            +     "\"jnsPelayanan\":\""       + safe(r.jnsPelayanan) + "\","
-            +     "\"catatan\":\""            + escape(r.catatan) + "\","
-            +     "\"diagRujukan\":\""        + safe(r.diagRujukan) + "\","
-            +     "\"tipeRujukan\":\""        + safe(r.tipeRujukan) + "\","
-            +     "\"poliRujukan\":\""        + escape(safe(r.poliRujukan)) + "\","
-            +     "\"user\":\""               + safe(r.user) + "\","
-            +     "\"satuSehatRujukan\":{"
-            +       "\"kodeFaskesSatuSehat\":\""           + pilihKodeFaskes(r.kodeFaskesSatuSehat) + "\","
-            +       "\"idPasienSatuSehat\":\""             + safe(r.idPasienSatuSehat) + "\","
-            +       "\"kdppkSatuSehatTujuanRujukan\":\""   + safe(r.kdppkSatuSehatTujuanRujukan) + "\","
-            +       "\"kdDokterSatuSehat\":\""             + safe(r.kdDokterSatuSehat) + "\","
-            +       "\"encounter\":{"
-            +         "\"reference\":\""                   + safe(r.encounterReference) + "\""
-            +       "},"
-            +       "\"patientInstruction\":\""            + escape(r.patientInstruction) + "\","
-            +       "\"kriteriaRujukan\":{"
-            +         "\"item\":" + (r.kriteriaJsonItem == null || r.kriteriaJsonItem.trim().isEmpty()
-                                       ? "[]" : r.kriteriaJsonItem)
-            +       "},"
-            +       "\"keteranganRujukan\":\""             + escape(r.keteranganRujukan) + "\","
-            +       "\"idKriteriaRujukan\":\"" + escape(r.idKriteriaRujukan.trim()) + "\","
-            +       "\"idFaskesRujukan\":\"" + escape(r.idFaskesRujukan.trim()) + "\","
-            +       "\"codeJejaringWilayah\":{"
-            +         "\"kodePropinsi\":\""  + safe(r.kodePropinsi)  + "\","
-            +         "\"namaPropinsi\":\""  + safe(r.namaPropinsi)  + "\","
-            +         "\"kodeKabupaten\":\"" + safe(r.kodeKabupaten) + "\","
-            +         "\"namaKabupaten\":\"" + safe(r.namaKabupaten) + "\""
-            +       "}"
-            +     "}"
-            +   "}"
-            + "}"
-            + "}";
-
-        return doPost(url, body);
+    private ObjectNode isiSatuSehat(ObjectNode data, InsertRujukanRequest r,
+            String encounterReference) throws Exception {
+        ObjectNode satuSehat = data.putObject("satuSehatRujukan");
+        satuSehat.put("kodeFaskesSatuSehat", pilihKodeFaskes(r.kodeFaskesSatuSehat));
+        satuSehat.put("idPasienSatuSehat", safe(r.idPasienSatuSehat));
+        satuSehat.put("kdppkSatuSehatTujuanRujukan", safe(r.kdppkSatuSehatTujuanRujukan));
+        satuSehat.put("kdDokterSatuSehat", safe(r.kdDokterSatuSehat));
+        satuSehat.putObject("encounter").put("reference", encounterReference);
+        satuSehat.put("patientInstruction", r.patientInstruction == null ? "" : r.patientInstruction);
+        satuSehat.put("keteranganRujukan", r.keteranganRujukan == null ? "" : r.keteranganRujukan);
+        JsonNode item = isBlank(r.kriteriaJsonItem) ? mapper.createArrayNode() : mapper.readTree(r.kriteriaJsonItem);
+        if (item == null || !item.isArray()) throw new IllegalArgumentException("Daftar kriteria rujukan harus berupa array.");
+        satuSehat.putObject("kriteriaRujukan").set("item", item);
+        ObjectNode wilayah = satuSehat.putObject("codeJejaringWilayah");
+        wilayah.put("kodePropinsi", safe(r.kodePropinsi));
+        wilayah.put("namaPropinsi", safe(r.namaPropinsi));
+        wilayah.put("kodeKabupaten", safe(r.kodeKabupaten));
+        wilayah.put("namaKabupaten", safe(r.namaKabupaten));
+        return satuSehat;
     }
 
     /** Data untuk penerbitan rujukan FKRTL. */
@@ -428,6 +445,7 @@ public class SisruteService {
 
         // Data Satu Sehat
         public String kodeFaskesSatuSehat;
+        public String kodeFaskesPerujukBPJS;
         public String idPasienSatuSehat;
         public String kdppkSatuSehatTujuanRujukan;
         public String kdDokterSatuSehat;
@@ -447,7 +465,7 @@ public class SisruteService {
 
     // =================================================================
     //  ENDPOINT 4 : DELETE RUJUKAN
-    //  DELETE /Rujukan/deleteKunjungan
+    //  DELETE /Rujukan/Delete
     // =================================================================
 
     /**
@@ -462,30 +480,30 @@ public class SisruteService {
                                   String encounterReference,
                                   String patientInstruction,
                                   String keteranganRujukan) throws Exception {
-        String url = baseUrl + "/Rujukan/Delete";
-        //String encounterRef = normalizeEncounterRef(encounterReference);
+        InsertRujukanRequest data = new InsertRujukanRequest();
+        data.user = user;
+        data.kodeFaskesSatuSehat = kodeFaskesSatuSehat;
+        data.idPasienSatuSehat = idPasienSatuSehat;
+        data.kdppkSatuSehatTujuanRujukan = kdppkSatuSehatTujuanRujukan;
+        data.kdDokterSatuSehat = kdDokterSatuSehat;
+        data.encounterReference = encounterReference;
+        data.patientInstruction = patientInstruction;
+        data.keteranganRujukan = keteranganRujukan;
+        return deleteRujukan(noRujukan, data);
+    }
 
-        String body = "{"
-                + "\"request\":{"
-                +   "\"t_rujukan\":{"
-                +     "\"noRujukan\":\"" + safe(noRujukan) + "\","
-                +     "\"user\":\""      + safe(user) + "\","
-                +     "\"satuSehatRujukan\":{"
-                +       "\"kodeFaskesSatuSehat\":\""         + pilihKodeFaskes(kodeFaskesSatuSehat) + "\","
-                +       "\"idPasienSatuSehat\":\""           + safe(idPasienSatuSehat) + "\","
-                +       "\"kdppkSatuSehatTujuanRujukan\":\"" + safe(kdppkSatuSehatTujuanRujukan) + "\","
-                +       "\"kdDokterSatuSehat\":\""           + safe(kdDokterSatuSehat) + "\","
-                +       "\"encounter\":{"
-                +         "\"reference\":\"" + encounterReference + "\""
-                +       "},"
-                +       "\"patientInstruction\":\"" + escape(patientInstruction) + "\","
-                +       "\"keteranganRujukan\":\""  + escape(keteranganRujukan)  + "\""
-                +     "}"
-                +   "}"
-                + "}"
-                + "}";
+    public JsonNode deleteRujukan(String noRujukan, InsertRujukanRequest r) throws Exception {
+        return doDelete(baseUrl + "/Rujukan/Delete", payloadHapus(noRujukan, r));
+    }
 
-        return doDelete(url, body);
+    String payloadHapus(String noRujukan, InsertRujukanRequest r) throws Exception {
+        if (isBlank(noRujukan)) throw new IllegalArgumentException("Nomor rujukan wajib diisi.");
+        ObjectNode root = mapper.createObjectNode();
+        ObjectNode data = root.putObject("request").putObject("t_rujukan");
+        data.put("noRujukan", safe(noRujukan));
+        data.put("user", safe(r.user));
+        isiSatuSehat(data, r, normalizeEncounterRef(r.encounterReference));
+        return mapper.writeValueAsString(root);
     }
 
     // =================================================================
@@ -498,7 +516,7 @@ public class SisruteService {
         if (penerbitan) tambahAuthorization(requestHeaders);
         HttpEntity<String> request = new HttpEntity<>(body, requestHeaders);
         return BPJSRujukanAudit.kirim(HttpMethod.POST, url, body, requestHeaders,
-                () -> api.getRest().exchange(url, HttpMethod.POST, request, String.class),
+                () -> responsHttpLengkap(api.getRest()).exchange(url, HttpMethod.POST, request, String.class),
                 raw -> {
                     JsonNode hasil = bacaRespons(raw);
                     if (penerbitan && isOk(hasil)
@@ -513,8 +531,18 @@ public class SisruteService {
     private JsonNode doDelete(String url, String body) throws Exception {
         HttpEntity<String> request = new HttpEntity<>(body, buildHeaders());
         return BPJSRujukanAudit.kirim(HttpMethod.DELETE, url, body, request.getHeaders(),
-                () -> getRestWithDeleteBody().exchange(url, HttpMethod.DELETE, request, String.class),
+                () -> responsHttpLengkap(getRestWithDeleteBody()).exchange(url, HttpMethod.DELETE, request, String.class),
                 this::bacaRespons, riwayatHttp);
+    }
+
+    private RestTemplate responsHttpLengkap(RestTemplate client) {
+        // Simpan header dari ResponseEntity sebelum BPJSRujukanAudit meneruskan kegagalan HTTP.
+        client.setErrorHandler(new org.springframework.web.client.DefaultResponseErrorHandler() {
+            @Override public boolean hasError(org.springframework.http.client.ClientHttpResponse response) {
+                return false;
+            }
+        });
+        return client;
     }
 
     private JsonNode bacaRespons(String raw) throws Exception {
@@ -942,21 +970,16 @@ public class SisruteService {
         if (t.toLowerCase().startsWith("encounter/")) return t;
         return "Encounter/" + t;
     }
-//    private String normalizeEncounterRef(String ref) {
-//    if (ref == null) return "";
-//
-//    String t = ref.trim();
-//
-//    if (t.isEmpty()) return "";
-//
-//    if (t.toLowerCase().startsWith("encounter/")) {
-//        t = t.substring(t.indexOf('/') + 1);
-//    }
-//
-//    return t;
-//}
-    
-    
+
+    /** VClaim Insert dan Update menerima ID polos dan menambahkan prefix FHIR di server. */
+    private String idEncounterUntukSimpan(String reference) {
+        String id = safe(reference);
+        String prefix = "Encounter/";
+        while (id.regionMatches(true, 0, prefix, 0, prefix.length())) {
+            id = id.substring(prefix.length()).trim();
+        }
+        return id;
+    }
 
     /** Null-safe trim. */
     private String safe(String s) {

@@ -113,6 +113,7 @@ public final class BPJSRujukanKeluarSatuSehat extends javax.swing.JDialog {
     private final widget.TextBox provinsiUi = new widget.TextBox();
     private final widget.TextArea keteranganUi = new widget.TextArea();
     private final widget.Button bukaDetailUi = new widget.Button();
+    private final widget.Button cetakSuratUi = new widget.Button();
     private final widget.Button cetakSepUi = new widget.Button();
     private final JLabel statusRujukanUi = new JLabel("Belum dipilih");
     /** Creates new form DlgRujuk
@@ -597,13 +598,13 @@ public final class BPJSRujukanKeluarSatuSehat extends javax.swing.JDialog {
     }
 
     private JPanel createActionBarUi() {
-        JPanel actions = new JPanel(new java.awt.GridLayout(0, 7, 8, 8));
+        JPanel actions = new JPanel(new java.awt.GridLayout(0, 8, 8, 8));
         actions.setBackground(Color.WHITE);
         actions.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(1, 0, 0, 0, UI_LINE),
                 BorderFactory.createEmptyBorder(10, 12, 10, 12)));
         for (javax.swing.AbstractButton button : new javax.swing.AbstractButton[]{
-                btnKirim, bukaDetailUi, BtnEdit, cetakSepUi, BtnPrint, BtnHapus, BtnKeluar}) {
+                btnKirim, bukaDetailUi, BtnEdit, cetakSuratUi, cetakSepUi, BtnPrint, BtnHapus, BtnKeluar}) {
             styleButtonUi(button, Color.WHITE, UI_TEXT);
             actions.add(button);
         }
@@ -615,6 +616,9 @@ public final class BPJSRujukanKeluarSatuSehat extends javax.swing.JDialog {
         cetakSepUi.setText("Cetak SEP Rujukan");
         cetakSepUi.setIcon(new javax.swing.ImageIcon(getClass().getResource("/picture/b_print.png")));
         cetakSepUi.addActionListener(e -> cetakRujukanTerpilih());
+        cetakSuratUi.setText("Surat & Resume");
+        cetakSuratUi.setIcon(cetakSepUi.getIcon());
+        cetakSuratUi.addActionListener(e -> cetakSuratTerpilih());
         BtnHapus.setText("Hapus Rujukan");
         btnKirim.putClientProperty("ui.button.background", UI_BLUE);
         btnKirim.setBackground(UI_BLUE);
@@ -871,6 +875,7 @@ public final class BPJSRujukanKeluarSatuSehat extends javax.swing.JDialog {
         boolean active = "Aktif".equals(status);
         boolean bisaCetak = active && !NoRujukanBPJS.getText().trim().isEmpty();
         cetakSepUi.setEnabled(bisaCetak);
+        cetakSuratUi.setEnabled(bisaCetak);
         MnSuratRujukan.setEnabled(bisaCetak);
         muatDetailTersimpan(NoRujukanBPJS.getText().trim(), active);
         styleBadgeUi(statusRujukanUi, status.isEmpty() ? UI_PAGE
@@ -970,6 +975,47 @@ public final class BPJSRujukanKeluarSatuSehat extends javax.swing.JDialog {
         } finally {
             detail.dispose();
         }
+    }
+
+    private boolean rujukanTerpilihTerintegrasi() {
+        return !selectedValueUi(16).isEmpty() || !selectedValueUi(17).isEmpty()
+                || !selectedValueUi(19).isEmpty();
+    }
+
+    private void bukaPerubahanTerpilih() {
+        String nomor = selectedValueUi(5);
+        BPJSRujukanSatuSehat detail = new BPJSRujukanSatuSehat(
+                getOwner() instanceof java.awt.Frame ? (java.awt.Frame) getOwner() : null, true);
+        try {
+            if (detail.bukaUbahRujukan(selectedValueUi(1), nomor)) {
+                detail.setVisible(true);
+                tampil();
+            } else {
+                JOptionPane.showMessageDialog(this, "Pulihkan rincian rujukan ini sebelum mengubahnya.",
+                        "Ubah Rujukan", JOptionPane.WARNING_MESSAGE);
+            }
+        } finally {
+            detail.dispose();
+        }
+    }
+
+    private void cetakSuratTerpilih() {
+        String nomor = selectedValueUi(5);
+        if (!"Aktif".equals(selectedValueUi(22)) || nomor.isEmpty()) return;
+        new javax.swing.SwingWorker<Void, Void>() {
+            @Override protected Void doInBackground() throws Exception {
+                CetakSuratRujukanRawatJalan.bukaBpjs(nomor);
+                return null;
+            }
+            @Override protected void done() {
+                try { get(); }
+                catch (Exception ex) {
+                    Throwable sebab = ex.getCause() == null ? ex : ex.getCause();
+                    JOptionPane.showMessageDialog(BPJSRujukanKeluarSatuSehat.this,
+                            safe(sebab.getMessage()), "Cetak Surat dan Resume", JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        }.execute();
     }
 
     private void cetakRujukanTerpilih() {
@@ -1605,6 +1651,10 @@ public final class BPJSRujukanKeluarSatuSehat extends javax.swing.JDialog {
 
     private void BtnEditActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BtnEditActionPerformed
         if ("Aktif".equals(selectedValueUi(22))) {
+            if (rujukanTerpilihTerintegrasi()) {
+                bukaPerubahanTerpilih();
+                return;
+            }
             if (TipeRujukan.getSelectedIndex() < 0) {
                 JOptionPane.showMessageDialog(this, "Pilih tipe rujukan terlebih dahulu.");
                 return;
@@ -2429,36 +2479,11 @@ public final class BPJSRujukanKeluarSatuSehat extends javax.swing.JDialog {
     }
         
 
-        // Ambil data tambahan dari bridging_rujukan_satusehat
-        String kdppkTujuan = "", patientInstr = "", keteranganRujuk = "",kodeFaskesSatuSehat="",idPasienSatuSehat="",kdDokterSatuSehat="",encounterRef="",serviceRequestId="";
-        try (PreparedStatement ps = koneksi.prepareStatement(
-                "select kode_faskes_satusehat,id_pasien_satusehat,kdppk_satusehat_tujuan,kd_dokter_satusehat,encounter_reference,patient_instruction, keterangan_rujukan ,service_request_id "
-                + "from bridging_rujukan_satusehat where no_rujukan=?")) {
-            ps.setString(1, noRujukan);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    kodeFaskesSatuSehat = safe(rs.getString(1));
-                    idPasienSatuSehat = safe(rs.getString(2));
-                    kdppkTujuan = safe(rs.getString(3));
-                    kdDokterSatuSehat = safe(rs.getString(4));
-                    encounterRef = safe(rs.getString(5));
-                    patientInstr = safe(rs.getString(6));
-                    keteranganRujuk = safe(rs.getString(7));
-                    serviceRequestId = safe(rs.getString(8));
-                }
-            }
-        } catch (Exception e) {
-            System.out.println("Gagal ambil data rujukan satusehat: " + e);
-        }
-
         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
         setStatus("Menghapus rujukan...", false);
         try {
-            JsonNode resp = sisrute.deleteRujukan(
-                    noRujukan, user,
-                    kodeFaskesSatuSehat, idPasienSatuSehat,
-                    kdppkTujuan, kdDokterSatuSehat,
-                    encounterRef, patientInstr, keteranganRujuk);
+            SisruteService.InsertRujukanRequest data = BPJSDataRujukanTersimpan.untukHapus(koneksi, noRujukan, user);
+            JsonNode resp = sisrute.deleteRujukan(noRujukan, data);
 
             if (!SisruteService.isOk(resp)) {
                 JOptionPane.showMessageDialog(this,
@@ -2468,123 +2493,16 @@ public final class BPJSRujukanKeluarSatuSehat extends javax.swing.JDialog {
                 return;
             }
 
-            // JIka Sukses Hapus dari DB lokal
-            try {
-
-                koneksiDB.condb().setAutoCommit(false);
-
-                // Simpan BPJS ke tabel batal
-                if (!Sequel.SimpanDariSelect(
-                        "bridging_rujukan_bpjs_batal",
-                        "no_sep,tglRujukan,tglRencanaKunjungan,"
-                        + "ppkDirujuk,nm_ppkDirujuk,jnsPelayanan,"
-                        + "catatan,diagRujukan,nama_diagRujukan,"
-                        + "tipeRujukan,poliRujukan,nama_poliRujukan,"
-                        + "no_rujukan,user,user_batal,alasan_batal,ip_komputer",
-                        "SELECT f.*,?,?,? "
-                        + "FROM bridging_rujukan_bpjs f "
-                        + "WHERE f.no_rujukan=?",
-                        new String[]{
-                            akses.getkode() + " " + akses.getnamauser(),
-                            tAlasan.getText().trim(),
-                            akses.getalamatip(),
-                            noRujukan
-                        })) {
-
-                    throw new Exception("Gagal backup bridging_rujukan_bpjs");
-                }
-
-                // Simpan SATUSEHAT ke tabel batal
-                if (!Sequel.SimpanDariSelect(
-                        "bridging_rujukan_satusehat_batal",
-                        "no_rujukan,no_rujukan_satusehat,service_request_id,"
-                        + "kode_faskes_satusehat,id_pasien_satusehat,kdppk_satusehat_tujuan,"
-                        + "nama_faskes_tujuan,kd_dokter_satusehat,encounter_reference,"
-                        + "patient_instruction,keterangan_rujukan,kode_propinsi,"
-                        + "nama_propinsi,kode_kabupaten,nama_kabupaten,kode_poli_rujuk,"
-                        + "created_at,update_at",
-                        "SELECT f.* "
-                        + "FROM bridging_rujukan_satusehat f "
-                        + "WHERE f.no_rujukan=?",
-                        new String[]{
-                            noRujukan
-                        })) {
-
-                    throw new Exception("Gagal backup bridging_rujukan_satusehat");
-                }
-
-                // Simpan Kriteria ke tabel batal
-                if (!Sequel.SimpanDariSelect(
-                        "bridging_kriteria_rujukan_satusehat_batal",
-                        "no_rujukan,link_id,pertanyaan,"
-                        + "tipe,jawaban_boolean,jawaban_text",
-                        "SELECT f.* "
-                        + "FROM bridging_kriteria_rujukan_satusehat f "
-                        + "WHERE f.no_rujukan=?",
-                        new String[]{
-                            noRujukan
-                        })) {
-
-                    throw new Exception("Gagal backup bridging_kriteria_rujukan_satusehat");
-                }
-
-                // Hapus detail
-                if (!Sequel.queryu2tf(
-                        "delete from bridging_kriteria_rujukan_satusehat where no_rujukan=?",
-                        1,
-                        new String[]{noRujukan})) {
-
-                    throw new Exception("Gagal hapus bridging_kriteria_rujukan_satusehat");
-                }
-
-                // Hapus header SATUSEHAT
-                if (!Sequel.queryu2tf(
-                        "delete from bridging_rujukan_satusehat where no_rujukan=?",
-                        1,
-                        new String[]{noRujukan})) {
-
-                    throw new Exception("Gagal hapus bridging_rujukan_satusehat");
-                }
-
-                // Hapus BPJS
-                if (!Sequel.meghapustf(
-                        "bridging_rujukan_bpjs",
-                        "no_rujukan",
-                        noRujukan)) {
-
-                    throw new Exception("Gagal hapus bridging_rujukan_bpjs");
-                }
-
-                koneksiDB.condb().commit();
-
-                JOptionPane.showMessageDialog(
-                        null,
-                        "Pembatalan rujukan berhasil disimpan"
-                );
-
-            } catch (Exception e) {
-
-                try {
-                    koneksiDB.condb().rollback();
-                } catch (Exception ex) {
-                    System.out.println("Rollback gagal : " + ex);
-                }
-
-                JOptionPane.showMessageDialog(
-                        null,
-                        "Pembatalan rujukan gagal : " + e.getMessage()
-                );
-
-            } finally {
-
-                try {
-                    koneksiDB.condb().setAutoCommit(true);
-                } catch (Exception e) {
-                }
-
+            try (Connection database = koneksiDB.condbTransaksi()) {
+                BPJSDataRujukanTersimpan.batalLokal(database, noRujukan,
+                        akses.getkode() + " " + akses.getnamauser(), tAlasan.getText().trim(), akses.getalamatip());
+            } catch (Exception ex) {
+                JOptionPane.showMessageDialog(this, "BPJS sudah membatalkan rujukan. "
+                        + "Penyimpanan pembatalan lokal gagal. Periksa riwayat sebelum mengulangi. " + ex.getMessage());
+                setStatus("Rujukan dibatalkan oleh BPJS, penyimpanan lokal gagal.", true);
+                return;
             }
-            
-            
+
              String pesanHtml = "<html>" +
                 "<div style='width: 400px; padding: 10px; font-family: Arial, sans-serif;'>" +
                 "<h3 style='color: #2c7da0; text-align: center;'>✅ Rujukan Berhasil Dihapus</h3>" +
@@ -2600,7 +2518,7 @@ public final class BPJSRujukanKeluarSatuSehat extends javax.swing.JDialog {
                 "  </tr>" +
                 "  <tr style='background-color: #e9f5f9;'>" +
                 "    <td style='padding: 8px; font-weight: bold;'>Service Request ID</td>" +
-                "    <td style='padding: 8px;'>" + serviceRequestId + "</td>" +
+                "    <td style='padding: 8px;'>" + selectedValueUi(18) + "</td>" +
                 "  </tr>" +
                 "</table>" +
                 "<p style='font-size: 12px; color: gray; margin-top: 15px;'>* Data Tersimpan di Rujukan Batal</p>" +
