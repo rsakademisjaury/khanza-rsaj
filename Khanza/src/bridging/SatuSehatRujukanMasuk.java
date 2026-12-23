@@ -23,6 +23,7 @@ public final class SatuSehatRujukanMasuk extends JDialog {
         if(anchor!=null)anchor.addComponentListener(follow);if(anchorWindow!=null&&anchorWindow!=anchor)anchorWindow.addComponentListener(follow);
         setSize(1200,800);setLocationRelativeTo(parent);fit();
     }
+    public void refreshIncoming(){content.refreshIncoming();}
     private void fit(){if(anchor!=null&&anchor.isShowing()&&anchor.getWidth()>0&&anchor.getHeight()>0){Point p=anchor.getLocationOnScreen();setBounds(p.x,p.y,anchor.getWidth(),anchor.getHeight());}}
     @Override public void setVisible(boolean visible){if(visible)fit();super.setVisible(visible);}
     @Override public void dispose(){content.shutdown();if(anchor!=null)anchor.removeComponentListener(follow);if(anchorWindow!=null&&anchorWindow!=anchor)anchorWindow.removeComponentListener(follow);anchor=null;anchorWindow=null;super.dispose();}

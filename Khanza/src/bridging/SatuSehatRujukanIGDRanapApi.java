@@ -691,6 +691,21 @@ public final class SatuSehatRujukanIGDRanapApi {
     }
 
     String organizationId()throws Exception{return orgId();}
+    /** Pencarian ringan untuk identitas kartu, memakai parameter yang juga dipakai detail. */
+    JsonNode incomingServiceRequests(String patientId,String encounterId)throws Exception{
+        require(patientId,"IHS pasien");require(encounterId,"Encounter rujukan");
+        String path="/ServiceRequest?subject="+enc(patientId)+"&encounter="+enc(encounterId);
+        ObjectNode result=mapper.createObjectNode();ArrayNode entries=result.putArray("entry");
+        java.util.Set<String> visited=new java.util.HashSet<String>();
+        while(notEmpty(path)){
+            if(Thread.currentThread().isInterrupted())throw new InterruptedException();
+            if(!visited.add(path)||visited.size()>100)throw new IOException("Pagination ServiceRequest rujukan tidak valid.");
+            JsonNode page=get(path);for(JsonNode entry:page.path("entry"))entries.add(entry);
+            String next="";for(JsonNode link:page.path("link"))if("next".equals(link.path("relation").asText())){next=link.path("url").asText();break;}
+            path=next.isEmpty()?"":incomingPagePath(baseUrl(),path,next);
+        }
+        return result;
+    }
     JsonNode incomingReference(String reference)throws Exception{
         String[] parts=referenceParts(reference);
         if(parts==null||!("CarePlan".equals(parts[0])||"Organization".equals(parts[0])||"Patient".equals(parts[0])||"Encounter".equals(parts[0])))return null;

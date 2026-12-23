@@ -21,6 +21,7 @@ import javax.swing.table.*;
 import javax.swing.plaf.basic.BasicButtonUI;
 import javax.swing.plaf.basic.BasicScrollBarUI;
 import javax.swing.plaf.basic.BasicTabbedPaneUI;
+import javax.swing.plaf.basic.BasicTextFieldUI;
 
 /** Rujukan masuk model kartu grid. Detail dan pendaftaran menggunakan alur rujukan yang sama. */
 public final class SatuSehatRujukanMasukPanel extends JPanel {
@@ -74,7 +75,7 @@ public final class SatuSehatRujukanMasukPanel extends JPanel {
             actions.add(penerima);actions.add(Box.createHorizontalStrut(8));
         }
         actions.add(close);footer.add(actions,BorderLayout.WEST);footer.add(listCount,BorderLayout.EAST);main.add(footer,BorderLayout.SOUTH);
-        add(main,BorderLayout.CENTER);service.addListener(listener);service.refresh();
+        add(main,BorderLayout.CENTER);service.addListener(listener);refreshIncoming();
     }
 
     private JPanel pageSurface(JPanel content){
@@ -124,8 +125,8 @@ public final class SatuSehatRujukanMasukPanel extends JPanel {
         heading.add(label("Rujukan terbaru dari fasilitas kesehatan pengirim.",BODY,MUTED),BorderLayout.SOUTH);
         heading.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0,0,1,0,LINE),BorderFactory.createEmptyBorder(0,0,17,0)));tools.add(heading,BorderLayout.NORTH);
         JPanel searchRow=new JPanel(new BorderLayout(12,0));searchRow.setOpaque(false);search.setFont(BODY);search.setBackground(Color.WHITE);search.setPreferredSize(new Dimension(350,39));
-        search.setToolTipText("Cari pasien, IHS, rumah sakit, Task ID, jenis, atau waktu kirim");search.getAccessibleContext().setAccessibleName("Cari rujukan masuk");
-        reload.setIcon(new LineIcon("reload",BLUE,16));reload.addActionListener(e->{service.refresh();status.setText("Memperbarui daftar rujukan...");});
+        search.setToolTipText("Cari nomor rujukan lengkap/sebagian, CarePlan ID, pasien, IHS, rumah sakit, atau Task ID");search.getAccessibleContext().setAccessibleName("Cari nomor rujukan atau identitas pasien");
+        reload.setIcon(new LineIcon("reload",BLUE,16));reload.addActionListener(e->refreshIncoming());
         JPanel update=new JPanel(new FlowLayout(FlowLayout.RIGHT,12,0));update.setOpaque(false);update.add(label("Terbaru lebih dahulu · WITA",SMALL,MUTED));update.add(reload);
         searchRow.add(search,BorderLayout.CENTER);searchRow.add(update,BorderLayout.EAST);tools.add(searchRow,BorderLayout.SOUTH);page.add(tools,BorderLayout.NORTH);
         search.getDocument().addDocumentListener(new DocumentListener(){public void insertUpdate(DocumentEvent e){filter();}public void removeUpdate(DocumentEvent e){filter();}public void changedUpdate(DocumentEvent e){filter();}});
@@ -133,6 +134,9 @@ public final class SatuSehatRujukanMasukPanel extends JPanel {
         rebuildCards();return page;
     }
 
+    void refreshIncoming(){
+        service.refresh();status.setText(service.waitingForSession()?"Menunggu sesi siap; pencarian rujukan terbaru sudah diantrekan...":"Memuat rujukan terbaru dari SATUSEHAT...");
+    }
     private void showPage(String name){currentPage=name;((CardLayout)pages.getLayout()).show(pages,name);}
     private void showCards(){
         if(busy||disposed)return;cancelDetail();currentDetail=null;selectedTaskId="";register=null;registrationStatus=null;detailButtons.clear();showPage("list");
@@ -140,17 +144,23 @@ public final class SatuSehatRujukanMasukPanel extends JPanel {
     private void filter(){showCards();rebuildCards();cardsScroll.getViewport().setViewPosition(new Point(0,0));}
     private boolean matches(SatuSehatRujukanMasukService.Row row,String key){
         if((statusFilter==1&&!row.pending())||(statusFilter==2&&!row.accepted())||(statusFilter==3&&!"rejected".equals(row.decision)))return false;
-        String content=row.patient+" "+row.referrer+" "+row.id+" "+row.kind+" "+row.status+" "+decisionLabel(row)+" "+patientReference(row)+" "+formatSentTime(sentTime(row.task));
+        String content=row.patient+" "+row.referrer+" "+row.id+" "+row.kind+" "+row.status+" "+decisionLabel(row)+" "+patientReference(row)+" "+formatSentTime(sentTime(row.task))+" "+row.carePlanId+" "+row.nationalReferralNumber;
         return content.toLowerCase(Locale.ROOT).contains(key);
     }
 
     private void rebuildCards(){
+        Component focused=KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+        CardText copying=focused instanceof CardText&&SwingUtilities.isDescendingFrom(focused,cards)?(CardText)focused:null;
+        int dot=copying==null?0:copying.getCaret().getDot(),mark=copying==null?0:copying.getCaret().getMark();
         Point position=cardsScroll==null?new Point(0,0):cardsScroll.getViewport().getViewPosition();cards.removeAll();cardButtons.clear();
         String key=search.getText().trim().toLowerCase(Locale.ROOT);int visible=0;
         for(SatuSehatRujukanMasukService.Row row:rows)if(matches(row,key)){cards.add(referralCard(row));visible++;}
         if(visible==0){JPanel empty=empty("inbox",rows.isEmpty()?"Belum ada rujukan":"Rujukan tidak ditemukan",rows.isEmpty()?"Daftar rujukan akan muncul setelah sinkronisasi berhasil.":"Coba kata pencarian atau pilihan status lain.");empty.putClientProperty("rujukan.empty",Boolean.TRUE);cards.add(empty);}
         listCount.setText(visible+" dari "+rows.size()+" rujukan");updateCounts();cards.revalidate();cards.repaint();
         if(cardsScroll!=null){int max=Math.max(0,cards.getPreferredSize().height-cardsScroll.getViewport().getExtentSize().height);cardsScroll.getViewport().setViewPosition(new Point(0,Math.min(position.y,max)));}
+        if(copying!=null){CardText replacement=findCardText(cards,copying.taskId,copying.key);if(replacement!=null&&replacement.getText().equals(copying.getText())){
+            replacement.requestFocusInWindow();replacement.setCaretPosition(Math.min(mark,replacement.getText().length()));replacement.moveCaretPosition(Math.min(dot,replacement.getText().length()));
+        }}
     }
 
     private void updateCounts(){
@@ -196,12 +206,15 @@ public final class SatuSehatRujukanMasukPanel extends JPanel {
         JPanel body=new JPanel(new BorderLayout(0,8));body.setOpaque(false);
         JPanel person=new JPanel(new BorderLayout(11,0));person.setOpaque(false);
         RoundPanel avatar=new RoundPanel(BG,BG,12);avatar.setLayout(new BorderLayout());avatar.setPreferredSize(new Dimension(41,41));avatar.add(new JLabel(new LineIcon("user",MUTED,23)));person.add(avatar,BorderLayout.WEST);
-        JPanel identity=vertical();JLabel name=label(patientName(row),STRONG,INK);name.setToolTipText(or(row.patient,"Pasien rujukan"));identity.add(name);identity.add(Box.createVerticalStrut(4));
-        String ref=patientReference(row);String ihs=ref.startsWith("Patient/")?"IHS "+ref.substring(8):or(ref,"IHS belum tersedia");JLabel id=label(ihs,SMALL,MUTED);id.setToolTipText(ihs);identity.add(id);person.add(identity,BorderLayout.CENTER);body.add(person,BorderLayout.NORTH);
-        JPanel meta=vertical();JLabel hospital=label(or(row.referrer,"Fasyankes perujuk belum tersedia"),SMALL,MUTED);hospital.setIcon(new LineIcon("hospital",MUTED,15));hospital.setIconTextGap(7);hospital.setToolTipText(row.referrer);meta.add(hospital);meta.add(Box.createVerticalStrut(5));
-        JLabel time=label(formatSentTime(sentTime(row.task))+" WITA",SMALL,MUTED);time.setIcon(new LineIcon("clock",MUTED,15));time.setIconTextGap(7);meta.add(time);body.add(meta,BorderLayout.CENTER);tile.add(body,BorderLayout.CENTER);
+        JPanel identity=vertical();identity.add(new CardText(row.id,"patient",patientName(row),STRONG,INK));identity.add(Box.createVerticalStrut(4));
+        String ref=patientReference(row);String ihs=ref.startsWith("Patient/")?ref.substring(8):or(ref,"Belum tersedia");identity.add(copyLine("IHS",null,new CardText(row.id,"ihs",ihs,SMALL,MUTED)));person.add(identity,BorderLayout.CENTER);body.add(person,BorderLayout.NORTH);
+        JPanel meta=vertical();meta.add(copyLine("","hospital",new CardText(row.id,"hospital",or(row.referrer,"Fasyankes perujuk belum tersedia"),SMALL,MUTED)));meta.add(Box.createVerticalStrut(5));
+        meta.add(copyLine("","clock",new CardText(row.id,"time",formatSentTime(sentTime(row.task))+" WITA",SMALL,MUTED)));
+        meta.add(Box.createVerticalStrut(5));meta.add(copyLine("No. Rujukan ·",null,new CardText(row.id,"number",or(row.nationalReferralNumber,"Belum tersedia"),SMALL,BLUE)));
+        meta.add(Box.createVerticalStrut(5));meta.add(copyLine("CarePlan ·",null,new CardText(row.id,"careplan",or(row.carePlanId,"Belum tersedia"),new Font("Segoe UI",Font.PLAIN,11),MUTED)));
+        body.add(meta,BorderLayout.CENTER);tile.add(body,BorderLayout.CENTER);
         JPanel bottom=new JPanel(new BorderLayout(6,0));bottom.setOpaque(false);bottom.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1,0,0,0,LINE),BorderFactory.createEmptyBorder(8,0,0,0)));
-        JLabel task=label("Task · "+row.id,new Font("Segoe UI",Font.PLAIN,11),MUTED);task.setToolTipText(row.id);bottom.add(task,BorderLayout.CENTER);
+        JPanel task=copyLine("Task ·",null,new CardText(row.id,"task",row.id,new Font("Segoe UI",Font.PLAIN,11),MUTED));bottom.add(task,BorderLayout.CENTER);
         JPanel actions=new JPanel(new FlowLayout(FlowLayout.RIGHT,5,0));actions.setOpaque(false);
         if(row.pending()){
             actions.add(cardButton("Terima","check",BLUE,Color.WHITE,row.id,()->respond(row.id,true)));actions.add(cardButton("Tolak","reject",Color.WHITE,RED,row.id,()->respond(row.id,false)));
@@ -217,7 +230,7 @@ public final class SatuSehatRujukanMasukPanel extends JPanel {
     }
 
     private static final class CardGrid extends JPanel implements Scrollable {
-        private static final int GAP=15,HEIGHT=236;
+        private static final int GAP=15,HEIGHT=286;
         CardGrid(){setLayout(null);setOpaque(false);setBorder(BorderFactory.createEmptyBorder(0,0,3,3));}
         private int columns(int width){
             int minimum=420;for(Component tile:getComponents())minimum=Math.max(minimum,tile.getMinimumSize().width);
@@ -288,7 +301,7 @@ public final class SatuSehatRujukanMasukPanel extends JPanel {
                 try{
                     JsonNode confirmed=get();
                     for(int i=0;i<rows.size();i++)if(rows.get(i).id.equals(taskId)){
-                        SatuSehatRujukanMasukService.Row old=rows.get(i);rows.set(i,new SatuSehatRujukanMasukService.Row(confirmed,old.patient,old.referrer,old.kind));break;
+                        SatuSehatRujukanMasukService.Row old=rows.get(i);rows.set(i,new SatuSehatRujukanMasukService.Row(confirmed,old.patient,old.referrer,old.kind,old.carePlan,old.carePlanId,old.nationalReferralNumber));break;
                     }
                     setBusy(false,"Keputusan berhasil dikonfirmasi.");showCards();rebuildCards();toast("Rujukan berhasil "+(accepted?"diterima.":"ditolak."),false);
                 }catch(Exception ex){setBusy(false,"Keputusan belum dapat dikonfirmasi.");showCards();rebuildCards();failure(ex);}
@@ -553,6 +566,37 @@ public final class SatuSehatRujukanMasukPanel extends JPanel {
         final Color fill,stroke;final int radius;RoundPanel(Color fill,Color stroke,int radius){this.fill=fill;this.stroke=stroke;this.radius=radius;setOpaque(false);}
         @Override protected void paintComponent(Graphics g){Graphics2D p=(Graphics2D)g.create();p.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);p.setColor(fill);p.fillRoundRect(0,0,getWidth()-1,getHeight()-1,radius,radius);p.setColor(stroke);p.drawRoundRect(0,0,getWidth()-1,getHeight()-1,radius,radius);p.dispose();super.paintComponent(g);}
     }
+    private static JPanel copyLine(String prefix,String icon,CardText value){
+        JPanel row=new JPanel(new BorderLayout(icon==null?5:7,0)){
+            @Override public Dimension getMaximumSize(){return new Dimension(Integer.MAX_VALUE,getPreferredSize().height);}
+        };
+        row.setOpaque(false);row.setAlignmentX(0);
+        JLabel caption=label(prefix,value.getFont(),value.getForeground());if(icon!=null)caption.setIcon(new LineIcon(icon,value.getForeground(),15));
+        row.add(caption,BorderLayout.WEST);row.add(value,BorderLayout.CENTER);return row;
+    }
+    private static CardText findCardText(Container parent,String taskId,String key){
+        for(Component component:parent.getComponents()){
+            if(component instanceof CardText){CardText text=(CardText)component;if(text.taskId.equals(taskId)&&text.key.equals(key))return text;}
+            if(component instanceof Container){CardText match=findCardText((Container)component,taskId,key);if(match!=null)return match;}
+        }
+        return null;
+    }
+    /** Teks kartu dapat dipilih/disalin, dengan nilai asli tanpa awalan label. */
+    private static final class CardText extends JTextField {
+        final String taskId,key;
+        CardText(String taskId,String key,String text,Font font,Color foreground){
+            super(text);this.taskId=taskId;this.key=key;setName("rujukan."+key);putClientProperty("rujukan.taskId",taskId);
+            setUI(new BasicTextFieldUI());setEditable(false);setOpaque(false);setBorder(BorderFactory.createEmptyBorder());setMargin(new Insets(0,0,0,0));
+            setFont(font);setForeground(foreground);setCaretColor(BLUE);setSelectionColor(new Color(205,226,255));setSelectedTextColor(INK);setAlignmentX(0);
+            setCursor(Cursor.getPredefinedCursor(Cursor.TEXT_CURSOR));setToolTipText(text);setCaretPosition(0);
+            getAccessibleContext().setAccessibleDescription("Blok teks lalu tekan Ctrl+C untuk menyalin.");
+            JPopupMenu menu=new JPopupMenu();JMenuItem copy=new JMenuItem("Salin",new LineIcon("copy",BLUE,15));copy.setFont(BODY);
+            copy.addActionListener(e->{if(getSelectedText()==null)selectAll();copy();});menu.add(copy);
+            JMenuItem all=new JMenuItem("Pilih Semua");all.setFont(BODY);all.addActionListener(e->{requestFocusInWindow();selectAll();});menu.add(all);setComponentPopupMenu(menu);
+        }
+        @Override public Dimension getMaximumSize(){return new Dimension(Integer.MAX_VALUE,getPreferredSize().height);}
+        @Override public Dimension getMinimumSize(){return new Dimension(12,getPreferredSize().height);}
+    }
     private static final class SearchField extends JTextField {
         SearchField(){
             setOpaque(false);
@@ -575,7 +619,7 @@ public final class SatuSehatRujukanMasukPanel extends JPanel {
             new LineIcon("search",MUTED,16).paintIcon(this,graphics,11,(getHeight()-16)/2);
             if(getText().isEmpty()&&!hasFocus()){
                 Graphics2D text=(Graphics2D)graphics.create();text.setColor(MUTED);text.setFont(getFont());
-                String hint="Cari pasien, IHS, atau rumah sakit...";FontMetrics metrics=text.getFontMetrics();
+                String hint="Cari no. rujukan, pasien, IHS, atau rumah sakit...";FontMetrics metrics=text.getFontMetrics();
                 if(metrics.stringWidth(hint)>getWidth()-47)hint="Cari rujukan...";
                 text.drawString(hint,35,(getHeight()-metrics.getHeight())/2+metrics.getAscent());text.dispose();
             }

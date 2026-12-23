@@ -19,9 +19,17 @@ public final class SatuSehatRujukanMasukService {
     public interface Listener { void changed(Snapshot snapshot,String error,List<Row> fresh,boolean first); }
     public static final class Row {
         public final JsonNode task;
-        public final String id,patient,referrer,kind,status,decision,time;
+        public final String id,patient,referrer,kind,status,decision,time,carePlanId,nationalReferralNumber;
+        final JsonNode carePlan;
         Row(JsonNode task,String patient,String referrer,String kind){
+            this(task,patient,referrer,kind,(JsonNode)null);
+        }
+        Row(JsonNode task,String patient,String referrer,String kind,JsonNode carePlan){
+            this(task,patient,referrer,kind,carePlan,SatuSehatRujukanMasukIdentitas.carePlanId(task,carePlan),"");
+        }
+        Row(JsonNode task,String patient,String referrer,String kind,JsonNode carePlan,String carePlanId,String nationalReferralNumber){
             this.task=task;this.id=task.path("id").asText();this.patient=patient;this.referrer=referrer;this.kind=kind;
+            this.carePlan=carePlan;this.carePlanId=carePlanId;this.nationalReferralNumber=nationalReferralNumber;
             status=task.path("status").asText();decision=SatuSehatRujukanIGDRanapApi.parseDecision(task);
             // Jackson lama belum menyediakan asText(String defaultValue).
             JsonNode authoredOn=task.path("authoredOn");
@@ -31,16 +39,27 @@ public final class SatuSehatRujukanMasukService {
         }
         public boolean pending(){return SatuSehatRujukanIGDRanapApi.incomingPending(task);}
         public boolean accepted(){return "accepted".equals(decision);}
+        Row identitas(SatuSehatRujukanMasukIdentitas.Hasil value){return new Row(task,patient,referrer,kind,carePlan,value.carePlanId,value.nomorRujukan);}
     }
     public static final class Snapshot {
         public final List<Row> rows;public final int pending;public final long time;
-        Snapshot(List<Row> rows){this.rows=Collections.unmodifiableList(new ArrayList<Row>(rows));int n=0;for(Row r:rows)if(r.pending())n++;pending=n;time=System.currentTimeMillis();}
+        Snapshot(List<Row> rows){this(rows,System.currentTimeMillis());}
+        Snapshot(List<Row> rows,long time){this.rows=Collections.unmodifiableList(new ArrayList<Row>(rows));int n=0;for(Row r:rows)if(r.pending())n++;pending=n;this.time=time;}
     }
     private final List<Listener> listeners=new ArrayList<Listener>();
     private final Set<String> seen=new HashSet<String>();
     private final Map<String,JsonNode> cache=new LinkedHashMap<String,JsonNode>();
     private Timer timer;
+    private Timer sessionRetry;
+    private boolean pendingManual,pendingAutomatic;
     private SwingWorker<Pemeriksaan,Void> worker;
+    private SwingWorker<Void,Row> identityWorker;
+    private final Map<String,IdentitasCache> identityCache=new LinkedHashMap<String,IdentitasCache>();
+    private static final class IdentitasCache {
+        final Row row;final long expires;
+        IdentitasCache(Row row){this.row=row;expires=System.currentTimeMillis()+(row.nationalReferralNumber.isEmpty()?60_000L:900_000L);}
+        boolean sesuai(Row current){return row.task.equals(current.task)&&(current.carePlanId.isEmpty()||current.carePlanId.equals(row.carePlanId));}
+    }
     private boolean active, penerima, ulangManual, cekAturanLagi, loaded;
     private long generation, revision;
     private Snapshot snapshot;
@@ -73,7 +92,8 @@ public final class SatuSehatRujukanMasukService {
     }
     public String operator(){return operator;}
     public Snapshot snapshot(){return snapshot;}
-    public boolean loading(){return worker!=null;}
+    public boolean loading(){return worker!=null||pendingManual||pendingAutomatic;}
+    public boolean waitingForSession(){return pendingManual||pendingAutomatic;}
     public boolean penerimaAktif(){return penerima;}
     public void addListener(Listener l){listeners.add(l);if(snapshot!=null||!lastError.isEmpty())l.changed(snapshot,lastError,Collections.<Row>emptyList(),false);}
     public void removeListener(Listener l){listeners.remove(l);}
@@ -105,13 +125,15 @@ public final class SatuSehatRujukanMasukService {
         lastError="";
         logKonfigurasi="";
         seen.clear();
+        cancelIdentitas();identityCache.clear();
+        clearPendingRefresh();
         synchronized(cache){cache.clear();}
         if(timer!=null){timer.stop();timer=null;}
         if(worker!=null){worker.cancel(true);worker=null;}
     }
 
     /** Setelah keputusan berubah, hasil polling lama tidak boleh mengembalikan tombol Terima/Tolak. */
-    public void decisionChanged(){revision++;refresh();}
+    public void decisionChanged(){revision++;cancelIdentitas();refresh();}
     public void refresh(){refresh(false);}
 
     void perbaruiAturan(){
@@ -119,14 +141,36 @@ public final class SatuSehatRujukanMasukService {
         else refresh(true);
     }
 
+    private void clearPendingRefresh(){
+        pendingManual=false;pendingAutomatic=false;
+        if(sessionRetry!=null){sessionRetry.stop();sessionRetry=null;}
+    }
+    private void waitForSession(boolean automatic){
+        if(automatic)pendingAutomatic=true;else pendingManual=true;
+        if(sessionRetry==null){
+            sessionRetry=new Timer(300,e->{
+                if(!active){clearPendingRefresh();return;}
+                if(fungsi.koneksiDB.sesiDatabaseTerkunci()||worker!=null)return;
+                boolean manual=pendingManual;clearPendingRefresh();refresh(!manual);
+            });
+            sessionRetry.setCoalesce(true);sessionRetry.start();
+        }
+    }
+
     private void refresh(boolean otomatis){
         if(!SwingUtilities.isEventDispatchThread()){SwingUtilities.invokeLater(()->refresh(otomatis));return;}
-        if(!active||fungsi.koneksiDB.sesiDatabaseTerkunci())return;
+        if(!active)return;
+        if(fungsi.koneksiDB.sesiDatabaseTerkunci()){waitForSession(otomatis);return;}
+        if(otomatis&&pendingManual){refresh(false);return;}
+        clearPendingRefresh();
         if(worker!=null){
             if(!otomatis)ulangManual=true;
             return;
         }
         final long run=generation, version=revision, sesi=fungsi.koneksiDB.versiSesiDatabase();
+        cancelIdentitas();
+        // Perbarui/klik ikon meminta data terbaru, termasuk identitas yang sebelumnya dicache.
+        if(!otomatis){identityCache.clear();synchronized(cache){cache.clear();}}
         final String akun=login, jenis=jenisAkun;
         final SwingWorker<Pemeriksaan,Void> task=new SwingWorker<Pemeriksaan,Void>(){
             @Override protected Pemeriksaan doInBackground(){
@@ -151,7 +195,10 @@ public final class SatuSehatRujukanMasukService {
             @Override protected void done(){
                 if(run!=generation||worker!=this)return;
                 worker=null;
-                if(sesi!=fungsi.koneksiDB.versiSesiDatabase()){ulangManual=false;cekAturanLagi=false;return;}
+                if(sesi!=fungsi.koneksiDB.versiSesiDatabase()){
+                    boolean manual=!otomatis||ulangManual;ulangManual=false;cekAturanLagi=false;
+                    if(active)waitForSession(!manual);return;
+                }
                 try{
                     Pemeriksaan hasil=get();
                     if(hasil.api!=null)pencarianTerakhir=hasil.api;
@@ -205,9 +252,58 @@ public final class SatuSehatRujukanMasukService {
             }
             loaded=true;
         }
-        snapshot=hasil.snapshot;
+        List<Row> enriched=new ArrayList<Row>();
+        for(Row row:hasil.snapshot.rows){IdentitasCache saved=identityCache.get(row.id);enriched.add(saved!=null&&saved.sesuai(row)?row.identitas(new SatuSehatRujukanMasukIdentitas.Hasil(saved.row.carePlanId,saved.row.nationalReferralNumber)):row);}
+        snapshot=new Snapshot(enriched,hasil.snapshot.time);
         lastError="";
         notifyListeners(fresh,pertama);
+        loadIdentitas();
+    }
+
+    private void cancelIdentitas(){if(identityWorker!=null){identityWorker.cancel(true);identityWorker=null;}}
+
+    /** Nomor dicari setelah kartu tampil; process() hanya mengubah identitas, bukan keputusan. */
+    private void loadIdentitas(){
+        if(!active||snapshot==null)return;
+        cancelIdentitas();final List<Row> pending=new ArrayList<Row>();long now=System.currentTimeMillis();
+        for(Row row:snapshot.rows){IdentitasCache saved=identityCache.get(row.id);if(saved==null||!saved.sesuai(row)||saved.expires<=now)pending.add(row);}
+        if(pending.isEmpty())return;
+        final long run=generation,version=revision,sesi=fungsi.koneksiDB.versiSesiDatabase();
+        identityWorker=new SwingWorker<Void,Row>(){
+            @Override protected Void doInBackground()throws Exception{
+                final SatuSehatRujukanIGDRanapApi api=SatuSehatRujukanIGDRanapApi.untukRujukanMasuk();final String owner=api.organizationId();
+                final Map<String,JsonNode> searches=new HashMap<String,JsonNode>();
+                SatuSehatRujukanMasukIdentitas.Sumber source=new SatuSehatRujukanMasukIdentitas.Sumber(){
+                    public JsonNode carePlan(String ref)throws Exception{return api.incomingReference(ref);}
+                    public JsonNode serviceRequests(String patient,String encounter)throws Exception{
+                        String key=patient+"/"+encounter;JsonNode found=searches.get(key);
+                        if(found==null){found=api.incomingServiceRequests(patient,encounter);searches.put(key,found);}return found;
+                    }
+                };
+                for(Row row:pending){
+                    if(isCancelled()||Thread.currentThread().isInterrupted()||sesi!=fungsi.koneksiDB.versiSesiDatabase())break;
+                    try{publish(row.identitas(SatuSehatRujukanMasukIdentitas.baca(row.task,row.carePlan,owner,source)));}
+                    catch(SatuSehatRujukanMasukHttp.JedaPermintaan ex){System.out.println("[Rujukan Masuk SATUSEHAT] Identitas kartu ditunda: "+ex.getMessage());break;}
+                    catch(InterruptedException ex){Thread.currentThread().interrupt();break;}
+                    catch(Exception ex){System.out.println("[Rujukan Masuk SATUSEHAT] Identitas kartu belum dimuat: "+SatuSehatRujukanMasukHttp.pesanKegagalan(ex));}
+                }
+                return null;
+            }
+            @Override protected void process(List<Row> updates){
+                if(identityWorker!=this||isCancelled()||run!=generation||version!=revision||sesi!=fungsi.koneksiDB.versiSesiDatabase()||snapshot==null)return;
+                List<Row> current=new ArrayList<Row>(snapshot.rows);boolean changed=false;
+                for(Row update:updates)for(int i=0;i<current.size();i++)if(current.get(i).id.equals(update.id)&&current.get(i).task.equals(update.task)){
+                    current.set(i,update);identityCache.put(update.id,new IdentitasCache(update));changed=true;break;
+                }
+                while(identityCache.size()>1500)identityCache.remove(identityCache.keySet().iterator().next());
+                if(changed){snapshot=new Snapshot(current,snapshot.time);notifyListeners(Collections.<Row>emptyList(),false);}
+            }
+            @Override protected void done(){
+                if(identityWorker!=this)return;identityWorker=null;
+                try{get();}catch(java.util.concurrent.CancellationException ex){}catch(Exception ex){System.out.println("[Rujukan Masuk SATUSEHAT] Identitas kartu belum dimuat: "+SatuSehatRujukanMasukHttp.pesanKegagalan(ex));}
+            }
+        };
+        identityWorker.execute();
     }
 
     private void catatKonfigurasi(Exception ex){
@@ -244,7 +340,7 @@ public final class SatuSehatRujukanMasukService {
             }
             String referrer=t.path("requester").path("display").asText();
             if(orgRef.startsWith("Organization/"))referrer=resourceName(resource(api,orgRef,included,false),referrer.isEmpty()?orgRef:referrer);
-            rows.add(new Row(t,empty(patient,"Pasien belum teridentifikasi"),empty(referrer,"Fasyankes belum teridentifikasi"),empty(kind,"Belum diketahui")));
+            rows.add(new Row(t,empty(patient,"Pasien belum teridentifikasi"),empty(referrer,"Fasyankes belum teridentifikasi"),empty(kind,"Belum diketahui"),cp));
         }
         Collections.sort(rows,(a,b)->{if(a.pending()!=b.pending())return a.pending()?-1:1;return b.time.compareTo(a.time);});
         return new Snapshot(rows);
