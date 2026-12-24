@@ -3428,10 +3428,12 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
         javax.swing.JScrollPane headersScroll = buatPanelJsonApi(lineColor);
         javax.swing.JScrollPane requestScroll = buatPanelJsonApi(lineColor);
         javax.swing.JScrollPane detailScroll = buatPanelJsonApi(lineColor);
+        javax.swing.JScrollPane logDatabaseScroll = buatPanelJsonApi(lineColor);
         tabsHttp.addTab("Body", bodyScroll);
         tabsHttp.addTab("Headers", headersScroll);
         tabsHttp.addTab("Request", requestScroll);
         tabsHttp.addTab("Detail HTTP", detailScroll);
+        tabsHttp.addTab("Log Database", logDatabaseScroll);
         tabsHttp.setEnabledAt(1, false);
         tabsHttp.setEnabledAt(2, false);
 
@@ -3600,6 +3602,38 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
         styleDialogButton(closeFooter, false);
         closeFooter.addActionListener(e -> dialog.dispose());
 
+        JButton cekLogDatabase = new JButton("Cek Log DB");
+        styleDialogButton(cekLogDatabase, false);
+        cekLogDatabase.setEnabled(false);
+        cekLogDatabase.addActionListener(e -> {
+            ApiResponseEntry entry = historyList.getSelectedValue();
+            if (entry == null) return;
+            JsonNode rekaman = bacaRekamanHttp(entry.json);
+            if (rekaman == null || rekaman.path("idLog").asText().isBlank()) return;
+            String id = rekaman.path("idLog").asText();
+            cekLogDatabase.setEnabled(false);
+            tampilkanJsonApi(logDatabaseScroll, "Memeriksa ID log pada database yang sedang dipakai SIMRS…");
+            tabsHttp.setSelectedComponent(logDatabaseScroll);
+            new SwingWorker<JsonNode, Void>() {
+                @Override protected JsonNode doInBackground() {
+                    return BPJSRujukanAudit.periksaLogDatabase(id);
+                }
+
+                @Override protected void done() {
+                    if (!dialog.isDisplayable() || historyList.getSelectedValue() != entry) return;
+                    cekLogDatabase.setEnabled(true);
+                    try {
+                        tampilkanJsonApi(logDatabaseScroll, formatJsonApi(get()));
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                        tampilkanJsonApi(logDatabaseScroll, "Pemeriksaan log dihentikan.");
+                    } catch (java.util.concurrent.ExecutionException ex) {
+                        tampilkanJsonApi(logDatabaseScroll, "Log database belum dapat diperiksa.");
+                    }
+                }
+            }.execute();
+        });
+
         if (adaKriteriaTambahan()) {
             JButton tambahan = new JButton("Kriteria Tambahan");
             styleDialogButton(tambahan, false);
@@ -3611,6 +3645,7 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
             });
             footer.add(tambahan);
         }
+        footer.add(cekLogDatabase);
         footer.add(copySelected);
         footer.add(copyAll);
         footer.add(closeFooter);
@@ -3634,6 +3669,8 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
                     : new java.awt.Color(224, 246, 233));
 
             JsonNode rekaman = bacaRekamanHttp(entry.json);
+            cekLogDatabase.setEnabled(rekaman != null && !rekaman.path("idLog").asText().isBlank());
+            tampilkanJsonApi(logDatabaseScroll, "Klik Cek Log DB untuk memeriksa transaksi yang dipilih.");
             tabsHttp.setEnabledAt(1, rekaman != null);
             tabsHttp.setEnabledAt(2, rekaman != null);
             if (rekaman != null) {

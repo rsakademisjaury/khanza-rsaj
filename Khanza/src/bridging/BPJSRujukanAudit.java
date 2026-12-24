@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.time.LocalDateTime;
@@ -67,6 +68,7 @@ final class BPJSRujukanAudit {
         penyimpanan.put("tabel", TABEL);
         penyimpanan.put("status", "GAGAL_AWAL");
         boolean siapKirim = false;
+        Connection databaseLog = null;
         long mulaiHttp = System.nanoTime();
         long durasiHttp = -1;
         String respon = null;
@@ -79,7 +81,7 @@ final class BPJSRujukanAudit {
         String status = "GAGAL";
         String keterangan = null;
         try {
-            catatAwal(id, environment, metode, url, request, waktuMulai, penyimpanan);
+            databaseLog = catatAwal(id, environment, metode, url, request, waktuMulai, penyimpanan);
             siapKirim = true;
             mulaiHttp = System.nanoTime();
             ResponseEntity<String> hasil = panggilan.jalankan();
@@ -137,7 +139,12 @@ final class BPJSRujukanAudit {
         } finally {
             String waktuAkhir = waktuSelesai == null ? waktuSekarang() : waktuSelesai;
             if (durasiHttp < 0) durasiHttp = siapKirim ? System.nanoTime() - mulaiHttp : 0;
-            if (siapKirim) catatAkhir(id, respon, waktuAkhir, status, http, kodeBpjs, keterangan, penyimpanan);
+            try {
+                if (siapKirim) catatAkhir(databaseLog, id, respon, waktuAkhir, status,
+                        http, kodeBpjs, keterangan, penyimpanan);
+            } finally {
+                tutupKoneksiLog(databaseLog, id);
+            }
             if (riwayat != null) {
                 try {
                     ObjectNode detail = MAPPER.createObjectNode();
@@ -238,18 +245,15 @@ final class BPJSRujukanAudit {
         return node;
     }
 
-    private static void catatAwal(String id, String environment, HttpMethod metode, String url,
+    private static Connection catatAwal(String id, String environment, HttpMethod metode, String url,
             String request, String waktu, ObjectNode penyimpanan) throws SQLException {
         String sql = "INSERT INTO " + TABEL
                 + " (id_log,id_environment,metode,url,request,waktu_request,create_at,status)"
                 + " VALUES (?,?,?,?,?,?,?,'PROSES')";
-        try (Connection db = koneksiDB.condbTransaksi()) {
-            try {
-                String schema = db.getCatalog();
-                if (schema != null && !schema.isBlank()) penyimpanan.put("database", schema);
-            } catch (SQLException ignored) {
-                // Nama database membantu penelusuran jika tersedia pada driver.
-            }
+        Connection db = null;
+        try {
+            db = koneksiDB.condbTransaksi();
+            rekamNamaDatabase(db, penyimpanan);
             if (!db.getAutoCommit()) db.setAutoCommit(true);
             try (PreparedStatement ps = db.prepareStatement(sql)) {
                 ps.setQueryTimeout(5);
@@ -262,38 +266,36 @@ final class BPJSRujukanAudit {
                 ps.setString(7, waktu);
                 if (ps.executeUpdate() != 1) throw new SQLException("Baris log awal tidak terbentuk.");
             }
+            return db;
         } catch (SQLException | RuntimeException ex) {
+            tutupKoneksiLog(db, id);
             rekamGalatLog(penyimpanan, ex);
             throw new SQLException("Log API rujukan gagal dibuka. Periksa tabel " + TABEL
                     + " dan koneksi database. Permintaan belum dikirim.", ex);
         }
     }
 
-    private static void catatAkhir(String id, String respon, String waktu, String status,
+    private static void catatAkhir(Connection databaseAwal, String id, String respon, String waktu, String status,
             Integer http, String kode, String keterangan, ObjectNode penyimpanan) {
         String sqlDasar = "UPDATE " + TABEL + " SET respon=?,waktu_respon=?,status=?";
         boolean pakaiKolomDasar = false;
+        boolean bukaKoneksiUlang = false;
         Exception penyebabKolomDasar = null;
         penyimpanan.put("status", "GAGAL_FINALISASI");
         int sisaPercobaan = 2;
         while (sisaPercobaan > 0) {
             String sql = sqlDasar + (pakaiKolomDasar ? "" : ",http_status=?,kode_bpjs=?,keterangan=?")
                     + " WHERE id_log=?";
-            try (Connection db = koneksiDB.condbTransaksi();
-                    PreparedStatement ps = db.prepareStatement(sql)) {
-                if (!db.getAutoCommit()) db.setAutoCommit(true);
-                ps.setQueryTimeout(5);
-                ps.setString(1, respon);
-                ps.setString(2, waktu);
-                ps.setString(3, status);
-                if (!pakaiKolomDasar) {
-                    if (http == null) ps.setNull(4, Types.SMALLINT);
-                    else ps.setInt(4, http);
-                    ps.setString(5, kode.isEmpty() ? null : kode.substring(0, Math.min(24, kode.length())));
-                    ps.setString(6, keterangan);
+            try {
+                if (bukaKoneksiUlang) {
+                    try (Connection db = koneksiDB.condbTransaksi()) {
+                        if (!db.getAutoCommit()) db.setAutoCommit(true);
+                        perbaruiLog(db, sql, id, respon, waktu, status, http, kode, keterangan, pakaiKolomDasar);
+                    }
+                } else {
+                    // Koneksi yang sudah diterima sebelum sesi terkunci dapat menyelesaikan audit.
+                    perbaruiLog(databaseAwal, sql, id, respon, waktu, status, http, kode, keterangan, pakaiKolomDasar);
                 }
-                ps.setString(pakaiKolomDasar ? 4 : 7, id);
-                if (ps.executeUpdate() != 1) throw new SQLException("ID log tidak ditemukan.");
                 penyimpanan.put("status", pakaiKolomDasar ? "TERSIMPAN_KOLOM_DASAR" : "TERSIMPAN");
                 if (pakaiKolomDasar) rekamGalatLog(penyimpanan, penyebabKolomDasar);
                 return;
@@ -306,6 +308,7 @@ final class BPJSRujukanAudit {
                         continue;
                     }
                 }
+                bukaKoneksiUlang = true;
                 if (--sisaPercobaan == 0) {
                     // Hasil API yang sudah diterima tetap dikembalikan ke form.
                     rekamGalatLog(penyimpanan, ex);
@@ -313,6 +316,89 @@ final class BPJSRujukanAudit {
                             new Object[]{id, penyimpanan});
                 }
             }
+        }
+    }
+
+    private static void perbaruiLog(Connection db, String sql, String id, String respon, String waktu,
+            String status, Integer http, String kode, String keterangan, boolean pakaiKolomDasar) throws SQLException {
+        try (PreparedStatement ps = db.prepareStatement(sql)) {
+            ps.setQueryTimeout(5);
+            ps.setString(1, respon);
+            ps.setString(2, waktu);
+            ps.setString(3, status);
+            if (!pakaiKolomDasar) {
+                if (http == null) ps.setNull(4, Types.SMALLINT);
+                else ps.setInt(4, http);
+                ps.setString(5, kode.isEmpty() ? null : kode.substring(0, Math.min(24, kode.length())));
+                ps.setString(6, keterangan);
+            }
+            ps.setString(pakaiKolomDasar ? 4 : 7, id);
+            if (ps.executeUpdate() != 1) throw new SQLException("ID log tidak ditemukan.");
+        }
+    }
+
+    private static void tutupKoneksiLog(Connection db, String id) {
+        if (db == null) return;
+        try {
+            db.close();
+        } catch (SQLException | RuntimeException ex) {
+            LOG.log(Level.WARNING, "Koneksi log rujukan gagal ditutup, id_log={0}", id);
+        }
+    }
+
+    static ObjectNode periksaLogDatabase(String id) {
+        UUID.fromString(id);
+        ObjectNode hasil = MAPPER.createObjectNode();
+        hasil.put("idLog", id);
+        hasil.put("tabel", TABEL);
+        try (Connection db = koneksiDB.condbTransaksi()) {
+            rekamNamaDatabase(db, hasil);
+            rekamServerDatabase(db, hasil);
+            String sql = "SELECT id_environment,metode,status,waktu_request,waktu_respon"
+                    + " FROM " + TABEL + " WHERE id_log=?";
+            try (PreparedStatement ps = db.prepareStatement(sql)) {
+                ps.setQueryTimeout(5);
+                ps.setString(1, id);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        hasil.put("hasil", "DITEMUKAN");
+                        hasil.put("idEnvironment", rs.getString(1));
+                        hasil.put("metode", rs.getString(2));
+                        hasil.put("statusBaris", rs.getString(3));
+                        hasil.put("waktuRequest", rs.getString(4));
+                        hasil.put("waktuRespon", rs.getString(5));
+                    } else {
+                        hasil.put("hasil", "TIDAK_DITEMUKAN");
+                    }
+                }
+            }
+        } catch (SQLException | RuntimeException ex) {
+            hasil.put("hasil", "GAGAL_MEMERIKSA");
+            rekamGalatLog(hasil, ex);
+        }
+        return hasil;
+    }
+
+    private static void rekamNamaDatabase(Connection db, ObjectNode hasil) {
+        try {
+            String schema = db.getCatalog();
+            if (schema != null && !schema.isBlank()) hasil.put("database", schema);
+        } catch (SQLException ignored) {
+            // Nama database membantu penelusuran jika tersedia pada driver.
+        }
+    }
+
+    private static void rekamServerDatabase(Connection db, ObjectNode hasil) {
+        try (PreparedStatement ps = db.prepareStatement("SELECT @@hostname, @@port")) {
+            ps.setQueryTimeout(5);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    hasil.put("serverDatabase", rs.getString(1));
+                    hasil.put("portDatabase", rs.getInt(2));
+                }
+            }
+        } catch (SQLException ignored) {
+            // Metadata server opsional, terutama untuk pengujian selain MySQL/MariaDB.
         }
     }
 
