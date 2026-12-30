@@ -1091,8 +1091,8 @@ public class DlgPermintaanRanap extends javax.swing.JDialog {
             if(Sequel.menyimpantf("permintaan_rawat_inap","?,?,?,?,?,?,NOW(),'Baru'","Pasien",6,new String[]{
                 NoRw.getText(),Valid.SetTgl(DTPTgl.getSelectedItem()+""),"",Diagnosa.getText(),Catatan.getText(),KdDokter.getText()
             })==true){
-                tampil();
                 Sequel.menyimpan2("dpjp_ranap","?,?",2,new String[]{NoRw.getText(),kddok.getText()});
+                tampil();
                 emptTeks();
             }
         }        
@@ -1120,10 +1120,39 @@ public class DlgPermintaanRanap extends javax.swing.JDialog {
 }//GEN-LAST:event_BtnBatalKeyPressed
 
     private void BtnHapusActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BtnHapusActionPerformed
-        if(Valid.hapusTabletf(tabMode,NoRw,"permintaan_rawat_inap","no_rawat")==true){
-            tabMode.removeRow(tbObat.getSelectedRow());
-            emptTeks();
-            LCount.setText(""+tabMode.getRowCount());
+        if(tabMode.getRowCount()==0){
+            JOptionPane.showMessageDialog(null,"Maaf, data sudah habis...!!!!");
+            TCari.requestFocus();
+            return;
+        }
+        if(tbObat.getSelectedRow()==-1){
+            JOptionPane.showMessageDialog(null,"Silahkan pilih permintaan rawat inap yang akan dihapus.");
+            return;
+        }
+
+        String noRawat=tbObat.getValueAt(tbObat.getSelectedRow(),0).toString();
+        // Pengaman berada pada DELETE agar status terbaru tetap diperiksa oleh database.
+        String queryHapus="delete permintaan_rawat_inap from permintaan_rawat_inap "
+                + "inner join reg_periksa on permintaan_rawat_inap.no_rawat=reg_periksa.no_rawat "
+                + "where permintaan_rawat_inap.no_rawat=? and not "+kondisiSudahRawatInap();
+        try(PreparedStatement psHapus=koneksi.prepareStatement(queryHapus)){
+            psHapus.setString(1,noRawat);
+            if(psHapus.executeUpdate()>0){
+                Sequel.SimpanTrack(queryHapus.replace("?","'"+noRawat.replace("'","''")+"'"));
+                tampil();
+                emptTeks();
+            }else{
+                JOptionPane.showMessageDialog(null,
+                        "Permintaan tidak dapat dihapus apabila pasien sudah masuk rawat inap.\n"
+                        + "Surat opname/SO tetap dapat dicetak dan diupload melalui permintaan ini.\n"
+                        + "Jika data sudah berubah atau dihapus petugas lain, silahkan perbaharui daftar.",
+                        "Permintaan Rawat Inap",JOptionPane.WARNING_MESSAGE);
+            }
+        }catch(SQLException e){
+            System.out.println("Notifikasi Hapus Permintaan Rawat Inap : "+e);
+            JOptionPane.showMessageDialog(null,
+                    "Permintaan rawat inap gagal dihapus. Silahkan periksa koneksi dan data terkait.",
+                    "Permintaan Rawat Inap",JOptionPane.ERROR_MESSAGE);
         }
 }//GEN-LAST:event_BtnHapusActionPerformed
 
@@ -1858,6 +1887,39 @@ private void closePreparedStatement(PreparedStatement ps) {
     private widget.Table tbObat;
     // End of variables declaration//GEN-END:variables
 
+    private String kondisiSudahRawatInap(){
+        // Nomor rawat dapat tetap sama, atau dibuat baru untuk tanggal rencana opname.
+        // Rawat inap aktif pasien yang sama juga melindungi permintaan dari nomor rawat asal.
+        return "(reg_periksa.status_lanjut='Ranap' "
+                + "or exists (select 1 from kamar_inap ki where ki.no_rawat=reg_periksa.no_rawat) "
+                + "or exists (select 1 from reg_periksa ranap "
+                + "where ranap.no_rkm_medis=reg_periksa.no_rkm_medis "
+                + "and ranap.no_rawat<>reg_periksa.no_rawat "
+                + "and (ranap.tgl_registrasi=permintaan_rawat_inap.tanggal "
+                + "or exists (select 1 from kamar_inap ki_aktif "
+                + "where ki_aktif.no_rawat=ranap.no_rawat and ki_aktif.stts_pulang='-')) "
+                + "and (ranap.status_lanjut='Ranap' "
+                + "or exists (select 1 from kamar_inap ki_ranap where ki_ranap.no_rawat=ranap.no_rawat))))";
+    }
+
+    private String kolomDokterPermintaan(){
+        // Kode dan nama harus berasal dari dokter yang sama; utamakan DPJP yang tersimpan.
+        return "coalesce(dokter_dpjp.kd_dokter,dokter_permintaan.kd_dokter,dokter.kd_dokter,'') as kode_dokter_ranap,"
+                + "coalesce(dokter_dpjp.nm_dokter,dokter_permintaan.nm_dokter,dokter.nm_dokter,'') as nama_dokter_ranap ";
+    }
+
+    private String joinDokterPermintaan(){
+        // Ambil satu DPJP secara konsisten agar permintaan dengan beberapa DPJP tidak berulang.
+        return "left join dokter dokter_permintaan on dokter_permintaan.kd_dokter=permintaan_rawat_inap.kd_dokter "
+                + "and trim(dokter_permintaan.kd_dokter) not in ('','-') "
+                + "left join dokter dokter_dpjp on dokter_dpjp.kd_dokter=("
+                + "select dpjp.kd_dokter from dpjp_ranap dpjp "
+                + "inner join dokter dr_dpjp on dr_dpjp.kd_dokter=dpjp.kd_dokter "
+                + "where dpjp.no_rawat=permintaan_rawat_inap.no_rawat "
+                + "and trim(dpjp.kd_dokter) not in ('','-') "
+                + "order by case when dpjp.kd_dokter=permintaan_rawat_inap.kd_dokter then 0 else 1 end,dpjp.kd_dokter limit 1) ";
+    }
+
     public void tampil() {     
         Valid.tabelKosong(tabMode);
         try{ 
@@ -1876,13 +1938,14 @@ private void closePreparedStatement(PreparedStatement ps) {
                         + "permintaan_rawat_inap.tanggal,"                                                
                         + "permintaan_rawat_inap.diagnosa,"                        
                         + "permintaan_rawat_inap.catatan,"
-                        + "permintaan_rawat_inap.kd_dokter "
+                        + kolomDokterPermintaan()
                         + "from permintaan_rawat_inap "+
                     "inner join reg_periksa on permintaan_rawat_inap.no_rawat=reg_periksa.no_rawat "+
                     "inner join pasien on reg_periksa.no_rkm_medis=pasien.no_rkm_medis "+
                     "inner join penjab on reg_periksa.kd_pj=penjab.kd_pj "+
                     "inner join dokter on reg_periksa.kd_dokter=dokter.kd_dokter "+
                     "inner join poliklinik on reg_periksa.kd_poli=poliklinik.kd_poli "+                    
+                    joinDokterPermintaan()+
                     "where permintaan_rawat_inap.no_rawat not in (select DISTINCT no_rawat from kamar_inap) "+
                     (TCari.getText().equals("")?"":"and "
                             + "(permintaan_rawat_inap.no_rawat like ? or "
@@ -1918,8 +1981,8 @@ private void closePreparedStatement(PreparedStatement ps) {
                             rs.getString("tanggal"),//9 tanggal
                             rs.getString("diagnosa"),//10 diagnosa
                             rs.getString("catatan"),//11 catatan
-                            rs.getString("kd_dokter"),//12 kd dpjp
-                            rs.getString("nm_dokter")//12 kd dpjp    
+                            rs.getString("kode_dokter_ranap"),//12 kode dokter/DPJP
+                            rs.getString("nama_dokter_ranap")//13 nama dokter/DPJP
                         });
                     }
                 } catch (Exception e) {
@@ -1947,13 +2010,14 @@ private void closePreparedStatement(PreparedStatement ps) {
                         + "permintaan_rawat_inap.tanggal,"                                                
                         + "permintaan_rawat_inap.diagnosa,"                        
                         + "permintaan_rawat_inap.catatan,"
-                        + "permintaan_rawat_inap.kd_dokter "
+                        + kolomDokterPermintaan()
                         + "from permintaan_rawat_inap "+
                     "inner join reg_periksa on permintaan_rawat_inap.no_rawat=reg_periksa.no_rawat "+
                     "inner join pasien on reg_periksa.no_rkm_medis=pasien.no_rkm_medis "+
                     "inner join penjab on reg_periksa.kd_pj=penjab.kd_pj "+
                     "inner join dokter on reg_periksa.kd_dokter=dokter.kd_dokter "+
                     "inner join poliklinik on reg_periksa.kd_poli=poliklinik.kd_poli "+                    
+                    joinDokterPermintaan()+
                     "where permintaan_rawat_inap.no_rawat in (select DISTINCT no_rawat from kamar_inap) "
                         + "and permintaan_rawat_inap.tanggal between ? and ? "+
                     (TCari.getText().equals("")?"":"and "
@@ -1992,8 +2056,8 @@ private void closePreparedStatement(PreparedStatement ps) {
                             rs.getString("tanggal"),//9 tanggal
                             rs.getString("diagnosa"),//10 diagnosa
                             rs.getString("catatan"),//11 catatan
-                            rs.getString("kd_dokter"),//12 kd dpjp
-                            rs.getString("nm_dokter")//13 kd dpjp
+                            rs.getString("kode_dokter_ranap"),//12 kode dokter/DPJP
+                            rs.getString("nama_dokter_ranap")//13 nama dokter/DPJP
                         });
                     }
                 } catch (Exception e) {
@@ -2043,16 +2107,22 @@ private void closePreparedStatement(PreparedStatement ps) {
             Catatan.setText(tbObat.getValueAt(tbObat.getSelectedRow(),11).toString());
             kddok.setText(tbObat.getValueAt(tbObat.getSelectedRow(),12).toString());
             nmdok.setText(tbObat.getValueAt(tbObat.getSelectedRow(),13).toString());
-            KdDokter.setText(tbObat.getValueAt(tbObat.getSelectedRow(),12).toString());
+            // Kode penandatangan SO tetap mengikuti dokter permintaan/pemeriksa, bukan pilihan DPJP.
+            KdDokter.setText("");
             Valid.SetTgl(DTPTgl,tbObat.getValueAt(tbObat.getSelectedRow(),9).toString());
             
             String noRawat = tbObat.getValueAt(tbObat.getSelectedRow(), 0).toString(); // Asumsi kolom 0 adalah no_rawat
-            String query = "SELECT tgl_registrasi FROM reg_periksa WHERE no_rawat = ?";
+            String query = "SELECT reg_periksa.tgl_registrasi, "
+                    + "coalesce(dokter_permintaan.kd_dokter,reg_periksa.kd_dokter) as kd_dokter_pemeriksa "
+                    + "FROM reg_periksa LEFT JOIN permintaan_rawat_inap ON permintaan_rawat_inap.no_rawat=reg_periksa.no_rawat "
+                    + "LEFT JOIN dokter dokter_permintaan ON dokter_permintaan.kd_dokter=permintaan_rawat_inap.kd_dokter "
+                    + "AND trim(dokter_permintaan.kd_dokter) not in ('','-') WHERE reg_periksa.no_rawat = ?";
             try (PreparedStatement ps = koneksi.prepareStatement(query)) {
                 ps.setString(1, noRawat);
                 try (ResultSet rs = ps.executeQuery()) {
                     if (rs.next()) {
                         Valid.SetTgl(TglSO, rs.getString("tgl_registrasi"));
+                        KdDokter.setText(rs.getString("kd_dokter_pemeriksa"));
                     } else {
                         JOptionPane.showMessageDialog(null, "Data tidak ditemukan untuk no_rawat: " + noRawat);
                     }
