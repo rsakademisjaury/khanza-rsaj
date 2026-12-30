@@ -28,7 +28,7 @@ public final class LabPAUbahNilaiDialog extends JDialog {
     private final widget.ComboBox jam=pilihanWaktu(24);
     private final widget.ComboBox menit=pilihanWaktu(60);
     private final widget.ComboBox detik=pilihanWaktu(60);
-    private final widget.ComboBox dokterPerujuk=new widget.ComboBox();
+    private final widget.ComboBox dokterPenanggungJawab=new widget.ComboBox();
     private final JButton simpan;
     private LabPAData.Kunci tersimpan;
 
@@ -66,26 +66,26 @@ public final class LabPAUbahNilaiDialog extends JDialog {
             waktu.add(bagian);
         }
         header.add(waktu);
-        JPanel perujuk=new JPanel(new BorderLayout(8,0));
-        perujuk.setOpaque(false);
-        perujuk.add(label("Dokter Perujuk",12,true),BorderLayout.WEST);
-        dokterPerujuk.setFont(font(13,false));
-        dokterPerujuk.setPreferredSize(new Dimension(400,32));
-        dokterPerujuk.setToolTipText("Dokter perujuk untuk kelompok pemeriksaan PA ini");
-        dokterPerujuk.addItem(new LabPAUbahNilai.Dokter(null,"Ikuti dokter perujuk tiap pemeriksaan"));
+        JPanel penanggungJawab=new JPanel(new BorderLayout(8,0));
+        penanggungJawab.setOpaque(false);
+        penanggungJawab.add(label("Dokter Penanggung Jawab",12,true),BorderLayout.WEST);
+        dokterPenanggungJawab.setFont(font(13,false));
+        dokterPenanggungJawab.setPreferredSize(new Dimension(400,32));
+        dokterPenanggungJawab.setToolTipText("Dokter penanggung jawab untuk kelompok pemeriksaan PA ini");
+        dokterPenanggungJawab.addItem(new LabPAUbahNilai.Dokter(null,"Ikuti dokter penanggung jawab tiap pemeriksaan"));
         List<LabPAUbahNilai.Dokter> pilihan=LabPAUbahNilai.dokterAktif(koneksi);
-        for(LabPAUbahNilai.Dokter dokter:pilihan)dokterPerujuk.addItem(dokter);
+        for(LabPAUbahNilai.Dokter dokter:pilihan)dokterPenanggungJawab.addItem(dokter);
         LabPAUbahNilai.Hasil pertama=data.hasil.get(0);
-        if(data.hasil.stream().allMatch(h->h.dokterPerujuk.equals(pertama.dokterPerujuk))&&!pertama.dokterPerujuk.isEmpty()){
-            LabPAUbahNilai.Dokter perujukAwal=pilihan.stream().filter(d->d.kode.equals(pertama.dokterPerujuk)).findFirst().orElse(null);
-            if(perujukAwal==null){
-                perujukAwal=new LabPAUbahNilai.Dokter(pertama.dokterPerujuk,pertama.namaPerujuk.isEmpty()?pertama.dokterPerujuk:pertama.namaPerujuk);
-                dokterPerujuk.addItem(perujukAwal);
+        if(data.hasil.stream().allMatch(h->h.dokterPenanggungJawab.equals(pertama.dokterPenanggungJawab))&&!pertama.dokterPenanggungJawab.isEmpty()){
+            LabPAUbahNilai.Dokter penanggungJawabAwal=pilihan.stream().filter(d->d.kode.equals(pertama.dokterPenanggungJawab)).findFirst().orElse(null);
+            if(penanggungJawabAwal==null){
+                penanggungJawabAwal=new LabPAUbahNilai.Dokter(pertama.dokterPenanggungJawab,pertama.namaPenanggungJawab.isEmpty()?pertama.dokterPenanggungJawab:pertama.namaPenanggungJawab);
+                dokterPenanggungJawab.addItem(penanggungJawabAwal);
             }
-            dokterPerujuk.setSelectedItem(perujukAwal);
+            dokterPenanggungJawab.setSelectedItem(penanggungJawabAwal);
         }
-        perujuk.add(dokterPerujuk,BorderLayout.CENTER);
-        header.add(perujuk);
+        penanggungJawab.add(dokterPenanggungJawab,BorderLayout.CENTER);
+        header.add(penanggungJawab);
         root.add(header,BorderLayout.NORTH);
         JTabbedPane tabs=new JTabbedPane();
         tabs.setFont(font(12,true));
@@ -141,7 +141,7 @@ public final class LabPAUbahNilaiDialog extends JDialog {
         try{
             String tgl=new SimpleDateFormat("yyyy-MM-dd").format(tanggal.getDate());
             String waktu=jam.getSelectedItem()+":"+menit.getSelectedItem()+":"+detik.getSelectedItem();
-            LabPAUbahNilai.Dokter perujuk=(LabPAUbahNilai.Dokter)dokterPerujuk.getSelectedItem();
+            LabPAUbahNilai.Dokter penanggungJawab=(LabPAUbahNilai.Dokter)dokterPenanggungJawab.getSelectedItem();
             List<String[]> nilai=new ArrayList<>();
             for(JTextArea[] inputs:kolom){
                 String[] isi=new String[inputs.length];
@@ -149,8 +149,8 @@ public final class LabPAUbahNilaiDialog extends JDialog {
                 nilai.add(isi);
             }
             String pesan="Simpan nilai hasil "+data.hasil.size()+" pemeriksaan PA pada No. Rawat "+data.kunci.noRawat+"?";
-            if(perujuk.kode!=null&&data.hasil.stream().anyMatch(h->!h.dokterPerujuk.equals(perujuk.kode))){
-                pesan+="\nDokter Perujuk akan menjadi "+perujuk+".";
+            if(penanggungJawab.kode!=null&&data.hasil.stream().anyMatch(h->!h.dokterPenanggungJawab.equals(penanggungJawab.kode))){
+                pesan+="\nDokter Penanggung Jawab akan menjadi "+penanggungJawab+".";
             }
             if(!data.kunci.tanggal.equals(tgl)||!data.kunci.jam.equals(waktu)){
                 pesan+="\nWaktu hasil kelompok ini akan menjadi "+tgl+" "+waktu+".";
@@ -158,7 +158,7 @@ public final class LabPAUbahNilaiDialog extends JDialog {
             if(JOptionPane.showConfirmDialog(this,pesan,"Ubah Nilai Hasil PA",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION)return;
             simpan.setEnabled(false);
             setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-            tersimpan=LabPAUbahNilai.simpan(koneksi,data,nilai,tgl,waktu,perujuk.kode);
+            tersimpan=LabPAUbahNilai.simpan(koneksi,data,nilai,tgl,waktu,penanggungJawab.kode);
             dispose();
         }catch(SQLException|RuntimeException ex){
             JOptionPane.showMessageDialog(this,"Nilai hasil PA belum dapat disimpan.\n"+ex.getMessage(),"Ubah Nilai Hasil PA",JOptionPane.WARNING_MESSAGE);

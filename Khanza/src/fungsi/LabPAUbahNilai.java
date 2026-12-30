@@ -26,16 +26,16 @@ public final class LabPAUbahNilai {
     }
     public static final class Hasil {
         public final String kode,nama;
-        public final String dokterPerujuk,namaPerujuk;
+        public final String dokterPenanggungJawab,namaPenanggungJawab;
         private final String[] nilai;
         private final boolean tersedia;
-        private Hasil(String kode,String nama,String[] nilai,boolean tersedia,String dokterPerujuk,String namaPerujuk){
+        private Hasil(String kode,String nama,String[] nilai,boolean tersedia,String dokterPenanggungJawab,String namaPenanggungJawab){
             this.kode=kode;
             this.nama=nama;
             this.nilai=nilai;
             this.tersedia=tersedia;
-            this.dokterPerujuk=LabPAData.text(dokterPerujuk);
-            this.namaPerujuk=LabPAData.text(namaPerujuk);
+            this.dokterPenanggungJawab=LabPAData.text(dokterPenanggungJawab);
+            this.namaPenanggungJawab=LabPAData.text(namaPenanggungJawab);
         }
         public String nilai(int indeks){return nilai[indeks]==null?"":nilai[indeks];}
     }
@@ -52,9 +52,9 @@ public final class LabPAUbahNilai {
     }
     private static Data muat(Connection c,LabPAData.Kunci kunci,boolean kunciBaris)throws SQLException{
         List<Hasil> hasil=new ArrayList<>();
-        String sql="select p.kd_jenis_prw,j.nm_perawatan,p.dokter_perujuk,d.nm_dokter as nama_perujuk from periksa_lab p "
+        String sql="select p.kd_jenis_prw,j.nm_perawatan,p.kd_dokter,d.nm_dokter as nama_penanggungjawab from periksa_lab p "
                 +"inner join jns_perawatan_lab j on j.kd_jenis_prw=p.kd_jenis_prw "
-                +"left join dokter d on d.kd_dokter=p.dokter_perujuk "
+                +"left join dokter d on d.kd_dokter=p.kd_dokter "
                 +"where p.no_rawat=? and p.tgl_periksa=? and p.jam=? and p.kategori='PA' "
                 +"order by p.kd_jenis_prw"+(kunciBaris?" for update":"");
         try(PreparedStatement p=c.prepareStatement(sql)){
@@ -82,7 +82,7 @@ public final class LabPAUbahNilai {
     public static LabPAData.Kunci simpan(Connection c,Data awal,List<String[]> nilai,String tanggal,String jam)throws SQLException{
         return simpan(c,awal,nilai,tanggal,jam,null);
     }
-    public static LabPAData.Kunci simpan(Connection c,Data awal,List<String[]> nilai,String tanggal,String jam,String dokterPerujuk)throws SQLException{
+    public static LabPAData.Kunci simpan(Connection c,Data awal,List<String[]> nilai,String tanggal,String jam,String dokterPenanggungJawab)throws SQLException{
         try{
             tanggal=LocalDate.parse(tanggal).toString();
             jam=LocalTime.parse(jam).withNano(0).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss"));
@@ -103,7 +103,7 @@ public final class LabPAUbahNilai {
                 for(int i=0;i<awal.hasil.size();i++){
                     Hasil a=awal.hasil.get(i),b=sekarang.hasil.get(i);
                     if(!a.kode.equals(b.kode)||a.tersedia!=b.tersedia||!Arrays.equals(a.nilai,b.nilai)
-                            ||!a.dokterPerujuk.equals(b.dokterPerujuk))throw berubah();
+                            ||!a.dokterPenanggungJawab.equals(b.dokterPenanggungJawab))throw berubah();
                 }
                 Map<String,Tabel> tabel=metadata(c);
                 transaksional(tabel.get("periksa_lab"));
@@ -122,10 +122,10 @@ public final class LabPAUbahNilai {
                 if(!lama.tanggal.equals(tanggal)||!lama.jam.equals(jam)){
                     pindahWaktu(c,awal,tanggal,jam,tabel);
                 }
-                if(dokterPerujuk!=null){
-                    String kodePerujuk=LabPAData.text(dokterPerujuk);
-                    if(awal.hasil.stream().anyMatch(h->!h.dokterPerujuk.equals(kodePerujuk))){
-                        ubahPerujuk(c,awal,tanggal,jam,kodePerujuk,tabel);
+                if(dokterPenanggungJawab!=null){
+                    String kodePenanggungJawab=LabPAData.text(dokterPenanggungJawab);
+                    if(awal.hasil.stream().anyMatch(h->!h.dokterPenanggungJawab.equals(kodePenanggungJawab))){
+                        ubahPenanggungJawab(c,awal,tanggal,jam,kodePenanggungJawab);
                     }
                 }
                 for(int i=0;i<awal.hasil.size();i++){
@@ -156,43 +156,13 @@ public final class LabPAUbahNilai {
         return new SQLException("Hasil PA telah diubah petugas lain. Buka kembali dialog sebelum menyimpan.");
     }
 
-    private static void ubahPerujuk(Connection c,Data data,String tanggal,String jam,String kode,Map<String,Tabel> tabel)throws SQLException{
+    private static void ubahPenanggungJawab(Connection c,Data data,String tanggal,String jam,String kode)throws SQLException{
         if(kode.isEmpty()||kode.equals("-")||satu(c,"select kd_dokter from dokter where kd_dokter=? and status='1' for update",kode)==null){
-            throw new SQLException("Pilih dokter perujuk yang aktif pada master dokter.");
+            throw new SQLException("Pilih dokter penanggung jawab yang aktif pada master dokter.");
         }
         LabPAData.Kunci k=data.kunci;
-        Set<String> orders=new LinkedHashSet<>();
-        if(tabel.containsKey("permintaan_labpa")&&tabel.containsKey("permintaan_pemeriksaan_labpa")){
-            for(Hasil h:data.hasil){
-                for(Map<String,Object> row:semua(c,"select p.noorder from permintaan_labpa p "
-                        +"inner join permintaan_pemeriksaan_labpa d on d.noorder=p.noorder "
-                        +"where p.no_rawat=? and p.tgl_hasil=? and p.jam_hasil=? and d.kd_jenis_prw=? for update",k.noRawat,tanggal,jam,h.kode)){
-                    orders.add(row.get("noorder").toString());
-                }
-            }
-        }
-        if(tabel.containsKey("rsaj_labpa_hasil")){
-            for(Hasil h:data.hasil){
-                Map<String,Object> row=satu(c,"select noorder from rsaj_labpa_hasil where "+KEY+" for update",k.noRawat,h.kode,tanggal,jam);
-                if(row!=null&&!LabPAData.text(row.get("noorder")).isEmpty())orders.add(row.get("noorder").toString());
-            }
-        }
-        for(String noorder:orders){
-            transaksional(tabel.get("permintaan_labpa"));
-            if(satu(c,"select noorder from permintaan_labpa where noorder=? and no_rawat=? and tgl_hasil=? and jam_hasil=? for update",noorder,k.noRawat,tanggal,jam)==null){
-                throw new SQLException("Order "+noorder+" tidak cocok dengan kelompok hasil PA. Muat ulang pemeriksaan.");
-            }
-            if(tabel.containsKey("rsaj_labpa_hasil")){
-                for(Map<String,Object> row:semua(c,"select no_rawat,kd_jenis_prw,tgl_periksa,jam from rsaj_labpa_hasil where noorder=? for update",noorder)){
-                    boolean sesuai=k.noRawat.equals(row.get("no_rawat").toString())&&tanggal.equals(row.get("tgl_periksa").toString())
-                            &&jam.equals(row.get("jam").toString())&&data.hasil.stream().anyMatch(h->h.kode.equals(row.get("kd_jenis_prw").toString()));
-                    if(!sesuai)throw new SQLException("Order "+noorder+" dipakai hasil PA pada kelompok lain. Periksa relasi order.");
-                }
-            }
-            jalankan(c,"update permintaan_labpa set dokter_perujuk=? where noorder=? and no_rawat=?",kode,noorder,k.noRawat);
-        }
         for(Hasil h:data.hasil){
-            jalankan(c,"update periksa_lab set dokter_perujuk=? where "+KEY+" and kategori='PA'",kode,k.noRawat,h.kode,tanggal,jam);
+            jalankan(c,"update periksa_lab set kd_dokter=? where "+KEY+" and kategori='PA'",kode,k.noRawat,h.kode,tanggal,jam);
         }
     }
 
