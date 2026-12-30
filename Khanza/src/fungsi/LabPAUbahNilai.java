@@ -4,11 +4,13 @@ import java.sql.*;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.*;
+import java.util.regex.Pattern;
 
 /** Koreksi hasil satu kelompok pemeriksaan PA pada kunjungan dan waktu yang sama. */
 public final class LabPAUbahNilai {
     private LabPAUbahNilai() {}
     private static final String KEY="no_rawat=? and kd_jenis_prw=? and tgl_periksa=? and jam=?";
+    private static final Pattern GELAR_PA=Pattern.compile("(?:^|[^a-z])sp\\s*\\.\\s*pa(?:$|[^a-z])",Pattern.CASE_INSENSITIVE);
     public static final String[] KOLOM={"diagnosa_klinik","keterangan_klinik","makroskopik","mikroskopik","kesimpulan","kesan"};
     public static final String[] LABEL={"Diagnosa Klinis","Keterangan Klinis","Makroskopik","Mikroskopik","Kesimpulan","Kesan / Catatan"};
 
@@ -20,9 +22,13 @@ public final class LabPAUbahNilai {
     public static List<Dokter> dokterAktif(Connection c)throws SQLException{
         List<Dokter> dokter=new ArrayList<>();
         for(Map<String,Object> row:semua(c,"select kd_dokter,nm_dokter from dokter where status='1' and kd_dokter<>'-' order by nm_dokter,kd_dokter")){
-            dokter.add(new Dokter(row.get("kd_dokter").toString(),LabPAData.text(row.get("nm_dokter"))));
+            String nama=LabPAData.text(row.get("nm_dokter"));
+            if(dokterPA(nama))dokter.add(new Dokter(row.get("kd_dokter").toString(),nama));
         }
         return dokter;
+    }
+    public static boolean dokterPA(String nama){
+        return nama!=null&&GELAR_PA.matcher(nama).find();
     }
     public static final class Hasil {
         public final String kode,nama;
@@ -157,8 +163,9 @@ public final class LabPAUbahNilai {
     }
 
     private static void ubahPenanggungJawab(Connection c,Data data,String tanggal,String jam,String kode)throws SQLException{
-        if(kode.isEmpty()||kode.equals("-")||satu(c,"select kd_dokter from dokter where kd_dokter=? and status='1' for update",kode)==null){
-            throw new SQLException("Pilih dokter penanggung jawab yang aktif pada master dokter.");
+        Map<String,Object> dokter=satu(c,"select nm_dokter from dokter where kd_dokter=? and status='1' for update",kode);
+        if(kode.isEmpty()||kode.equals("-")||dokter==null||!dokterPA(LabPAData.text(dokter.get("nm_dokter")))){
+            throw new SQLException("Pilih dokter penanggung jawab PA yang aktif dan memiliki gelar Sp.PA pada master dokter.");
         }
         LabPAData.Kunci k=data.kunci;
         for(Hasil h:data.hasil){

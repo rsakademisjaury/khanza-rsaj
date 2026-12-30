@@ -146,7 +146,7 @@ public final class SatuSehatRujukanIGDRanapApi {
     }
     public static final class Candidate {
         public boolean selected;
-        public String orgId = "", name = "", bpjsCode = "", strata = "", distance = "", eta = "", bed = "", schedule = "";
+        public String orgId = "", name = "", bpjsCode = "", strata = "", distance = "", eta = "", bed = "", schedule = "", roomNames = "";
     }
     public static final class Approval {
         public boolean finalChoice;
@@ -392,17 +392,21 @@ public final class SatuSehatRujukanIGDRanapApi {
             c.orgId = stripPrefix(ref.path("reference").asText(), "Organization/");
             c.name = ref.path("display").asText();
             JsonNode exts = x.path("extension");
+            List<JsonNode> rooms = new ArrayList<>();
             if (exts.isArray()) {
-                for (JsonNode ext : exts) parseProviderAttribute(ext, c);
+                for (JsonNode ext : exts) {
+                    if ("bed-availability".equals(ext.path("url").asText())) rooms.add(ext);
+                    else parseProviderAttribute(ext, c, rooms);
+                }
             }
+            parseBedAvailability(rooms, c);
             out.add(c);
         }
     }
 
-    private void parseProviderAttribute(JsonNode node, Candidate c) {
+    private void parseProviderAttribute(JsonNode node, Candidate c, List<JsonNode> rooms) {
         JsonNode nested = node.path("extension");
         if (!nested.isArray()) return;
-        int totalBeds=0, availableBeds=0; boolean hasBeds=false;
         for (JsonNode e : nested) {
             String url = e.path("url").asText();
             if ("distance".equals(url)) c.distance = quantity(e.path("valueQuantity"));
@@ -411,19 +415,47 @@ public final class SatuSehatRujukanIGDRanapApi {
             else if ("bpjs-code".equals(url)) c.bpjsCode = e.path("valueCode").asText();
             else if ("jadwal".equals(url) && e.path("valueString").isTextual()) {
                 c.schedule = e.path("valueString").asText().trim();
-            }
-            else if ("bed-availability".equals(url)) {
-                hasBeds=true; JsonNode bedParts=e.path("extension");
-                int total=0, available=0;
-                if(bedParts.isArray())for(JsonNode part:bedParts){
-                    String bu=part.path("url").asText();
-                    if("total".equals(bu))total=parseInt(part.path("valueInteger").asText());
-                    else if("available".equals(bu))available=parseInt(part.path("valueInteger").asText());
-                }
-                totalBeds+=total; availableBeds+=available;
+            } else if ("bed-availability".equals(url)) {
+                rooms.add(e);
             }
         }
-        if(hasBeds)c.bed="Tersedia "+availableBeds+" / "+totalBeds;
+    }
+
+    private static void parseBedAvailability(List<JsonNode> rooms, Candidate candidate) {
+        if (rooms.isEmpty()) return;
+        List<String> labels = new ArrayList<>();
+        long totalBeds = 0, availableBeds = 0;
+        boolean allTotalsKnown = true, allAvailableKnown = true;
+        for (JsonNode room : rooms) {
+            String name = "";
+            Integer total = null, available = null;
+            for (JsonNode part : room.path("extension")) {
+                String key = part.path("url").asText();
+                JsonNode value = part.path("valueInteger");
+                if ("name".equals(key)) name = part.path("valueString").asText().trim();
+                else if (value.isIntegralNumber() && value.canConvertToInt() && value.intValue() >= 0) {
+                    if ("total".equals(key)) total = value.intValue();
+                    else if ("available".equals(key)) available = value.intValue();
+                }
+            }
+            if (total == null) allTotalsKnown = false;
+            else totalBeds += total;
+            if (available == null) allAvailableKnown = false;
+            else availableBeds += available;
+            if (!name.isEmpty()) {
+                labels.add(total == null && available == null ? name
+                        : name + " (" + jumlahBed(available) + "/" + jumlahBed(total) + ")");
+            }
+        }
+        candidate.roomNames = String.join(" · ", labels);
+        if (allTotalsKnown || allAvailableKnown) {
+            candidate.bed = "Tersedia " + (allAvailableKnown ? Long.toString(availableBeds) : "—")
+                    + " / " + (allTotalsKnown ? Long.toString(totalBeds) : "—");
+        }
+    }
+
+    private static String jumlahBed(Integer value) {
+        return value == null ? "—" : value.toString();
     }
 
     public ApprovalBundleResult kirimTugasRujukan(SatuSehatRujukanIGDRanapDraft.Jenis jenis,
@@ -957,10 +989,10 @@ public final class SatuSehatRujukanIGDRanapApi {
     }
 
     public String compactCandidates(List<Candidate> rows) throws Exception {
-        ArrayNode a=mapper.createArrayNode(); if(rows!=null)for(Candidate c:rows){ObjectNode n=a.addObject();n.put("selected",c.selected);n.put("orgId",c.orgId);n.put("name",c.name);n.put("bpjsCode",c.bpjsCode);n.put("strata",c.strata);n.put("distance",c.distance);n.put("eta",c.eta);n.put("bed",c.bed);n.put("schedule",c.schedule);}return mapper.writeValueAsString(a);
+        ArrayNode a=mapper.createArrayNode(); if(rows!=null)for(Candidate c:rows){ObjectNode n=a.addObject();n.put("selected",c.selected);n.put("orgId",c.orgId);n.put("name",c.name);n.put("bpjsCode",c.bpjsCode);n.put("strata",c.strata);n.put("distance",c.distance);n.put("eta",c.eta);n.put("bed",c.bed);n.put("schedule",c.schedule);n.put("roomNames",c.roomNames);}return mapper.writeValueAsString(a);
     }
     public List<Candidate> parseCompactCandidates(String json) throws Exception {
-        List<Candidate> out=new ArrayList<Candidate>(); if(!notEmpty(json))return out;JsonNode a=mapper.readTree(json);if(a.isArray())for(JsonNode n:a){Candidate c=new Candidate();c.selected=n.path("selected").asBoolean();c.orgId=n.path("orgId").asText();c.name=n.path("name").asText();c.bpjsCode=n.path("bpjsCode").asText();c.strata=n.path("strata").asText();c.distance=n.path("distance").asText();c.eta=n.path("eta").asText();c.bed=n.path("bed").asText();c.schedule=n.path("schedule").asText();out.add(c);}return out;
+        List<Candidate> out=new ArrayList<Candidate>(); if(!notEmpty(json))return out;JsonNode a=mapper.readTree(json);if(a.isArray())for(JsonNode n:a){Candidate c=new Candidate();c.selected=n.path("selected").asBoolean();c.orgId=n.path("orgId").asText();c.name=n.path("name").asText();c.bpjsCode=n.path("bpjsCode").asText();c.strata=n.path("strata").asText();c.distance=n.path("distance").asText();c.eta=n.path("eta").asText();c.bed=n.path("bed").asText();c.schedule=n.path("schedule").asText();c.roomNames=n.path("roomNames").asText();out.add(c);}return out;
     }
     public String compactApprovals(List<Approval> rows) throws Exception {
         ArrayNode a=mapper.createArrayNode();if(rows!=null)for(Approval r:rows){ObjectNode n=a.addObject();n.put("finalChoice",r.finalChoice);n.put("orgId",r.orgId);n.put("name",r.name);n.put("taskId",r.taskId);n.put("status",r.status);n.put("decision",r.decision);}return mapper.writeValueAsString(a);
@@ -1078,7 +1110,6 @@ public final class SatuSehatRujukanIGDRanapApi {
     private ObjectNode identifier(String system,String value){ObjectNode i=mapper.createObjectNode();i.put("system",system);i.put("value",notEmpty(value)?value:UUID.randomUUID().toString());return i;}
     private String codingCode(JsonNode cc){JsonNode a=cc.path("coding");return a.isArray()&&a.size()>0?a.get(0).path("code").asText():"";}
     private static String quantity(JsonNode q){if(q==null||q.isMissingNode())return "";String v=q.path("value").asText();String u=q.path("unit").asText();return (v+" "+u).trim();}
-    private static int parseInt(String value){try{return Integer.parseInt(value==null?"0":value.trim());}catch(Exception ex){return 0;}}
     private static String stripPrefix(String s,String p){return s!=null&&s.startsWith(p)?s.substring(p.length()):s==null?"":s;}
     private static String idFromLocation(String location,String resourceType){if(location==null)return "";String mark="/"+resourceType+"/";int i=location.indexOf(mark);if(i<0)return "";String rest=location.substring(i+mark.length());int slash=rest.indexOf('/');return slash>=0?rest.substring(0,slash):rest;}
     /**

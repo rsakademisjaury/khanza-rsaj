@@ -71,12 +71,13 @@ public final class LabPAUbahNilaiDialog extends JDialog {
         penanggungJawab.add(label("Dokter Penanggung Jawab",12,true),BorderLayout.WEST);
         dokterPenanggungJawab.setFont(font(13,false));
         dokterPenanggungJawab.setPreferredSize(new Dimension(400,32));
-        dokterPenanggungJawab.setToolTipText("Dokter penanggung jawab untuk kelompok pemeriksaan PA ini");
+        dokterPenanggungJawab.setToolTipText("Dokter penanggung jawab dengan gelar Sp.PA untuk kelompok pemeriksaan ini");
         dokterPenanggungJawab.addItem(new LabPAUbahNilai.Dokter(null,"Ikuti dokter penanggung jawab tiap pemeriksaan"));
         List<LabPAUbahNilai.Dokter> pilihan=LabPAUbahNilai.dokterAktif(koneksi);
         for(LabPAUbahNilai.Dokter dokter:pilihan)dokterPenanggungJawab.addItem(dokter);
         LabPAUbahNilai.Hasil pertama=data.hasil.get(0);
-        if(data.hasil.stream().allMatch(h->h.dokterPenanggungJawab.equals(pertama.dokterPenanggungJawab))&&!pertama.dokterPenanggungJawab.isEmpty()){
+        if(data.hasil.stream().allMatch(h->h.dokterPenanggungJawab.equals(pertama.dokterPenanggungJawab))
+                &&!pertama.dokterPenanggungJawab.isEmpty()&&LabPAUbahNilai.dokterPA(pertama.namaPenanggungJawab)){
             LabPAUbahNilai.Dokter penanggungJawabAwal=pilihan.stream().filter(d->d.kode.equals(pertama.dokterPenanggungJawab)).findFirst().orElse(null);
             if(penanggungJawabAwal==null){
                 penanggungJawabAwal=new LabPAUbahNilai.Dokter(pertama.dokterPenanggungJawab,pertama.namaPenanggungJawab.isEmpty()?pertama.dokterPenanggungJawab:pertama.namaPenanggungJawab);
