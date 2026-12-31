@@ -34,6 +34,10 @@ import java.util.concurrent.ExecutionException;
 import java.util.function.BiConsumer;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
+import javax.swing.JComponent;
+import javax.swing.JLabel;
+import javax.swing.JLayeredPane;
+import javax.swing.JRootPane;
 import javax.swing.KeyStroke;
 import javax.swing.Popup;
 import javax.swing.PopupFactory;
@@ -61,6 +65,8 @@ final class BPJSRujukanSaranDiagnosa {
     private final Pencarian pencarian;
     private final String namaReferensi;
     private final boolean pakaiBatasTerlihat;
+    private final JLabel pesanDalamForm;
+    private JComponent isiDalamForm;
 
     @FunctionalInterface
     interface Pencarian {
@@ -95,12 +101,26 @@ final class BPJSRujukanSaranDiagnosa {
     BPJSRujukanSaranDiagnosa(JTextField field, BiConsumer<String, String> pilih, Runnable ubah,
             String kodeHeader, String namaHeader, String namaReferensi, int delay,
             Pencarian pencarian, boolean pakaiBatasTerlihat) {
+        this(field, pilih, ubah, kodeHeader, namaHeader, namaReferensi, delay, pencarian,
+                pakaiBatasTerlihat, false);
+    }
+
+    static BPJSRujukanSaranDiagnosa untukRujukanIgdRanap(JTextField field, BiConsumer<String, String> pilih,
+            Runnable ubah, String kodeHeader, String namaHeader, String namaReferensi, Pencarian pencarian) {
+        return new BPJSRujukanSaranDiagnosa(field, pilih, ubah, kodeHeader, namaHeader, namaReferensi,
+                240, pencarian, true, true);
+    }
+
+    private BPJSRujukanSaranDiagnosa(JTextField field, BiConsumer<String, String> pilih, Runnable ubah,
+            String kodeHeader, String namaHeader, String namaReferensi, int delay,
+            Pencarian pencarian, boolean pakaiBatasTerlihat, boolean dalamForm) {
         this.field = field;
         this.pakaiBatasTerlihat = pakaiBatasTerlihat;
         this.pilih = pilih;
         this.ubah = ubah;
         this.pencarian = pencarian;
         this.namaReferensi = namaReferensi;
+        pesanDalamForm = dalamForm ? buatPesanDalamForm(field) : null;
         model = new DefaultTableModel(new String[]{kodeHeader, namaHeader}, 0) {
             @Override public boolean isCellEditable(int row, int column) { return false; }
         };
@@ -131,26 +151,25 @@ final class BPJSRujukanSaranDiagnosa {
         });
         field.addHierarchyBoundsListener(new HierarchyBoundsAdapter() {
             @Override public void ancestorMoved(HierarchyEvent event) {
-                if (popup != null) {
-                    sembunyikan();
-                    tampilkan();
-                }
+                perbaruiLetakDaftar();
             }
 
             @Override public void ancestorResized(HierarchyEvent event) {
-                if (popup != null) {
-                    sembunyikan();
-                    tampilkan();
-                }
+                perbaruiLetakDaftar();
             }
         });
         field.addPropertyChangeListener("editable", event -> {
             if (!field.isEditable()) tutup();
         });
+        if (dalamForm) {
+            field.addPropertyChangeListener("enabled", event -> {
+                if (!field.isEnabled()) tutup();
+            });
+        }
         ikatTombol(KeyEvent.VK_DOWN, "diagnosa-berikutnya", () -> pindah(1));
         ikatTombol(KeyEvent.VK_UP, "diagnosa-sebelumnya", () -> pindah(-1));
         ikatTombol(KeyEvent.VK_ENTER, "diagnosa-pilih", () -> {
-            if (popup != null) pilihBaris(tabel.getSelectedRow());
+            if (daftarTerbuka()) pilihBaris(tabel.getSelectedRow());
         });
         ikatTombol(KeyEvent.VK_ESCAPE, "diagnosa-batal", this::batalkanInput);
     }
@@ -233,7 +252,7 @@ final class BPJSRujukanSaranDiagnosa {
         field.getInputMap().put(tombol, action);
         field.getActionMap().put(action, new AbstractAction() {
             @Override public void actionPerformed(ActionEvent event) {
-                if (sedangDiketik() || popup != null) {
+                if (sedangDiketik() || daftarTerbuka()) {
                     callback.run();
                 } else if (sebelumnya != null && field.getActionMap().get(sebelumnya) != null) {
                     field.getActionMap().get(sebelumnya).actionPerformed(event);
@@ -271,6 +290,7 @@ final class BPJSRujukanSaranDiagnosa {
 
     private void cari() {
         String kata = field.getText().trim();
+        if (pesanDalamForm != null) tampilkanPesan("Mencari " + namaReferensi + "…");
         pekerja = new SwingWorker<List<String[]>, Void>() {
             @Override protected List<String[]> doInBackground() throws Exception {
                 return pencarian.cari(kata);
@@ -283,17 +303,22 @@ final class BPJSRujukanSaranDiagnosa {
                         || !kata.equals(field.getText().trim())) return;
                 try {
                     for (String[] row : get()) model.addRow(row);
-                    field.setToolTipText(model.getRowCount() == 0
-                            ? "Tidak ada " + namaReferensi + " yang sesuai." : petunjuk());
-                    if (model.getRowCount() > 0) {
+                    if (model.getRowCount() == 0) {
+                        String pesan = "Tidak ada " + namaReferensi + " yang sesuai.";
+                        field.setToolTipText(pesan);
+                        tampilkanPesan(pesan);
+                    } else {
+                        field.setToolTipText(petunjuk());
                         tabel.setRowSelectionInterval(0, 0);
                         tampilkan();
                     }
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
                 } catch (ExecutionException ex) {
-                    field.setToolTipText("Referensi " + namaReferensi
-                            + " belum dapat dibaca. Coba lagi atau gunakan tombol pencarian.");
+                    String pesan = "Referensi " + namaReferensi + " belum dapat dibaca.";
+                    field.setToolTipText(pesan + (pesanDalamForm == null
+                            ? " Coba lagi atau gunakan tombol pencarian." : " Coba ketik ulang."));
+                    tampilkanPesan(pesan);
                 }
             }
         };
@@ -406,6 +431,65 @@ final class BPJSRujukanSaranDiagnosa {
         return hasil;
     }
 
+    private static JLabel buatPesanDalamForm(JTextField field) {
+        JLabel label = new JLabel();
+        label.setFont(field.getFont());
+        label.setForeground(new Color(51, 65, 85));
+        label.setBackground(Color.WHITE);
+        label.setOpaque(true);
+        BPJSRujukanInput.bingkai(label, 6, 8, 6, 8);
+        return label;
+    }
+
+    private boolean daftarTerbuka() {
+        return popup != null || isiDalamForm == daftar;
+    }
+
+    private void perbaruiLetakDaftar() {
+        if (daftarTerbuka()) {
+            sembunyikan();
+            tampilkan();
+        } else if (isiDalamForm != null && isiDalamForm == pesanDalamForm) {
+            tampilkanPesan(pesanDalamForm.getText());
+        }
+    }
+
+    private void tampilkanPesan(String pesan) {
+        if (pesanDalamForm == null) return;
+        pesanDalamForm.setText(pesan);
+        Dimension ukuran = pesanDalamForm.getPreferredSize();
+        tampilkanDalamForm(pesanDalamForm, ukuran.width, ukuran.height, ukuran.height);
+    }
+
+    private void tampilkanDalamForm(JComponent isi, int lebar, int tinggi, int minimum) {
+        sembunyikan();
+        if (!field.isShowing() || !field.isFocusOwner()) return;
+        JRootPane root = SwingUtilities.getRootPane(field);
+        Rectangle terlihat = field.getVisibleRect();
+        if (root == null || terlihat.isEmpty()) return;
+        JLayeredPane layer = root.getLayeredPane();
+        Rectangle input = SwingUtilities.convertRectangle(field, terlihat, layer);
+        Rectangle target = posisiDalamForm(input, layer.getSize(), Math.max(field.getWidth(), lebar), tinggi, minimum);
+        if (target.isEmpty()) return;
+        isi.setBounds(target);
+        layer.add(isi, JLayeredPane.POPUP_LAYER, 0);
+        isiDalamForm = isi;
+        isi.revalidate();
+        layer.repaint(target);
+    }
+
+    static Rectangle posisiDalamForm(Rectangle input, Dimension lapisan, int lebar, int tinggi, int minimum) {
+        int bawahInput = input.y + input.height;
+        int ruangBawah = lapisan.height - bawahInput;
+        boolean diBawah = ruangBawah >= minimum;
+        int tinggiTampil = Math.min(tinggi, diBawah ? ruangBawah : input.y);
+        if (tinggiTampil < minimum || lapisan.width <= 0) return new Rectangle();
+        int lebarTampil = Math.min(lebar, lapisan.width);
+        int x = Math.max(0, Math.min(input.x, lapisan.width - lebarTampil));
+        int y = diBawah ? bawahInput : input.y - tinggiTampil;
+        return new Rectangle(x, y, lebarTampil, tinggiTampil);
+    }
+
     private void tampilkan() {
         if (!field.isShowing() || !field.isFocusOwner()) return;
         Rectangle terlihat = field.getVisibleRect();
@@ -413,7 +497,6 @@ final class BPJSRujukanSaranDiagnosa {
         int tinggi = field.getHeight();
         if (!pakaiBatasTerlihat && !terlihat.contains(0, tinggi - 1)) return;
 
-        Point lokasi = field.getLocationOnScreen();
         int barisTerlihat = Math.min(7, model.getRowCount());
         int lebarKode = sesuaikanLebarKode();
         Insets insets = daftar.getInsets();
@@ -422,6 +505,13 @@ final class BPJSRujukanSaranDiagnosa {
             lebarMinimum += daftar.getVerticalScrollBar().getPreferredSize().width;
         }
         int tinggiJudul = tabel.getTableHeader().getPreferredSize().height + insets.top + insets.bottom;
+        if (pesanDalamForm != null) {
+            tampilkanDalamForm(daftar, Math.max(320, lebarMinimum),
+                    tinggiJudul + barisTerlihat * tabel.getRowHeight(),
+                    tinggiJudul + tabel.getRowHeight());
+            return;
+        }
+        Point lokasi = field.getLocationOnScreen();
         int bawahInput = pakaiBatasTerlihat ? terlihat.y + terlihat.height : tinggi;
         Rectangle target = new Rectangle(lokasi.x, lokasi.y + bawahInput, Math.max(field.getWidth(), lebarMinimum),
                 tinggiJudul + barisTerlihat * tabel.getRowHeight());
@@ -457,7 +547,7 @@ final class BPJSRujukanSaranDiagnosa {
     }
 
     private void pindah(int arah) {
-        if (popup == null) return;
+        if (!daftarTerbuka()) return;
         int posisi = Math.max(0, Math.min(model.getRowCount() - 1, tabel.getSelectedRow() + arah));
         tabel.setRowSelectionInterval(posisi, posisi);
         tabel.scrollRectToVisible(tabel.getCellRect(posisi, 0, true));
@@ -470,6 +560,16 @@ final class BPJSRujukanSaranDiagnosa {
     }
 
     private void sembunyikan() {
+        if (isiDalamForm != null) {
+            JComponent isi = isiDalamForm;
+            isiDalamForm = null;
+            if (isi.getParent() instanceof JLayeredPane) {
+                JLayeredPane lapisan = (JLayeredPane) isi.getParent();
+                Rectangle daerah = isi.getBounds();
+                lapisan.remove(isi);
+                lapisan.repaint(daerah);
+            }
+        }
         if (popup != null) {
             popup.hide();
             popup = null;
