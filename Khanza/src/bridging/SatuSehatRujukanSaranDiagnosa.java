@@ -45,21 +45,19 @@ final class SatuSehatRujukanSaranDiagnosa {
     private final BPJSRujukanSaranDiagnosa.Pencarian referensi;
     private final BiConsumer<String, String> pilih;
     private final BooleanSupplier modeIgd;
-    private final DefaultTableModel model = new DefaultTableModel(new String[]{"Kode ICD-10", "Nama Diagnosis"}, 0) {
-        @Override public boolean isCellEditable(int row, int column) { return false; }
-    };
-    private final JTable tabel = new JTable(model);
-    private final JScrollPane daftar = new JScrollPane(tabel);
+    private final String namaReferensi;
+    private final DefaultTableModel model;
+    private final JTable tabel;
+    private final JScrollPane daftar;
     private final JLabel pesan = new JLabel();
     private final Border bingkaiDaftar;
     private final Border bingkaiPesan;
     private final TableCellRenderer rendererTabel;
     private final TableCellRenderer rendererJudul;
-    private final TableColumn kolomKode = tabel.getColumnModel().getColumn(0);
-    private final int lebarKodeMinimum = kolomKode.getMinWidth();
-    private final Dimension jarakSel = tabel.getIntercellSpacing();
-    private final boolean garisHorizontal = tabel.getShowHorizontalLines();
-    private final boolean garisVertikal = tabel.getShowVerticalLines();
+    private final TableColumn kolomKode;
+    private final int lebarKodeMinimum;
+    private final Dimension jarakSel;
+    private final boolean garisHorizontal, garisVertikal;
     private final Timer jeda = new Timer(220, e -> cari());
     private SwingWorker<List<String[]>, Void> pencarian;
     private JComponent isiPopup, terlihat;
@@ -68,13 +66,35 @@ final class SatuSehatRujukanSaranDiagnosa {
 
     SatuSehatRujukanSaranDiagnosa(JTextField input, BPJSRujukanSaranDiagnosa.Pencarian referensi,
             BiConsumer<String, String> pilih, BooleanSupplier modeIgd) {
+        this(input, referensi, pilih, modeIgd, false);
+    }
+
+    static SatuSehatRujukanSaranDiagnosa untukTindakan(JTextField input,
+            BPJSRujukanSaranDiagnosa.Pencarian referensi, BiConsumer<String, String> pilih) {
+        return new SatuSehatRujukanSaranDiagnosa(input, referensi, pilih, () -> true, true);
+    }
+
+    private SatuSehatRujukanSaranDiagnosa(JTextField input, BPJSRujukanSaranDiagnosa.Pencarian referensi,
+            BiConsumer<String, String> pilih, BooleanSupplier modeIgd, boolean tindakan) {
         this.modeIgd = modeIgd;
         this.input = input;
         this.referensi = referensi;
         this.pilih = pilih;
+        namaReferensi = tindakan ? "tindakan medis" : "diagnosis";
+        String standar = tindakan ? "ICD-9" : "ICD-10";
+        model = new DefaultTableModel(new String[]{"Kode " + standar, tindakan ? "Tindakan Medis" : "Nama Diagnosis"}, 0) {
+            @Override public boolean isCellEditable(int row, int column) { return false; }
+        };
+        tabel = new JTable(model);
+        daftar = new JScrollPane(tabel);
+        kolomKode = tabel.getColumnModel().getColumn(0);
+        lebarKodeMinimum = kolomKode.getMinWidth();
+        jarakSel = tabel.getIntercellSpacing();
+        garisHorizontal = tabel.getShowHorizontalLines();
+        garisVertikal = tabel.getShowVerticalLines();
         jeda.setRepeats(false);
-        input.setToolTipText("Ketik minimal dua karakter kode ICD-10 atau nama diagnosis.");
-        tabel.setName("daftar_saran_diagnosa");
+        input.setToolTipText("Ketik minimal dua karakter kode " + standar + " atau nama " + namaReferensi + ".");
+        tabel.setName(tindakan ? "daftar_saran_tindakan" : "daftar_saran_diagnosa");
         tabel.setFont(input.getFont());
         tabel.setRowHeight(26);
         tabel.setFocusable(false);
@@ -86,7 +106,7 @@ final class SatuSehatRujukanSaranDiagnosa {
         daftar.setFocusable(false);
         daftar.getVerticalScrollBar().setFocusable(false);
         BPJSRujukanInput.bingkai(daftar, 2, 2, 2, 2);
-        pesan.setName("status_saran_diagnosa");
+        pesan.setName(tindakan ? "status_saran_tindakan" : "status_saran_diagnosa");
         pesan.setFont(input.getFont());
         pesan.setOpaque(true);
         pesan.setBackground(Color.WHITE);
@@ -183,7 +203,7 @@ final class SatuSehatRujukanSaranDiagnosa {
     private void cari() {
         if (!dapatMencari()) return;
         String kata = input.getText().trim();
-        tampilkanPesan("Mencari diagnosis…");
+        tampilkanPesan("Mencari " + namaReferensi + "…");
         pencarian = new SwingWorker<List<String[]>, Void>() {
             @Override protected List<String[]> doInBackground() throws Exception {
                 return referensi.cari(kata);
@@ -196,7 +216,7 @@ final class SatuSehatRujukanSaranDiagnosa {
                 try {
                     for (String[] hasil : get()) model.addRow(hasil);
                     if (model.getRowCount() == 0) {
-                        tampilkanPesan("Tidak ada diagnosis yang cocok.");
+                        tampilkanPesan("Tidak ada " + namaReferensi + " yang cocok.");
                     } else {
                         tabel.setRowSelectionInterval(0, 0);
                         tampilkanDaftar();
@@ -204,7 +224,7 @@ final class SatuSehatRujukanSaranDiagnosa {
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
                 } catch (ExecutionException ex) {
-                    tampilkanPesan("Referensi diagnosis tidak dapat dibaca.");
+                    tampilkanPesan("Referensi " + namaReferensi + " tidak dapat dibaca.");
                 }
             }
         };
