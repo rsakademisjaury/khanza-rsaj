@@ -5453,6 +5453,9 @@ public final class DlgRawatInap extends javax.swing.JDialog {
                     Valid.textKosong(KdDok,"Dokter");
                 }else if(TKdPrw.getText().trim().equals("")||TNmPrw.getText().trim().equals("")){
                     Valid.textKosong(TKdPrw,"perawatan");
+                }else if(!keuangan.FilterVisiteBpjs.bolehSimpanKode(koneksi,TNoRw.getText(),TKdPrw.getText())){
+                    JOptionPane.showMessageDialog(rootPane,"Tindakan tidak sesuai hak kelas BPJS atau data tarif/SEP tidak dapat diverifikasi. Silakan pilih ulang tindakan.");
+                    TKdPrw.requestFocus();
                 }else{
                     if(Sequel.cariRegistrasi(TNoRw.getText().trim())>0){
                         JOptionPane.showMessageDialog(rootPane,"Data billing sudah terverifikasi.\nSilahkan hubungi bagian kasir/keuangan ..!!");
@@ -7480,6 +7483,7 @@ public final class DlgRawatInap extends javax.swing.JDialog {
                 TCari.requestFocus();
             }else{
                 perawatan.setNoRm(TNoRw.getText(),"rawat_inap_dr",DTPTgl.getDate(),cmbJam.getSelectedItem().toString(),cmbMnt.getSelectedItem().toString(),cmbDtk.getSelectedItem().toString(),false,TPasien.getText());
+                perawatan.aktifkanFilterVisiteBpjs();
                 perawatan.setPetugas(KdDok.getText(),TDokter.getText(),"-","-");
                 akses.setform("DlgRawatInap");
                 perawatan.emptTeks();
@@ -7507,6 +7511,7 @@ public final class DlgRawatInap extends javax.swing.JDialog {
                 TCari.requestFocus();
             }else{
                 perawatan2.setNoRm(TNoRw.getText(),"rawat_inap_dr",DTPTgl.getDate(),cmbJam.getSelectedItem().toString(),cmbMnt.getSelectedItem().toString(),cmbDtk.getSelectedItem().toString(),false,TPasien.getText());
+                perawatan2.aktifkanFilterVisiteBpjs();
                 perawatan2.setPetugas(KdDok.getText(),TDokter.getText(),TSuhu.getText(),TTensi.getText(),TKeluhan.getText(),TPemeriksaan.getText(),"","",
                     TBerat.getText(),TTinggi.getText(),TNadi.getText(),TRespirasi.getText(),TGCS.getText(),TAlergi.getText());
                 akses.setform("DlgRawatInap");

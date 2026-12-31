@@ -36,11 +36,53 @@ public final class SatuSehatRujukanIGDRanapRepository {
         public String procedures = "", encounter = "", ihs = "", conditionId = "", secondaryConditionId = "";
         public String bloodPressure = "", pulse = "", respiratoryRate = "", spo2 = "", temperature = "", consciousness = "", measuredAt = "";
         public String clinicalSummary = "", allergies = "";
+        public String sex = "", birthDate = "", birthPlace = "", phone = "", address = "", insurer = "";
+        String clinicCode = "", province = "", city = "", district = "", village = "";
+        String anamnesis = "", examination = "", gcs = "", consciousnessLevel = "";
+        String painScore = "", ews = "", ewsMeasuredAt = "";
         public final List<String> sepNumbers = new ArrayList<String>(), warnings = new ArrayList<String>();
         public SatuSehatRujukanIGDRanapDraft draft;
         public boolean draftAvailable = true;
         private boolean dokterTunggal;
         final List<String> identityIssues = new ArrayList<>();
+    }
+    static final class KunjunganIgd {
+        final String noRawat, nama, rm;
+        KunjunganIgd(String noRawat, String nama, String rm) {
+            this.noRawat = noRawat;
+            this.nama = nama;
+            this.rm = rm;
+        }
+        @Override public String toString() { return noRawat + "  •  " + nama + "  •  RM " + rm; }
+    }
+
+    List<KunjunganIgd> cariKunjunganIgd(String kodePoli, String identitas) throws Exception {
+        identitas = safe(identitas);
+        if (safe(kodePoli).isEmpty() || !kataKunciPasienIgd(identitas))
+            throw new IllegalArgumentException("Masukkan nomor RM atau NIK yang lengkap.");
+        String nik = identitas.matches("[0-9]{16}") ? identitas : "";
+        Connection c = connection();
+        List<KunjunganIgd> hasil = new ArrayList<>();
+        synchronized (c) {
+            try (PreparedStatement p = prepare(c, "SELECT r.no_rawat,p.nm_pasien,p.no_rkm_medis "
+                    + "FROM reg_periksa r JOIN pasien p ON p.no_rkm_medis=r.no_rkm_medis "
+                    + "WHERE r.kd_poli=? AND r.stts<>'Batal' "
+                    + "AND (p.no_rkm_medis=? OR (LENGTH(?)=16 AND p.no_ktp=?)) "
+                    + "ORDER BY r.tgl_registrasi DESC,r.jam_reg DESC,r.no_rawat DESC LIMIT 20")) {
+                p.setString(1, kodePoli);
+                p.setString(2, identitas);
+                p.setString(3, nik);
+                p.setString(4, nik);
+                try (ResultSet r = p.executeQuery()) {
+                    while (r.next()) hasil.add(new KunjunganIgd(r.getString(1), r.getString(2), r.getString(3)));
+                }
+            }
+        }
+        return hasil;
+    }
+
+    static boolean kataKunciPasienIgd(String identitas) {
+        return identitas.matches("[A-Za-z0-9-]{1,16}");
     }
     public static final class HistoryItem {
         public final String rawat, rm, jenis, updatedBy, updatedAt;
@@ -64,6 +106,34 @@ public final class SatuSehatRujukanIGDRanapRepository {
         PreparedStatement p = c.prepareStatement(sql);
         try { p.setQueryTimeout(15); } catch (SQLException unsupported) { /* Driver lama. */ }
         return p;
+    }
+
+    /** Gunakan ID yang dicatat modul pengiriman TTV untuk pemeriksaan IGD yang ditinjau. */
+    List<String> cariObservationTtvIgd(String noRawat, String waktuPemeriksaan) throws Exception {
+        if (safe(noRawat).isEmpty() || safe(waktuPemeriksaan).isEmpty()) return Collections.emptyList();
+        java.time.LocalDateTime waktu = java.time.LocalDateTime.parse(safe(waktuPemeriksaan).replace(' ', 'T'));
+        Set<String> ids = new LinkedHashSet<>();
+        Connection c = connection();
+        synchronized (c) {
+            for (String jenis : Arrays.asList("tensi", "nadi", "respirasi", "suhu", "spo2", "gcs", "kesadaran")) {
+                String sql = "SELECT id_observation FROM satu_sehat_observationttv" + jenis
+                        + " WHERE no_rawat=? AND tgl_perawatan=? AND jam_rawat=? AND status='Ralan'";
+                try (PreparedStatement p = prepare(c, sql)) {
+                    p.setString(1, noRawat);
+                    p.setDate(2, java.sql.Date.valueOf(waktu.toLocalDate()));
+                    p.setTime(3, java.sql.Time.valueOf(waktu.toLocalTime()));
+                    try (ResultSet rows = p.executeQuery()) {
+                        while (rows.next()) {
+                            String id = safe(rows.getString("id_observation"));
+                            if (id.matches("[A-Za-z0-9.-]{1,64}")) ids.add(id);
+                        }
+                    }
+                } catch (SQLException ex) {
+                    if (!schemaMissing(ex)) throw ex;
+                }
+            }
+        }
+        return new ArrayList<>(ids);
     }
 
     /** Cari ICD-10 dari master penyakit lokal untuk picker diagnosis rujukan. */
@@ -333,8 +403,43 @@ public final class SatuSehatRujukanIGDRanapRepository {
                     v.doctor = r.getString("nm_dokter"); v.doctorCode = safe(r.getString("kd_dokter"));
                     v.doctorNik = safe(r.getString("no_ktp_dokter"));
                     String poliName=safe(r.getString("nm_poli")), poliCode=safe(r.getString("kd_poli"));
+                    v.clinicCode = poliCode;
                     v.origin = poliName.isEmpty() ? (poliCode.isEmpty()?"":"Poli asal: "+poliCode) : "Poli asal: "+poliName+(poliCode.isEmpty()?"":" ["+poliCode+"]");
                 }
+            }
+            if (jenis == SatuSehatRujukanIGDRanapDraft.Jenis.IGD) {
+                try (PreparedStatement p = prepare(c, "SELECT ps.jk,ps.tgl_lahir,ps.tmp_lahir,ps.no_tlp,ps.alamat,pj.png_jawab "
+                        + "FROM reg_periksa rp JOIN pasien ps ON ps.no_rkm_medis=rp.no_rkm_medis "
+                        + "LEFT JOIN penjab pj ON pj.kd_pj=rp.kd_pj WHERE rp.no_rawat=?")) {
+                    p.setString(1, rawat);
+                    try (ResultSet r = p.executeQuery()) {
+                        if (r.next()) {
+                            String kode = safe(r.getString("jk"));
+                            v.sex = "L".equals(kode) ? "Laki-laki" : "P".equals(kode) ? "Perempuan" : kode;
+                            java.sql.Date lahir = r.getDate("tgl_lahir");
+                            if (lahir != null) v.birthDate = lahir.toLocalDate().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+                            v.birthPlace = safe(r.getString("tmp_lahir"));
+                            v.phone = safe(r.getString("no_tlp"));
+                            v.address = safe(r.getString("alamat"));
+                            v.insurer = safe(r.getString("png_jawab"));
+                        }
+                    }
+                } catch (SQLException ex) { optionalFailure(v, "Demografi IGD", ex); }
+                try (PreparedStatement p = prepare(c, "SELECT pr.nm_prop,kb.nm_kab,kc.nm_kec,kl.nm_kel "
+                        + "FROM pasien ps LEFT JOIN propinsi pr ON pr.kd_prop=ps.kd_prop "
+                        + "LEFT JOIN kabupaten kb ON kb.kd_kab=ps.kd_kab "
+                        + "LEFT JOIN kecamatan kc ON kc.kd_kec=ps.kd_kec "
+                        + "LEFT JOIN kelurahan kl ON kl.kd_kel=ps.kd_kel WHERE ps.no_rkm_medis=?")) {
+                    p.setString(1, v.noRm);
+                    try (ResultSet r = p.executeQuery()) {
+                        if (r.next()) {
+                            v.province = safe(r.getString(1));
+                            v.city = safe(r.getString(2));
+                            v.district = safe(r.getString(3));
+                            v.village = safe(r.getString(4));
+                        }
+                    }
+                } catch (SQLException ex) { optionalFailure(v, "Wilayah domisili IGD", ex); }
             }
             try (PreparedStatement p = prepare(c, "SELECT dp.kd_penyakit,py.nm_penyakit FROM diagnosa_pasien dp "
                     + "LEFT JOIN penyakit py ON py.kd_penyakit=dp.kd_penyakit "
@@ -438,12 +543,29 @@ public final class SatuSehatRujukanIGDRanapRepository {
                         v.respiratoryRate=safe(r.getString("respirasi"));v.spo2=safe(r.getString("spo2"));
                         String kes=safe(r.getString("kesadaran")),gcs=safe(r.getString("gcs"));v.consciousness=kes.isEmpty()?gcs:(kes+(gcs.isEmpty()?"":" / GCS "+gcs));
                         String kel=safe(r.getString("keluhan")),per=safe(r.getString("pemeriksaan"));
+                        v.anamnesis=kel;v.examination=per;v.gcs=gcs;v.consciousnessLevel=kes;
                         v.clinicalSummary=kel.isEmpty()?per:(per.isEmpty()?kel:(kel+" | Pemeriksaan: "+per));v.allergies=safe(r.getString("alergi"));
                         String tgl=String.valueOf(r.getDate("tgl_perawatan")),jam=safe(r.getString("jam_rawat"));
                         v.measuredAt=("null".equalsIgnoreCase(tgl)?"":tgl)+(jam.isEmpty()?"":" "+jam);
                     }
                 }
             } catch(SQLException ex){optionalFailure(v,"Tanda vital/pemeriksaan terbaru",ex);}
+            if (jenis == SatuSehatRujukanIGDRanapDraft.Jenis.IGD) {
+                try (PreparedStatement p = prepare(c, "SELECT skala_nyeri,total_score,klasifikasi,tanggal,jam "
+                        + "FROM ews_rajal WHERE no_rawat=? ORDER BY tanggal DESC,jam DESC LIMIT 1")) {
+                    p.setString(1, rawat);
+                    try (ResultSet r = p.executeQuery()) {
+                        if (r.next()) {
+                            String nyeri = safe(r.getString("skala_nyeri"));
+                            if (nyeri.matches("(?:[0-9]|10)")) v.painScore = nyeri;
+                            String skor = safe(r.getString("total_score"));
+                            String kelas = safe(r.getString("klasifikasi"));
+                            v.ews = kelas.isEmpty() ? skor : (skor.isEmpty() ? kelas : skor + " · " + kelas);
+                            v.ewsMeasuredAt = (safe(r.getString("tanggal")) + " " + safe(r.getString("jam"))).trim();
+                        }
+                    }
+                } catch (SQLException ex) { optionalFailure(v, "EWS kunjungan IGD", ex); }
+            }
 
             v.draft = new SatuSehatRujukanIGDRanapDraft(v.noRawat, v.noRm, jenis);
             v.draft.set("diagnosis_code", v.diagnosisCode); v.draft.set("diagnosis_name", v.diagnosisName);
@@ -451,6 +573,10 @@ public final class SatuSehatRujukanIGDRanapRepository {
             v.draft.set("blood_pressure",v.bloodPressure);v.draft.set("pulse",v.pulse);v.draft.set("respiratory_rate",v.respiratoryRate);
             v.draft.set("spo2",v.spo2);v.draft.set("temperature",v.temperature);v.draft.set("consciousness",v.consciousness);v.draft.set("measured_at",v.measuredAt);
             v.draft.set("clinical",v.clinicalSummary);v.draft.set("allergies",v.allergies);
+            if (jenis == SatuSehatRujukanIGDRanapDraft.Jenis.IGD) {
+                v.draft.set("igd_anamnesis", v.anamnesis);
+                v.draft.set("clinical", v.examination);
+            }
             if(includeDraft) try { loadDraft(c, v); }
             catch (SQLException ex) {
                 if (!schemaMissing(ex)) throw ex;

@@ -155,6 +155,7 @@ public final class SatuSehatRujukanIGDRanapApi {
     public static final class ApprovalBundleResult {
         public JsonNode raw;
         public String carePlanId = "", candidateRecommendationTaskId = "";
+        String catatanTtvIgd = "";
         public final List<Approval> approvals = new ArrayList<Approval>();
     }
 
@@ -470,6 +471,43 @@ public final class SatuSehatRujukanIGDRanapApi {
                                                    String diagnosisCode, String diagnosisDisplay,
                                                    String secondaryDiagnosisCode, String secondaryDiagnosisDisplay,
                                                    List<Candidate> allCandidates, List<Candidate> selected) throws Exception {
+        return kirimTugasRujukan(jenis, registrationId, patientId, patientName, encounterId, practitionerId,
+                practitionerName, conditionId, secondaryConditionId, description, clinicalSpecialityCode,
+                clinicalSpecialityDisplay, candidateTaskId, criteriaAnswers, provinceCode, provinceDisplay,
+                cityCode, cityDisplay, serviceGroupSystem, serviceGroupCode, serviceGroupDisplay,
+                diagnosisCode, diagnosisDisplay, secondaryDiagnosisCode, secondaryDiagnosisDisplay,
+                allCandidates, selected, java.util.Collections.emptyList());
+    }
+
+    ApprovalBundleResult kirimTugasRujukan(SatuSehatRujukanIGDRanapDraft.Jenis jenis,
+            String registrationId, String patientId, String patientName,
+            String encounterId, String practitionerId, String practitionerName,
+            String conditionId, String secondaryConditionId, String description,
+            String clinicalSpecialityCode, String clinicalSpecialityDisplay,
+            String candidateTaskId, List<Question> criteriaAnswers,
+            String provinceCode, String provinceDisplay, String cityCode, String cityDisplay,
+            String serviceGroupSystem, String serviceGroupCode, String serviceGroupDisplay,
+            String diagnosisCode, String diagnosisDisplay, String secondaryDiagnosisCode, String secondaryDiagnosisDisplay,
+            List<Candidate> allCandidates, List<Candidate> selected, List<String> observationTtvIgd) throws Exception {
+        return kirimTugasRujukan(jenis, registrationId, patientId, patientName, encounterId, practitionerId,
+                practitionerName, conditionId, secondaryConditionId, description, clinicalSpecialityCode,
+                clinicalSpecialityDisplay, candidateTaskId, criteriaAnswers, provinceCode, provinceDisplay,
+                cityCode, cityDisplay, serviceGroupSystem, serviceGroupCode, serviceGroupDisplay,
+                diagnosisCode, diagnosisDisplay, secondaryDiagnosisCode, secondaryDiagnosisDisplay,
+                allCandidates, selected, observationTtvIgd, java.util.Collections.emptyList());
+    }
+
+    ApprovalBundleResult kirimTugasRujukan(SatuSehatRujukanIGDRanapDraft.Jenis jenis,
+            String registrationId, String patientId, String patientName,
+            String encounterId, String practitionerId, String practitionerName,
+            String conditionId, String secondaryConditionId, String description,
+            String clinicalSpecialityCode, String clinicalSpecialityDisplay,
+            String candidateTaskId, List<Question> criteriaAnswers,
+            String provinceCode, String provinceDisplay, String cityCode, String cityDisplay,
+            String serviceGroupSystem, String serviceGroupCode, String serviceGroupDisplay,
+            String diagnosisCode, String diagnosisDisplay, String secondaryDiagnosisCode, String secondaryDiagnosisDisplay,
+            List<Candidate> allCandidates, List<Candidate> selected, List<String> observationTtvIgd,
+            List<String> laporanIgd) throws Exception {
         require(patientId, "IHS pasien"); require(encounterId, "Encounter SATUSEHAT");
         require(practitionerId, "IHS Practitioner/DPJP");
         if (jenis == SatuSehatRujukanIGDRanapDraft.Jenis.RANAP) require(conditionId, "Condition diagnosis utama");
@@ -536,6 +574,37 @@ public final class SatuSehatRujukanIGDRanapApi {
             addresses.addObject().put("reference", "Condition/" + conditionId);
             if(notEmpty(secondaryConditionId))addresses.addObject().put("reference", "Condition/" + secondaryConditionId);
         }
+        ApprovalBundleResult result = new ApprovalBundleResult();
+        if (jenis == SatuSehatRujukanIGDRanapDraft.Jenis.IGD) {
+            if (!laporanIgd.isEmpty()) {
+                java.util.Set<String> refs = new java.util.LinkedHashSet<>(laporanIgd);
+                for (String ref : refs) {
+                    if (!ref.matches("DiagnosticReport/[A-Za-z0-9.-]{1,64}"))
+                        throw new IllegalArgumentException("Referensi laporan pendukung tidak valid.");
+                }
+                refs.removeAll(cariLaporanIgd(patientId, encounterId).keySet());
+                if (!refs.isEmpty())
+                    throw new IllegalArgumentException("Laporan pilihan tidak cocok dengan kunjungan atau belum final. Periksa kembali pilihan lampiran.");
+                ArrayNode supporting = cp.putArray("supportingInfo");
+                for (String ref : new java.util.LinkedHashSet<>(laporanIgd)) supporting.addObject().put("reference", ref);
+            }
+            result.catatanTtvIgd = "Belum ada referensi TTV tersinkron untuk pemeriksaan ini.";
+            if (!observationTtvIgd.isEmpty()) {
+                try {
+                    List<String> refs = verifikasiTtvIgd(patientId, encounterId, observationTtvIgd);
+                    if (!refs.isEmpty()) {
+                        ArrayNode supporting = cp.withArray("supportingInfo");
+                        for (String ref : refs) supporting.addObject().put("reference", "Observation/" + ref);
+                    }
+                    result.catatanTtvIgd = "Referensi TTV terlampir: " + refs.size() + " dari " + observationTtvIgd.size() + ".";
+                } catch (InterruptedException ex) {
+                    throw ex;
+                } catch (Exception ex) {
+                    if (Thread.currentThread().isInterrupted()) throw ex;
+                    result.catatanTtvIgd = "Verifikasi TTV SATUSEHAT gagal. Tugas dikirim tanpa referensi TTV.";
+                }
+            }
+        }
         cp.putArray("contributor").addObject().put("reference", "Organization/" + orgId);
         ObjectNode detail=cp.putArray("activity").addObject().putObject("detail"); detail.put("kind","ServiceRequest");
         ObjectNode activityCode=codeable(SYS_CLINICAL_SPECIALITY,clinicalSpecialityCode,clinicalSpecialityDisplay);
@@ -553,7 +622,7 @@ public final class SatuSehatRujukanIGDRanapApi {
         }
 
         JsonNode resp = post("", bundle);
-        ApprovalBundleResult result = new ApprovalBundleResult(); result.raw = resp;
+        result.raw = resp;
         JsonNode responseEntries = resp.path("entry"); int selectedIndex = 0;
         if (responseEntries.isArray()) {
             for (JsonNode re : responseEntries) {
@@ -569,6 +638,114 @@ public final class SatuSehatRujukanIGDRanapApi {
             }
         }
         return result;
+    }
+
+    java.util.Map<String,String> cariLaporanIgd(String patientId, String encounterId) throws Exception {
+        require(patientId, "IHS pasien");
+        require(encounterId, "Encounter SATUSEHAT");
+        java.util.Map<String,String> hasil = new java.util.LinkedHashMap<>();
+        String path = "/DiagnosticReport?subject=" + enc(patientId) + "&encounter=" + enc(encounterId);
+        java.util.Set<String> visited = new java.util.HashSet<>();
+        while (!path.isEmpty() && visited.size() < 5 && visited.add(path)) {
+            JsonNode page = get(path);
+            if (!"Bundle".equals(page.path("resourceType").asText()))
+                throw new IOException("Respons pencarian DiagnosticReport bukan Bundle.");
+            for (JsonNode entry : page.path("entry")) {
+                JsonNode report = entry.path("resource");
+                String id = report.path("id").asText();
+                if (!id.matches("[A-Za-z0-9.-]{1,64}") || !laporanKunjungan(report, patientId, encounterId)) continue;
+                JsonNode code = report.path("code");
+                String nama = code.path("text").asText();
+                if (nama.isEmpty()) nama = code.path("coding").path(0).path("display").asText();
+                if (nama.isEmpty()) nama = id;
+                String waktu = report.path("effectiveDateTime").asText();
+                if (waktu.isEmpty()) waktu = report.path("issued").asText();
+                hasil.put("DiagnosticReport/" + id, nama + (waktu.isEmpty() ? "" : "  ·  " + waktu));
+            }
+            path = halamanBerikutnya(page, path);
+        }
+        return hasil;
+    }
+
+    static boolean laporanKunjungan(JsonNode report, String patientId, String encounterId) {
+        return notEmpty(patientId) && notEmpty(encounterId)
+                && "DiagnosticReport".equals(report.path("resourceType").asText())
+                && java.util.Arrays.asList("final", "amended", "corrected", "appended").contains(report.path("status").asText())
+                && patientId.equals(referenceId(referenceText(report.path("subject")), "Patient"))
+                && encounterId.equals(referenceId(referenceText(report.path("encounter")), "Encounter"));
+    }
+
+    private String halamanBerikutnya(JsonNode page, String path) throws Exception {
+        for (JsonNode link : page.path("link")) {
+            if ("next".equals(link.path("relation").asText()) && notEmpty(link.path("url").asText()))
+                return incomingPagePath(baseUrl(), path, link.path("url").asText());
+        }
+        return "";
+    }
+
+    java.awt.geom.Point2D.Double posisiFaskes(String organization) throws Exception {
+        require(organization, "Organization faskes");
+        String path = "/Location?organization=" + enc(organization);
+        java.util.Set<String> visited = new java.util.HashSet<>();
+        java.awt.geom.Point2D.Double posisi = null;
+        while (!path.isEmpty() && visited.size() < 3 && visited.add(path)) {
+            JsonNode page = get(path);
+            if (!"Bundle".equals(page.path("resourceType").asText()))
+                throw new IOException("Respons pencarian Location bukan Bundle.");
+            for (JsonNode entry : page.path("entry")) {
+                JsonNode location = entry.path("resource");
+                if (!"Location".equals(location.path("resourceType").asText())
+                        || !"active".equals(location.path("status").asText())
+                        || !organization.equals(referenceId(referenceText(location.path("managingOrganization")), "Organization"))) continue;
+                JsonNode point = location.path("position");
+                double lon = point.path("longitude").asDouble(Double.NaN);
+                double lat = point.path("latitude").asDouble(Double.NaN);
+                if (!(Math.abs(lon) <= 180 && Math.abs(lat) <= 90) || (lon == 0 && lat == 0)) continue;
+                java.awt.geom.Point2D.Double cocok = new java.awt.geom.Point2D.Double(lon, lat);
+                if (posisi != null && !posisi.equals(cocok)) return null;
+                posisi = cocok;
+            }
+            path = halamanBerikutnya(page, path);
+        }
+        return path.isEmpty() ? posisi : null;
+    }
+
+    private List<String> verifikasiTtvIgd(String patientId, String encounterId, List<String> ids) throws Exception {
+        java.util.Set<String> tersisa = new java.util.HashSet<>(ids);
+        List<String> cocok = new ArrayList<>();
+        String path = "/Observation?subject=" + enc(patientId) + "&encounter=" + enc(encounterId);
+        java.util.Set<String> visited = new java.util.HashSet<>();
+        while (!path.isEmpty() && !tersisa.isEmpty() && visited.size() < 3 && visited.add(path)) {
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+            JsonNode page = get(path);
+            if (!"Bundle".equals(page.path("resourceType").asText())) throw new IOException("Respons pencarian Observation bukan Bundle.");
+            for (JsonNode entry : page.path("entry")) {
+                JsonNode observation = entry.path("resource");
+                String id = observation.path("id").asText();
+                if (tersisa.contains(id) && observationKunjungan(observation, patientId, encounterId)) {
+                    cocok.add(id);
+                    tersisa.remove(id);
+                }
+            }
+            if (tersisa.isEmpty() || visited.size() >= 3) break;
+            String next = "";
+            for (JsonNode link : page.path("link")) {
+                if ("next".equals(link.path("relation").asText())) {
+                    next = link.path("url").asText();
+                    break;
+                }
+            }
+            path = next.isEmpty() ? "" : incomingPagePath(baseUrl(), path, next);
+        }
+        return cocok;
+    }
+
+    static boolean observationKunjungan(JsonNode observation, String patientId, String encounterId) {
+        if (!notEmpty(patientId) || !notEmpty(encounterId) || !"Observation".equals(observation.path("resourceType").asText())) return false;
+        String status = observation.path("status").asText();
+        return ("final".equals(status) || "amended".equals(status) || "corrected".equals(status))
+                && patientId.equals(referenceId(referenceText(observation.path("subject")), "Patient"))
+                && encounterId.equals(referenceId(referenceText(observation.path("encounter")), "Encounter"));
     }
 
     /**
@@ -667,6 +844,16 @@ public final class SatuSehatRujukanIGDRanapApi {
                                String approvalTaskId,
                                String practitionerSpecialityCode, String practitionerSpecialityDisplay,
                                String noRujukanPcare, String instruction) throws Exception {
+        return finalisasi(jenis, registrationId, patientId, encounterId, carePlanId, conditionId,
+                secondaryConditionId, targetOrgId, targetOrgName, approvalTaskId, practitionerSpecialityCode,
+                practitionerSpecialityDisplay, noRujukanPcare, instruction, "", "");
+    }
+
+    JsonNode finalisasi(SatuSehatRujukanIGDRanapDraft.Jenis jenis,
+            String registrationId, String patientId, String encounterId, String carePlanId,
+            String conditionId, String secondaryConditionId, String targetOrgId, String targetOrgName,
+            String approvalTaskId, String practitionerSpecialityCode, String practitionerSpecialityDisplay,
+            String noRujukanPcare, String instruction, String transport, String nomorAmbulans) throws Exception {
         require(patientId,"IHS pasien"); require(encounterId,"Encounter SATUSEHAT"); require(carePlanId,"CarePlan ID");
         if(jenis==SatuSehatRujukanIGDRanapDraft.Jenis.RANAP)require(conditionId,"Condition diagnosis utama");
         require(targetOrgId,"Organization tujuan final"); require(approvalTaskId,"Task approval tujuan final");
@@ -691,9 +878,36 @@ public final class SatuSehatRujukanIGDRanapApi {
             if(notEmpty(secondaryConditionId))reasons.addObject().put("reference","Condition/"+secondaryConditionId);
             ObjectNode si=sr.putArray("supportingInfo").addObject();si.put("display","Task Respon Kandidat Faskes Rujukan");si.put("reference","Task/"+approvalTaskId);
         }
-        sr.putArray("locationCode").add(codeable("http://terminology.hl7.org/CodeSystem/v3-RoleCode","HOSP","Hospital"));
+        ArrayNode locations = sr.putArray("locationCode");
+        locations.add(codeable("http://terminology.hl7.org/CodeSystem/v3-RoleCode","HOSP","Hospital"));
+        if (jenis == SatuSehatRujukanIGDRanapDraft.Jenis.IGD && notEmpty(transport)) {
+            ObjectNode moda = transportRujukanIgd(transport, nomorAmbulans);
+            locations.add(moda);
+        }
         if(notEmpty(instruction))sr.put("patientInstruction",instruction);
         return post("/ServiceRequest",sr);
+    }
+
+    private ObjectNode transportRujukanIgd(String transport, String nomorAmbulans) {
+        String code = transport.split("\\|", 2)[0];
+        String display;
+        switch (code) {
+            case "49122002": display = "Ambulance"; break;
+            case "1285128001": display = "Emergency and resuscitation ambulance"; break;
+            case "465341007": display = "Automobile ambulance"; break;
+            case "71783008": display = "Car"; break;
+            case "90748009": display = "Motorcycle"; break;
+            case "74964007": display = "Other"; break;
+            default: throw new IllegalArgumentException("Kode transportasi SATUSEHAT belum didukung.");
+        }
+        ObjectNode moda = codeable(SYS_SNOMED, code, display);
+        if (notEmpty(nomorAmbulans) && transportAmbulans(code)) moda.put("text", nomorAmbulans.trim());
+        return moda;
+    }
+
+    static boolean transportAmbulans(String transport) {
+        String code = transport.split("\\|", 2)[0];
+        return "49122002".equals(code) || "1285128001".equals(code) || "465341007".equals(code);
     }
 
     public JsonNode getServiceRequest(String id) throws Exception { require(id,"ServiceRequest ID"); return get("/ServiceRequest/"+enc(id)); }
@@ -762,6 +976,10 @@ public final class SatuSehatRujukanIGDRanapApi {
      * subject + encounter, lalu disaring lokal agar basedOn/performer sesuai rujukan ini.
      */
     public IncomingReferralDetail detailRujukanMasuk(String taskId) throws Exception {
+        return detailRujukanMasuk(taskId, true);
+    }
+
+    IncomingReferralDetail detailRujukanMasuk(String taskId, boolean cariRujukanFinal) throws Exception {
         require(taskId,"Task ID rujukan masuk");
         IncomingReferralDetail d=new IncomingReferralDetail();d.taskId=taskId.trim();
         d.task=get("/Task/"+enc(d.taskId));
@@ -810,6 +1028,7 @@ public final class SatuSehatRujukanIGDRanapApi {
             JsonNode c=getReferenceQuiet(ref,d,"Diagnosis/Condition");if(c!=null)d.conditions.add(c);
         }
 
+        if(!cariRujukanFinal)return d;
         String patientId=referenceId(patientRef,"Patient"),encounterId=referenceId(encounterRef,"Encounter");
         if(notEmpty(patientId)&&notEmpty(encounterId)){
             JsonNode search=get("/ServiceRequest?subject="+enc(patientId)+"&encounter="+enc(encounterId));

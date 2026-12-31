@@ -90,6 +90,7 @@ public final class DlgCariPerawatanRanap extends javax.swing.JDialog {
     private FileWriter fileWriter;
     private String iyem;
     private FileReader myObj;
+    private String cacheVisiteBpjs = "{\"tarifranap\":[]}";
     
     /** Creates new form DlgPenyakit
      * @param parent
@@ -1323,9 +1324,13 @@ private void ppPetugasActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIR
     public void tampil() { 
         try{   
             Valid.tabelKosong(tabMode);
-            file=new File("./cache/tarifranap.iyem");
-            file.createNewFile();
-            fileWriter = new FileWriter(file);
+            if(filterVisiteAktif()){
+                cacheVisiteBpjs = "{\"tarifranap\":[]}";
+            }else{
+                file=new File("./cache/tarifranap.iyem");
+                file.createNewFile();
+                fileWriter = new FileWriter(file);
+            }
             iyem="";
             if(aktifpcare.equals("yes")){
                 sql="select jns_perawatan_inap.kd_jenis_prw,jns_perawatan_inap.nm_perawatan,kategori_perawatan.nm_kategori,"+
@@ -1347,13 +1352,13 @@ private void ppPetugasActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIR
                    "where jns_perawatan_inap.status='1' and (jns_perawatan_inap.kd_bangsal=? or jns_perawatan_inap.kd_bangsal='-') order by jns_perawatan_inap.nm_perawatan");
             pscari4=koneksi.prepareStatement(sql+
                    "where jns_perawatan_inap.status='1' order by jns_perawatan_inap.nm_perawatan");
-            pscari5=koneksi.prepareStatement(sql+
+            pscari5=siapkanTarifKelas(sql+
                    "where jns_perawatan_inap.status='1' and (jns_perawatan_inap.kd_pj=? or jns_perawatan_inap.kd_pj='-') and (jns_perawatan_inap.kd_bangsal=? or jns_perawatan_inap.kd_bangsal='-') and (jns_perawatan_inap.kelas=? or jns_perawatan_inap.kelas='-') order by jns_perawatan_inap.nm_perawatan");
-            pscari6=koneksi.prepareStatement(sql+
+            pscari6=siapkanTarifKelas(sql+
                    "where jns_perawatan_inap.status='1' and (jns_perawatan_inap.kd_pj=? or jns_perawatan_inap.kd_pj='-') and (jns_perawatan_inap.kelas=? or jns_perawatan_inap.kelas='-') order by jns_perawatan_inap.nm_perawatan");
-            pscari7=koneksi.prepareStatement(sql+
+            pscari7=siapkanTarifKelas(sql+
                    "where jns_perawatan_inap.status='1' and (jns_perawatan_inap.kd_bangsal=? or jns_perawatan_inap.kd_bangsal='-') and (jns_perawatan_inap.kelas=? or jns_perawatan_inap.kelas='-') order by jns_perawatan_inap.nm_perawatan");
-            pscari8=koneksi.prepareStatement(sql+
+            pscari8=siapkanTarifKelas(sql+
                    "where jns_perawatan_inap.status='1' and (jns_perawatan_inap.kelas=? or jns_perawatan_inap.kelas='-') order by jns_perawatan_inap.nm_perawatan");
             try {
                 if(ruang_ranap.equals("Yes")&&cara_bayar_ranap.equals("Yes")&&kelas_ranap.equals("No")){
@@ -1389,7 +1394,7 @@ private void ppPetugasActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIR
                 switch (pilihtable) {
                     case "rawat_inap_dr":
                         while(rs.next()){
-                            if(rs.getDouble("total_byrdr")>0){
+                            if(rs.getDouble("total_byrdr")>0 && bolehVisite(rs.getString(2))){
                                 tabMode.addRow(new Object[] {
                                     false,rs.getString(1),rs.getString(2),rs.getString(3),
                                     rs.getDouble("total_byrdr"),rs.getDouble("material"),
@@ -1461,9 +1466,14 @@ private void ppPetugasActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIR
                     pscari8.close();
                 }
             }
-            fileWriter.write("{\"tarifranap\":["+iyem.substring(0,iyem.length()-1)+"]}");
-            fileWriter.flush();
-            fileWriter.close();
+            String json = "{\"tarifranap\":["+(iyem.isEmpty() ? "" : iyem.substring(0,iyem.length()-1))+"]}";
+            if(filterVisiteAktif()){
+                cacheVisiteBpjs = json;
+            }else{
+                fileWriter.write(json);
+                fileWriter.flush();
+                fileWriter.close();
+            }
             iyem=null;
         }catch(Exception e){
             System.out.println("Notifikasi : "+e);
@@ -1587,7 +1597,7 @@ private void ppPetugasActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIR
                 String namaTindakan = tbKamar.getValueAt(i, 2).toString().toLowerCase();
                 boolean containsRestrictedWord = namaTindakan.contains("echo") || namaTindakan.contains("usg doppler");
 
-                if (containsRestrictedWord && !adminBolehLihatRestricted) {
+                if (!bolehVisite(namaTindakan) || (containsRestrictedWord && !adminBolehLihatRestricted)) {
                     continue;
                 }
                 jml++;
@@ -1625,7 +1635,7 @@ private void ppPetugasActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIR
                 String namaTindakan = tbKamar.getValueAt(i, 2).toString().toLowerCase();
                 boolean containsRestrictedWord = namaTindakan.contains("echo") || namaTindakan.contains("usg doppler");
 
-                if (containsRestrictedWord && !adminBolehLihatRestricted) {
+                if (!bolehVisite(namaTindakan) || (containsRestrictedWord && !adminBolehLihatRestricted)) {
                     continue;
                 }
 
@@ -1654,7 +1664,7 @@ private void ppPetugasActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIR
             });
         }
 
-        String jsonTarif = new String(
+        String jsonTarif = filterVisiteAktif() ? cacheVisiteBpjs : new String(
             java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("./cache/tarifranap.iyem")),
             java.nio.charset.StandardCharsets.UTF_8
         );
@@ -1684,7 +1694,7 @@ private void ppPetugasActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIR
                 boolean cocokKategori = kategoriCari.equals("")
                         || kategoriPerawatan.contains(kategoriCari);
 
-                if (cocokCari && cocokKategori &&
+                if (bolehVisite(namaPerawatan) && cocokCari && cocokKategori &&
                         (!containsRestrictedWord || adminBolehLihatRestricted)) {
 
                     tabMode.addRow(new Object[]{
@@ -1723,7 +1733,30 @@ private void ppPetugasActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIR
         BtnTambah.setEnabled(akses.gettarif_ranap());
     }
     
+    private FilterVisiteBpjs filterVisiteBpjs = FilterVisiteBpjs.nonaktif();
+
+    public void aktifkanFilterVisiteBpjs() {
+        filterVisiteBpjs = FilterVisiteBpjs.ambil(koneksi,TNoRw.getText(),kd_pj);
+        if(filterVisiteBpjs.aktif() && !filterVisiteBpjs.hakValid()){
+            JOptionPane.showMessageDialog(this,"Hak kelas BPJS pada SEP rawat inap belum tersedia atau tidak konsisten. Tindakan dengan penanda kelas (angka, Romawi, Kls, VIP/VVIP) disembunyikan sementara.");
+        }
+    }
+
+    private boolean filterVisiteAktif(){
+        return "rawat_inap_dr".equals(pilihtable) && filterVisiteBpjs.aktif();
+    }
+
+    private boolean bolehVisite(String nama){
+        return !filterVisiteAktif() || filterVisiteBpjs.boleh(nama);
+    }
+
+    private PreparedStatement siapkanTarifKelas(String sql) throws java.sql.SQLException {
+        return koneksi.prepareStatement(filterVisiteAktif() ? filterVisiteBpjs.perluasFilterKelas(sql) : sql);
+    }
+
     public void setNoRm(String norwt,String pilihtable,Date tanggal,String jam,String menit,String detik,boolean status,String pasien) {
+        filterVisiteBpjs = FilterVisiteBpjs.nonaktif();
+        cacheVisiteBpjs = "{\"tarifranap\":[]}";
         aktifpcare="no";
         for(i=0;i<tbKamar.getRowCount();i++){ 
             tbKamar.setValueAt(false,i,0);

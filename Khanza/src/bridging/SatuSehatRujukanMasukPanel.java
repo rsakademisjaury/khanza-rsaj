@@ -217,6 +217,7 @@ public final class SatuSehatRujukanMasukPanel extends JPanel {
         JPanel task=copyLine("Task ·",null,new CardText(row.id,"task",row.id,new Font("Segoe UI",Font.PLAIN,11),MUTED));bottom.add(task,BorderLayout.CENTER);
         JPanel actions=new JPanel(new FlowLayout(FlowLayout.RIGHT,5,0));actions.setOpaque(false);
         if(row.pending()){
+            if(pendingIgd(row))actions.add(cardButton("Data Klinis","eye",Color.WHITE,BLUE,row.id,()->selectReferral(findRow(row.id))));
             actions.add(cardButton("Terima","check",BLUE,Color.WHITE,row.id,()->respond(row.id,true)));actions.add(cardButton("Tolak","reject",Color.WHITE,RED,row.id,()->respond(row.id,false)));
         }else if(row.accepted())actions.add(cardButton("Lihat Detail","eye",Color.WHITE,BLUE,row.id,()->selectReferral(findRow(row.id))));
         else actions.add(label("rejected".equals(row.decision)?"Rujukan ditutup":decisionLabel(row),SMALL,MUTED));
@@ -255,8 +256,11 @@ public final class SatuSehatRujukanMasukPanel extends JPanel {
     private void cancelDetail(){detailGeneration++;if(detailWorker!=null){detailWorker.cancel(true);detailWorker=null;}}
     private void selectReferral(SatuSehatRujukanMasukService.Row row){
         if(busy||disposed)return;if(row==null){showCards();return;}cancelDetail();currentDetail=null;selectedTaskId=row.id;
-        showPreview(row,row.pending()?"Rujukan menunggu keputusan penerima.":row.accepted()?"Memuat detail rujukan...":"Keputusan rujukan tercatat pada status di atas.");if(row.accepted())loadDetail(row.id);
+        showPreview(row,row.pending()?"Rujukan menunggu keputusan penerima.":row.accepted()?"Memuat detail rujukan...":"Keputusan rujukan tercatat pada status di atas.");
+        if(row.accepted()||pendingIgd(row))loadDetail(row.id);
     }
+
+    private static boolean pendingIgd(SatuSehatRujukanMasukService.Row row){return row!=null&&row.pending()&&"IGD".equals(row.kind);}
 
     private JButton detailButton(String text,String icon,Color background,Color foreground,Runnable action){
         JButton item=button(text,background,foreground);item.setIcon(new LineIcon(icon,foreground,15));item.setEnabled(!busy);item.addActionListener(e->action.run());detailButtons.add(item);return item;
@@ -279,6 +283,11 @@ public final class SatuSehatRujukanMasukPanel extends JPanel {
         JPanel actions=new JPanel(new FlowLayout(FlowLayout.RIGHT,8,0));actions.setOpaque(false);
         actions.add(detailButton("Kembali ke Kartu","back",Color.WHITE,BLUE,()->showCards()));
         if(row.pending()){
+            if(pendingIgd(row)){
+                JButton retry=detailButton("Muat Ulang Data Klinis","reload",Color.WHITE,BLUE,()->loadDetail(row.id));
+                retry.setEnabled(detailWorker==null&&!busy);
+                actions.add(retry);
+            }
             actions.add(detailButton("Terima Rujukan","check",BLUE,Color.WHITE,()->respond(row.id,true)));
             actions.add(detailButton("Tolak","reject",Color.WHITE,RED,()->respond(row.id,false)));
         }else if(row.accepted()){
@@ -313,18 +322,23 @@ public final class SatuSehatRujukanMasukPanel extends JPanel {
     private SatuSehatRujukanMasukService.Row findRow(String id){for(SatuSehatRujukanMasukService.Row row:rows)if(row.id.equals(id))return row;return null;}
     private void loadDetail(final String taskId){
         if(busy||disposed||!taskId.equals(selectedTaskId))return;
-        SatuSehatRujukanMasukService.Row row=findRow(taskId);if(row==null||!row.accepted())return;
+        SatuSehatRujukanMasukService.Row row=findRow(taskId);
+        final boolean kajiIgd=pendingIgd(row);
+        if(row==null||(!row.accepted()&&!kajiIgd))return;
         cancelDetail();currentDetail=null;final long run=detailGeneration;
         final SatuSehatRujukanIGDRanapApi detailApi=SatuSehatRujukanIGDRanapApi.untukRujukanMasuk();
         detailWorker=new SwingWorker<SatuSehatRujukanIGDRanapApi.IncomingReferralDetail,Void>(){
             @Override protected SatuSehatRujukanIGDRanapApi.IncomingReferralDetail doInBackground()throws Exception{
-                SatuSehatRujukanIGDRanapApi.IncomingReferralDetail detail=detailApi.detailRujukanMasuk(taskId);
-                if(!"accepted".equals(SatuSehatRujukanIGDRanapApi.parseDecision(detail.task)))throw new java.io.IOException("Rujukan belum diterima atau statusnya berubah. Perbarui daftar.");return detail;
+                SatuSehatRujukanIGDRanapApi.IncomingReferralDetail detail=detailApi.detailRujukanMasuk(taskId,!kajiIgd);
+                boolean sesuai=kajiIgd?SatuSehatRujukanIGDRanapApi.incomingPending(detail.task)
+                        :"accepted".equals(SatuSehatRujukanIGDRanapApi.parseDecision(detail.task));
+                if(!sesuai)throw new java.io.IOException("Status rujukan berubah. Perbarui daftar.");
+                return detail;
             }
             @Override protected void done(){
                 if(disposed||run!=detailGeneration||!taskId.equals(selectedTaskId))return;
                 detailWorker=null;apiClient=detailApi;SatuSehatRujukanMasukService.Row selected=findRow(taskId);
-                if(selected==null||!selected.accepted()){selectReferral(selected);return;}
+                if(selected==null||(kajiIgd?!pendingIgd(selected):!selected.accepted())){selectReferral(selected);return;}
                 try{currentDetail=get();status.setText("Detail rujukan dimuat.");showIncomingDetail(currentDetail);}
                 catch(Exception ex){currentDetail=null;status.setText("Detail belum dapat dimuat.");showPreview(selected,"Detail belum dapat dimuat. Gunakan Muat Ulang Detail atau periksa Respon API.");failure(ex);}
             }
@@ -346,12 +360,22 @@ public final class SatuSehatRujukanMasukPanel extends JPanel {
             @Override protected void paintContentBorder(Graphics g,int placement,int selected){}
         });
         tabs.addTab("Ringkasan",scroll(incomingSummaryPanel(detail)));tabs.addTab("Data Klinis",scroll(incomingClinicalPanel(detail)));tabs.addTab("CarePlan",scroll(incomingCarePlanPanel(detail)));tabs.addTab("Resource FHIR",incomingResourcePanel(detail));tabs.addTab("JSON",incomingJsonPanel(detail));detailHost.add(tabs,BorderLayout.CENTER);
-        JPanel bottom=new JPanel(new BorderLayout(8,10));bottom.setOpaque(false);registrationStatus=readOnly(2);registrationStatus.setColumns(40);registrationStatus.setText("Mencocokkan data pasien...");bottom.add(registrationStatus,BorderLayout.NORTH);
+        JPanel bottom=new JPanel(new BorderLayout(8,10));bottom.setOpaque(false);
         JPanel actions=new JPanel(new FlowLayout(FlowLayout.RIGHT,8,0));actions.setOpaque(false);
         actions.add(detailButton("Kembali ke Kartu","back",Color.WHITE,BLUE,()->showCards()));
         actions.add(detailButton("Muat Ulang","reload",Color.WHITE,BLUE,()->loadDetail(detail.taskId)));
-        register=detailButton("Daftarkan Pasien","plus",BLUE,Color.WHITE,()->registerPatient(detail));register.setEnabled(!busy&&SatuSehatRujukanMasukPasien.allowed());actions.add(register);
-        bottom.add(actions,BorderLayout.SOUTH);detailHost.add(bottom,BorderLayout.SOUTH);refreshPreview();checkRegistration(detail);
+        if(pendingIgd(row)){
+            tabs.setSelectedIndex(1);
+            actions.add(detailButton("Terima Rujukan","check",BLUE,Color.WHITE,()->respond(detail.taskId,true)));
+            actions.add(detailButton("Tolak","reject",Color.WHITE,RED,()->respond(detail.taskId,false)));
+        }else{
+            registrationStatus=readOnly(2);registrationStatus.setColumns(40);registrationStatus.setText("Mencocokkan data pasien...");
+            bottom.add(registrationStatus,BorderLayout.NORTH);
+            register=detailButton("Daftarkan Pasien","plus",BLUE,Color.WHITE,()->registerPatient(detail));
+            register.setEnabled(!busy&&SatuSehatRujukanMasukPasien.allowed());actions.add(register);
+        }
+        bottom.add(actions,BorderLayout.SOUTH);detailHost.add(bottom,BorderLayout.SOUTH);refreshPreview();
+        if(row!=null&&row.accepted())checkRegistration(detail);
     }
 
     private void checkRegistration(final SatuSehatRujukanIGDRanapApi.IncomingReferralDetail detail){
@@ -436,7 +460,50 @@ public final class SatuSehatRujukanMasukPanel extends JPanel {
         String reason=incomingCarePlanReason(d.carePlan);String specialty=incomingCarePlanSpeciality(d.carePlan);String author=incomingResourceName(d.authorPractitioner,referenceDisplayText(d.carePlan==null?null:d.carePlan.path("author")));
         String priority=jsonText(d.serviceRequest==null?null:d.serviceRequest.path("priority"),"—"),occ=jsonText(d.serviceRequest==null?null:d.serviceRequest.path("occurrenceDateTime"),"—"),instruction=jsonText(d.serviceRequest==null?null:d.serviceRequest.path("patientInstruction"),"—"),performerType=incomingCoding(d.serviceRequest==null?null:d.serviceRequest.path("performerType"));
         p.add(detailCard("Data klinis rujukan",new String[][]{{"Diagnosis / Condition",dx.toString()},{"Alasan / kebutuhan rujukan",or(reason,"—")},{"Clinical Speciality",or(specialty,"—")},{"Dokter / author CarePlan",author},{"Jenis tenaga pelaksana",or(performerType,"—")},{"Prioritas ServiceRequest",priority},{"Waktu pelayanan / rujukan",occ},{"Instruksi pasien",instruction}}));
+        List<String[]> pemeriksaan=incomingIgdObservations(d);
+        if(!pemeriksaan.isEmpty()){
+            p.add(Box.createVerticalStrut(12));
+            p.add(detailCard("Hasil pemeriksaan pendukung",pemeriksaan.toArray(new String[0][])));
+        }
         if(!d.warnings.isEmpty()){p.add(Box.createVerticalStrut(12));p.add(detailCard("Catatan penelusuran",new String[][]{{"Catatan",joinLines(d.warnings)}}));}return p;
+    }
+
+    static List<String[]> incomingIgdObservations(SatuSehatRujukanIGDRanapApi.IncomingReferralDetail d){
+        List<String[]> rows=new ArrayList<>();
+        if(d.carePlan==null||d.patient==null||d.encounter==null)return rows;
+        boolean igd=false;
+        for(JsonNode kategori:d.carePlan.path("category"))for(JsonNode coding:kategori.path("coding")){
+            if(SatuSehatRujukanIGDRanapApi.SYS_KEMKES.equals(coding.path("system").asText())
+                    &&"TK000068".equals(coding.path("code").asText()))igd=true;
+        }
+        if(!igd)return rows;
+        String pasien=d.patient.path("id").asText(),kunjungan=d.encounter.path("id").asText();
+        java.util.Set<String> tampil=new java.util.HashSet<>();
+        for(SatuSehatRujukanIGDRanapApi.IncomingReferencedResource data:d.references){
+            JsonNode observation=data.resource;
+            if(observation==null||!"SupportingInfo CarePlan".equals(data.role)
+                    ||!SatuSehatRujukanIGDRanapApi.observationKunjungan(observation,pasien,kunjungan)
+                    ||!tampil.add(data.reference))continue;
+            String hasil=incomingObservationValue(observation);
+            for(JsonNode komponen:observation.path("component")){
+                String nilai=incomingObservationValue(komponen);
+                if(!nilai.isEmpty())hasil=joinNonEmpty("\n",hasil,joinNonEmpty(" · ",incomingCoding(komponen.path("code")),nilai));
+            }
+            if(hasil.isEmpty())continue;
+            String waktu=observation.path("effectiveDateTime").asText();
+            Instant terukur=parseSentTime(waktu);
+            if(!NO_SENT_TIME.equals(terukur))waktu=formatSentTime(terukur)+" WITA";
+            rows.add(new String[]{or(incomingCoding(observation.path("code")),"Pemeriksaan"),joinNonEmpty("\n",hasil,waktu)});
+        }
+        return rows;
+    }
+
+    private static String incomingObservationValue(JsonNode node){
+        JsonNode quantity=node.path("valueQuantity");
+        String nilai=quantity.path("value").asText();
+        if(!nilai.isEmpty())return joinNonEmpty(" ",quantity.path("comparator").asText(),nilai,
+                or(quantity.path("unit").asText(),quantity.path("code").asText()));
+        return joinNonEmpty(" · ",incomingCoding(node.path("valueCodeableConcept")),node.path("valueString").asText(),node.path("valueInteger").asText());
     }
 
     /**
