@@ -663,9 +663,15 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         criteriaCard=createCriteriaCard();
         criteriaCard.setMaximumSize(new Dimension(Integer.MAX_VALUE,Integer.MAX_VALUE));
         all.add(criteriaCard);
-        kartuKriteriaIgd = card("Kriteria Kegawatdaruratan SATUSEHAT", null);
+        kartuKriteriaIgd = card(null, null);
         kartuKriteriaIgd.setName("kartu_kriteria_igd");
-        kartuKriteriaIgd.add(label("Jawab Ya atau Tidak untuk setiap kriteria, lalu pilih Cari Faskes.", SMALL, MUTED));
+        JLabel judulKriteriaIgd = label("Kriteria Kegawatdaruratan SATUSEHAT", STRONG, INK);
+        judulKriteriaIgd.setMaximumSize(new Dimension(Integer.MAX_VALUE, judulKriteriaIgd.getPreferredSize().height));
+        kartuKriteriaIgd.add(judulKriteriaIgd);
+        kartuKriteriaIgd.add(Box.createVerticalStrut(7));
+        JLabel petunjukKriteriaIgd = label("Pilih satu jawaban untuk setiap kriteria, lalu pilih Cari Faskes.", SMALL, MUTED);
+        petunjukKriteriaIgd.setMaximumSize(new Dimension(Integer.MAX_VALUE, petunjukKriteriaIgd.getPreferredSize().height));
+        kartuKriteriaIgd.add(petunjukKriteriaIgd);
         kartuKriteriaIgd.add(Box.createVerticalStrut(6));
         kartuKriteriaIgd.add(taskKriteriaIgd);
         kartuKriteriaIgd.add(Box.createVerticalStrut(8));
@@ -1726,6 +1732,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private void tampilkanBarisKriteriaIgd() {
         barisKriteriaIgd.removeAll();
         jawabanIgd.clear();
+        int nomor = 0;
         for (int i = 0; i < criteriaModel.getRowCount(); i++) {
             if (isAreaCriterionForRow(i)) continue;
             final int row = i;
@@ -1738,38 +1745,65 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
             baris.setAlignmentX(0);
             baris.setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createMatteBorder(0, 0, 1, 0, LINE),
-                    BorderFactory.createEmptyBorder(6, 0, 6, 0)));
+                    BorderFactory.createEmptyBorder(9, 0, 9, 0)));
+            boolean informasi = "display".equalsIgnoreCase(tipe);
+            JLabel tanda = pill(informasi ? "" : Integer.toString(++nomor), LIGHT, BLUE);
+            tanda.setName("nomor_kriteria_igd_" + id);
+            tanda.setBorder(BorderFactory.createEmptyBorder());
+            tanda.setPreferredSize(new Dimension(28, 25));
+            tanda.setHorizontalAlignment(SwingConstants.CENTER);
+            tanda.setVisible(!informasi);
+            JPanel kolomNomor = new JPanel(new BorderLayout());
+            kolomNomor.setOpaque(false);
+            kolomNomor.setPreferredSize(new Dimension(28, 25));
+            kolomNomor.add(tanda, BorderLayout.NORTH);
+            baris.add(kolomNomor, BorderLayout.WEST);
+
+            JPanel isi = vertical();
             JTextArea label = readOnly(1);
+            label.setName("teks_kriteria_igd_" + id);
+            label.setFont(BODY);
+            label.setForeground(INK);
             label.setFocusable(false);
             if (label.getCaret() instanceof javax.swing.text.DefaultCaret) {
                 ((javax.swing.text.DefaultCaret) label.getCaret()).setUpdatePolicy(javax.swing.text.DefaultCaret.NEVER_UPDATE);
             }
             label.setText(pertanyaan);
-            baris.add(label, BorderLayout.CENTER);
+            isi.add(label);
             if ("boolean".equalsIgnoreCase(tipe)) {
-                JPanel pilihan = new JPanel(new GridLayout(1, 2, 8, 0));
-                pilihan.setOpaque(false);
+                JPanel pilihan = flow();
+                String pertanyaanNormal = pertanyaan.toLowerCase(Locale.ROOT).replaceAll("[^a-z]+", " ").trim();
+                boolean tindakanSegera = "memerlukan tindakan segera".equals(pertanyaanNormal)
+                        || "tindakan segera".equals(pertanyaanNormal);
                 ButtonGroup group = new ButtonGroup();
                 for (String nilai : new String[]{"Ya", "Tidak"}) {
-                    JRadioButton radio = new JRadioButton(nilai);
+                    boolean positif = "Ya".equals(nilai);
+                    String teks = tindakanSegera ? (positif ? "Diperlukan" : "Tidak diperlukan")
+                            : (positif ? "Ditemukan" : "Tidak ditemukan");
+                    JRadioButton radio = new KapsulKriteriaIgd(teks, positif);
                     radio.setName("kriteria_igd_" + id + "_" + nilai.toLowerCase(Locale.ROOT));
-                    radio.setFont(BODY);
-                    radio.setOpaque(false);
                     radio.getAccessibleContext().setAccessibleDescription(pertanyaan);
                     group.add(radio);
                     radio.setSelected(nilai.equals(normalizeBooleanAnswer(jawaban)));
                     radio.addActionListener(e -> criteriaModel.setValueAt(nilai, row, 3));
                     jawabanIgd.add(radio);
+                    if (!positif) pilihan.add(Box.createHorizontalStrut(8));
                     pilihan.add(radio);
                 }
-                baris.add(pilihan, BorderLayout.EAST);
-            } else if (!"display".equalsIgnoreCase(tipe)) {
+                pilihan.setMaximumSize(new Dimension(Integer.MAX_VALUE, pilihan.getPreferredSize().height));
+                isi.add(Box.createVerticalStrut(5));
+                isi.add(pilihan);
+            } else if (!informasi) {
                 JTextField nilai = new JTextField(jawaban, 16);
                 nilai.getAccessibleContext().setAccessibleName(pertanyaan);
                 nilai.getDocument().addDocumentListener(listener(() -> criteriaModel.setValueAt(nilai.getText(), row, 3)));
                 jawabanIgd.add(nilai);
-                baris.add(nilai, BorderLayout.EAST);
+                JPanel jawabanTeks = flow();
+                jawabanTeks.add(nilai);
+                isi.add(Box.createVerticalStrut(5));
+                isi.add(jawabanTeks);
             }
+            baris.add(isi, BorderLayout.CENTER);
             barisKriteriaIgd.add(baris);
         }
         if (barisKriteriaIgd.getComponentCount() == 0) {
@@ -2752,6 +2786,65 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private static final class RoundPanel extends JPanel {
         final Color fill,stroke;final int radius;RoundPanel(Color fill,Color stroke,int radius){this.fill=fill;this.stroke=stroke;this.radius=radius;setOpaque(false);}
         @Override protected void paintComponent(Graphics g){Graphics2D p=(Graphics2D)g.create();p.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);p.setColor(fill);p.fillRoundRect(0,0,getWidth()-1,getHeight()-1,radius,radius);p.setColor(stroke);p.drawRoundRect(0,0,getWidth()-1,getHeight()-1,radius,radius);p.dispose();super.paintComponent(g);}
+    }
+    private static final class KapsulKriteriaIgd extends JRadioButton {
+        private static final Color WARNA_NEGATIF = new Color(56, 79, 99);
+        private static final Color LATAR_NEGATIF = new Color(235, 241, 246);
+        private final Color aksen;
+        private final Color latarTerpilih;
+
+        KapsulKriteriaIgd(String teks, boolean positif) {
+            super(teks);
+            aksen = positif ? new Color(20, 89, 139) : WARNA_NEGATIF;
+            latarTerpilih = positif ? LIGHT : LATAR_NEGATIF;
+            setUI(new javax.swing.plaf.basic.BasicRadioButtonUI());
+            setFont(BODY);
+            setOpaque(false);
+            setContentAreaFilled(false);
+            setFocusPainted(false);
+            setRolloverEnabled(true);
+            setBorder(BorderFactory.createEmptyBorder(7, 10, 7, 11));
+            setIconTextGap(7);
+            Icon indikator = new Icon() {
+                @Override public int getIconWidth() { return 14; }
+                @Override public int getIconHeight() { return 14; }
+                @Override public void paintIcon(Component c, Graphics g, int x, int y) {
+                    Graphics2D p = (Graphics2D) g.create();
+                    p.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    p.setColor(isSelected() && isEnabled() ? aksen : MUTED);
+                    p.drawOval(x + 1, y + 1, 11, 11);
+                    if (isSelected()) p.fillOval(x + 4, y + 4, 6, 6);
+                    p.dispose();
+                }
+            };
+            setIcon(indikator);
+            setDisabledIcon(indikator);
+            setDisabledSelectedIcon(indikator);
+            addItemListener(e -> perbaruiWarnaTeks());
+            addPropertyChangeListener("enabled", e -> perbaruiWarnaTeks());
+            perbaruiWarnaTeks();
+        }
+
+        private void perbaruiWarnaTeks() {
+            setForeground(!isEnabled() ? MUTED : isSelected() ? aksen : INK);
+        }
+
+        @Override protected void paintComponent(Graphics g) {
+            Graphics2D p = (Graphics2D) g.create();
+            p.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int w = getWidth() - 1, h = getHeight() - 1;
+            p.setColor(!isEnabled() ? INPUT_DISABLED : isSelected() ? latarTerpilih
+                    : getModel().isRollover() ? BG : Color.WHITE);
+            p.fillRoundRect(0, 0, w, h, h, h);
+            p.setColor(isEnabled() && isSelected() ? aksen : LINE);
+            p.drawRoundRect(0, 0, w, h, h, h);
+            if (isFocusOwner()) {
+                p.setColor(BLUE);
+                p.drawRoundRect(2, 2, w - 4, h - 4, h - 4, h - 4);
+            }
+            p.dispose();
+            super.paintComponent(g);
+        }
     }
     /** Background and rounded edge belong to the container, including multiline fields. */
     private static final class InputFrame extends JPanel {
