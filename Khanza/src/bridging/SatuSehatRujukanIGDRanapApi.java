@@ -301,8 +301,11 @@ public final class SatuSehatRujukanIGDRanapApi {
         // Collection 30-06-2026 menempatkan Kelompok Layanan sebagai input Task kandidat.
         // System terminologi bersifat tetap; kode/display tetap harus dipilih sesuai layanan kasus.
         String sgSystem = notEmpty(serviceGroupSystem) ? serviceGroupSystem.trim() : SYS_KEMKES;
-        require(serviceGroupCode, "Kode Kelompok Layanan");
-        require(serviceGroupDisplay, "Nama Kelompok Layanan");
+        boolean rawatInap = jenis == SatuSehatRujukanIGDRanapDraft.Jenis.RANAP;
+        if (rawatInap) {
+            require(serviceGroupCode, "Kode Kelompok Layanan");
+            require(serviceGroupDisplay, "Nama Kelompok Layanan");
+        }
 
         // Collection koordinasi juga membangkitkan Registration_ID baru untuk Task kandidat.
         // Resource FHIR tetap dilacak dari Task.id yang dikembalikan SATUSEHAT.
@@ -320,18 +323,13 @@ public final class SatuSehatRujukanIGDRanapApi {
         input.add(inputCoding(SYS_SNOMED, "119270007", "Management procedure", SYS_SNOMED,
                 jenis == SatuSehatRujukanIGDRanapDraft.Jenis.RANAP ? RANAP_CARE_CODE : IGD_CARE_CODE,
                 jenis == SatuSehatRujukanIGDRanapDraft.Jenis.RANAP ? "Inpatient care management" : "Emergency treatment management"));
-        // Urutan input mengikuti collection 30-06-2026: Rawat Inap menempatkan
-        // Kelompok Layanan sebelum diagnosis utama, sedangkan Rawat Darurat
-        // menempatkan diagnosis utama sebelum Kelompok Layanan.
-        if (jenis == SatuSehatRujukanIGDRanapDraft.Jenis.RANAP) {
-            input.add(inputCoding(SYS_KEMKES, "TK000562", "Kelompok Layanan",
-                    sgSystem, serviceGroupCode, serviceGroupDisplay));
-            input.add(inputCoding(SYS_KEMKES, "primary-diagnosis", "Primary Diagnosis", SYS_ICD10, diagnosisCode, diagnosisDisplay));
-        } else {
-            input.add(inputCoding(SYS_KEMKES, "primary-diagnosis", "Primary Diagnosis", SYS_ICD10, diagnosisCode, diagnosisDisplay));
-            input.add(inputCoding(SYS_KEMKES, "TK000562", "Kelompok Layanan",
-                    sgSystem, serviceGroupCode, serviceGroupDisplay));
-        }
+        if (rawatInap) input.add(inputCoding(SYS_KEMKES, "TK000562", "Kelompok Layanan",
+                sgSystem, serviceGroupCode, serviceGroupDisplay));
+        input.add(inputCoding(SYS_KEMKES, "primary-diagnosis", "Primary Diagnosis", SYS_ICD10, diagnosisCode, diagnosisDisplay));
+        // IGD otomatis menyertakan hasil mapping yang tersedia untuk kompatibilitas playbook.
+        if (!rawatInap && notEmpty(serviceGroupCode) && notEmpty(serviceGroupDisplay)
+                && !"TK000562".equalsIgnoreCase(serviceGroupCode))
+            input.add(inputCoding(SYS_KEMKES, "TK000562", "Kelompok Layanan", sgSystem, serviceGroupCode, serviceGroupDisplay));
         if (notEmpty(secondaryDiagnosisCode)) {
             input.add(inputCoding(SYS_KEMKES, "secondary-diagnosis", "Secondary diagnosis",
                     SYS_ICD10, secondaryDiagnosisCode, secondaryDiagnosisDisplay));
@@ -687,27 +685,70 @@ public final class SatuSehatRujukanIGDRanapApi {
         require(organization, "Organization faskes");
         String path = "/Location?organization=" + enc(organization);
         java.util.Set<String> visited = new java.util.HashSet<>();
-        java.awt.geom.Point2D.Double posisi = null;
+        java.util.Set<java.awt.geom.Point2D.Double> semua = new java.util.LinkedHashSet<>();
+        java.util.Set<java.awt.geom.Point2D.Double> situs = new java.util.LinkedHashSet<>();
+        java.util.Set<java.awt.geom.Point2D.Double> bangunan = new java.util.LinkedHashSet<>();
         while (!path.isEmpty() && visited.size() < 3 && visited.add(path)) {
             JsonNode page = get(path);
             if (!"Bundle".equals(page.path("resourceType").asText()))
                 throw new IOException("Respons pencarian Location bukan Bundle.");
             for (JsonNode entry : page.path("entry")) {
                 JsonNode location = entry.path("resource");
+                String status = location.path("status").asText();
                 if (!"Location".equals(location.path("resourceType").asText())
-                        || !"active".equals(location.path("status").asText())
+                        || (!status.isEmpty() && !"active".equals(status))
+                        || "kind".equals(location.path("mode").asText())
                         || !organization.equals(referenceId(referenceText(location.path("managingOrganization")), "Organization"))) continue;
                 JsonNode point = location.path("position");
-                double lon = point.path("longitude").asDouble(Double.NaN);
-                double lat = point.path("latitude").asDouble(Double.NaN);
-                if (!(Math.abs(lon) <= 180 && Math.abs(lat) <= 90) || (lon == 0 && lat == 0)) continue;
-                java.awt.geom.Point2D.Double cocok = new java.awt.geom.Point2D.Double(lon, lat);
-                if (posisi != null && !posisi.equals(cocok)) return null;
-                posisi = cocok;
+                java.awt.geom.Point2D.Double cocok = SatuSehatRujukanIgdRute.titik(
+                        point.path("longitude").asDouble(Double.NaN), point.path("latitude").asDouble(Double.NaN));
+                if (cocok == null) continue;
+                semua.add(cocok);
+                for (JsonNode code : location.path("physicalType").path("coding")) {
+                    if (!"http://terminology.hl7.org/CodeSystem/location-physical-type".equals(code.path("system").asText())) continue;
+                    if ("si".equals(code.path("code").asText())) situs.add(cocok);
+                    if ("bu".equals(code.path("code").asText())) bangunan.add(cocok);
+                }
             }
             path = halamanBerikutnya(page, path);
         }
-        return path.isEmpty() ? posisi : null;
+        if (!path.isEmpty()) return null;
+        java.util.Set<java.awt.geom.Point2D.Double> prioritas = !situs.isEmpty() ? situs : !bangunan.isEmpty() ? bangunan : semua;
+        return prioritas.size() == 1 ? prioritas.iterator().next() : null;
+    }
+
+    java.awt.geom.Point2D.Double posisiKandidatIgd(String organization) throws Exception {
+        java.awt.geom.Point2D.Double master = SatuSehatRujukanIgdRute.posisiMaster(organization);
+        if (master != null) return master;
+        Exception kendala = null;
+        try {
+            java.awt.geom.Point2D.Double lokasi = posisiFaskes(organization);
+            if (lokasi != null) return lokasi;
+        } catch (Exception ex) {
+            if (ex instanceof InterruptedException || Thread.currentThread().isInterrupted()) throw ex;
+            kendala = ex;
+        }
+        JsonNode org;
+        try {
+            org = get("/Organization/" + enc(organization));
+        } catch (Exception ex) {
+            if (kendala != null) ex.addSuppressed(kendala);
+            throw ex;
+        }
+        if (!"Organization".equals(org.path("resourceType").asText()) || !organization.equals(org.path("id").asText())
+                || (org.path("active").isBoolean() && !org.path("active").asBoolean())) return null;
+        java.util.Set<java.awt.geom.Point2D.Double> cocok = new java.util.LinkedHashSet<>();
+        for (JsonNode alamat : org.path("address")) for (JsonNode ext : alamat.path("extension")) {
+            if (!"http://hl7.org/fhir/StructureDefinition/geolocation".equals(ext.path("url").asText())) continue;
+            double lon = Double.NaN, lat = Double.NaN;
+            for (JsonNode component : ext.path("extension")) {
+                if ("longitude".equals(component.path("url").asText())) lon = component.path("valueDecimal").asDouble(Double.NaN);
+                if ("latitude".equals(component.path("url").asText())) lat = component.path("valueDecimal").asDouble(Double.NaN);
+            }
+            java.awt.geom.Point2D.Double p = SatuSehatRujukanIgdRute.titik(lon,lat);
+            if (p != null) cocok.add(p);
+        }
+        return cocok.size() == 1 ? cocok.iterator().next() : null;
     }
 
     private List<String> verifikasiTtvIgd(String patientId, String encounterId, List<String> ids) throws Exception {

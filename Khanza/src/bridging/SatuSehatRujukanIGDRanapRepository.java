@@ -40,6 +40,7 @@ public final class SatuSehatRujukanIGDRanapRepository {
         String clinicCode = "", province = "", city = "", district = "", village = "";
         String anamnesis = "", examination = "", gcs = "", consciousnessLevel = "";
         String painScore = "", ews = "", ewsMeasuredAt = "";
+        PetugasIgd petugasIgd;
         public final List<String> sepNumbers = new ArrayList<String>(), warnings = new ArrayList<String>();
         public SatuSehatRujukanIGDRanapDraft draft;
         public boolean draftAvailable = true;
@@ -79,6 +80,29 @@ public final class SatuSehatRujukanIGDRanapRepository {
             }
         }
         return hasil;
+    }
+
+    static final class PetugasIgd {
+        final String nama, nik, kontak;
+        PetugasIgd(String nama, String nik, String kontak) {
+            this.nama = safe(nama);
+            this.nik = safe(nik);
+            this.kontak = safe(kontak);
+        }
+    }
+
+    PetugasIgd petugasLoginIgd(String kode, String namaLogin) throws Exception {
+        if (safe(kode).isEmpty()) return new PetugasIgd("", "", "");
+        Connection c = connection();
+        synchronized (c) {
+            try (PreparedStatement p = prepare(c, "SELECT nama,no_ktp,telepon_wa FROM pegawai WHERE nik=?")) {
+                p.setString(1, kode);
+                try (ResultSet r = p.executeQuery()) {
+                    if (r.next()) return new PetugasIgd(r.getString("nama"), r.getString("no_ktp"), r.getString("telepon_wa"));
+                }
+            }
+        }
+        return new PetugasIgd(namaLogin, "", "");
     }
 
     boolean adaRegistrasiRawatInap(String noRawat) throws Exception {

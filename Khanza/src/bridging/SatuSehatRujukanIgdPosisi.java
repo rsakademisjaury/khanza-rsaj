@@ -36,6 +36,7 @@ final class SatuSehatRujukanIgdPosisi extends JComponent {
     private Map<String, String> nama = Collections.emptyMap();
     private Point2D.Double asal;
     private String dipilih = "";
+    private SatuSehatRujukanIgdRute rute;
     private double tengahX, tengahY;
     private int zoom = 12;
     private Point awalDrag;
@@ -125,6 +126,7 @@ final class SatuSehatRujukanIgdPosisi extends JComponent {
     }
 
     void pilih(String id, boolean bisaPilih) {
+        if (!dipilih.equals(id)) rute = null;
         dipilih = id;
         bolehPilih = bisaPilih;
         repaint();
@@ -140,8 +142,19 @@ final class SatuSehatRujukanIgdPosisi extends JComponent {
         }
     }
 
+    void aturRute(SatuSehatRujukanIgdRute hasil) {
+        rute = hasil;
+        if (hasil == null) repaint();
+        else pusatkan();
+    }
+
     void pusatkan() {
-        List<Point2D.Double> semua = new ArrayList<>(lokasi.values());
+        List<Point2D.Double> semua = new ArrayList<>();
+        if (rute == null) semua.addAll(lokasi.values());
+        else {
+            semua.addAll(rute.jalur);
+            if (lokasi.get(dipilih) != null) semua.add(lokasi.get(dipilih));
+        }
         if (asal != null) semua.add(asal);
         if (semua.isEmpty()) {
             pusatFaskes = pusatWilayah;
@@ -164,7 +177,7 @@ final class SatuSehatRujukanIgdPosisi extends JComponent {
             maxY = Math.max(maxY, y);
         }
         pasangUlang = getWidth() == 0 || getHeight() == 0;
-        zoom = 13;
+        zoom = rute != null || !dipilih.isEmpty() ? 17 : 13;
         while (zoom > 3 && ((maxX-minX)*(TILE << zoom) > Math.max(180,getWidth()-86)
                 || (maxY-minY)*(TILE << zoom) > Math.max(150,getHeight()-95))) zoom--;
         double skala = TILE << zoom;
@@ -303,9 +316,16 @@ final class SatuSehatRujukanIgdPosisi extends JComponent {
                     BufferedImage png = cache.get(tile.key());
                     if (png != null) g.drawImage(png, tile.layarX, tile.layarY, null);
                 }
-                if (asal != null) penanda(g, posisiLayar(asal), new Color(67, 89, 124));
-                for (Map.Entry<String, Point2D.Double> p : lokasi.entrySet())
-                    penanda(g, posisiLayar(p.getValue()), p.getKey().equals(dipilih) ? new Color(211, 83, 42) : BIRU);
+                if (rute != null) gambarRute(g);
+                if (asal != null) penanda(g, posisiLayar(asal), new Color(12,122,94));
+                for (Map.Entry<String, Point2D.Double> p : lokasi.entrySet()) {
+                    if (!p.getKey().equals(dipilih)) penanda(g, posisiLayar(p.getValue()), BIRU);
+                }
+                if (lokasi.get(dipilih) != null) {
+                    Point tujuan = posisiLayar(lokasi.get(dipilih));
+                    penanda(g, tujuan, new Color(173, 42, 64));
+                    beriLabel(g, tujuan, nama.get(dipilih), w, h);
+                }
             }
             if (pusatFaskes == null || tileGagal) {
                 String pesan = pusatFaskes == null ? "Peta tersedia setelah koordinat faskes ditemukan." : "Peta dasar belum tersedia";
@@ -325,6 +345,44 @@ final class SatuSehatRujukanIgdPosisi extends JComponent {
         } finally {
             g.dispose();
         }
+    }
+
+    private void gambarRute(Graphics2D g) {
+        Path2D jalur = new Path2D.Double();
+        boolean awal = true;
+        for (Point2D.Double koordinat : rute.jalur) {
+            Point p = posisiLayar(koordinat);
+            if (awal) { jalur.moveTo(p.x,p.y); awal = false; }
+            else jalur.lineTo(p.x,p.y);
+        }
+        g.setStroke(new BasicStroke(8,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+        g.setColor(Color.WHITE);
+        g.draw(jalur);
+        g.setStroke(new BasicStroke(5,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+        g.setColor(new Color(8,115,101));
+        g.draw(jalur);
+        String metrik = String.format(new java.util.Locale("id","ID"), "Rute jalan  %.1f km  ·  ±%d menit",
+                rute.meter/1000, Math.max(1,Math.round(rute.detik/60)));
+        int lebar = g.getFontMetrics().stringWidth(metrik)+26;
+        int x = Math.max(8,getWidth()-lebar-12);
+        g.setColor(Color.WHITE);
+        g.fillRoundRect(x,10,lebar,34,12,12);
+        g.setColor(new Color(13,75,82));
+        g.drawString(metrik,x+13,32);
+    }
+
+    private void beriLabel(Graphics2D g, Point p, String namaTujuan, int w, int h) {
+        if (namaTujuan == null || p.x < 0 || p.x >= w || p.y < 0 || p.y >= h) return;
+        String teks = namaTujuan.length()>34 ? namaTujuan.substring(0,33)+"…" : namaTujuan;
+        int lebar = g.getFontMetrics().stringWidth(teks)+22;
+        int x = Math.max(5,Math.min(w-lebar-5,p.x-lebar/2));
+        int y = p.y>83 ? p.y-74 : p.y+8;
+        g.setColor(Color.WHITE);
+        g.fillRoundRect(x,y,lebar,36,9,9);
+        g.setColor(new Color(24,50,72));
+        g.drawString(teks,x+11,y+15);
+        g.setColor(new Color(89,105,122));
+        g.drawString("Tujuan",x+11,y+29);
     }
 
     private void penanda(Graphics2D g, Point p, Color warna) {
