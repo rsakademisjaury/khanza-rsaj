@@ -44,6 +44,7 @@ public final class SatuSehatRujukanIGDRanapRepository {
         public final List<String> sepNumbers = new ArrayList<String>(), warnings = new ArrayList<String>();
         public SatuSehatRujukanIGDRanapDraft draft;
         public boolean draftAvailable = true;
+        SatuSehatRujukanIGDRanapDraft.Jenis asalPerawatan = SatuSehatRujukanIGDRanapDraft.Jenis.IGD;
         private boolean dokterTunggal;
         final List<String> identityIssues = new ArrayList<>();
     }
@@ -103,16 +104,6 @@ public final class SatuSehatRujukanIGDRanapRepository {
             }
         }
         return new PetugasIgd(namaLogin, "", "");
-    }
-
-    boolean adaRegistrasiRawatInap(String noRawat) throws Exception {
-        Connection c = connection();
-        synchronized (c) {
-            try (PreparedStatement p = prepare(c, "SELECT 1 FROM kamar_inap WHERE no_rawat=? LIMIT 1")) {
-                p.setString(1, noRawat);
-                try (ResultSet r = p.executeQuery()) { return r.next(); }
-            }
-        }
     }
 
     static boolean kataKunciPasienIgd(String identitas) {
@@ -428,10 +419,11 @@ public final class SatuSehatRujukanIGDRanapRepository {
         if (rawat.isEmpty() || rawat.length() > 32 || jenis == null) throw new IllegalArgumentException("No. rawat atau jenis tidak valid.");
         Connection c = connection();
         Visit v = new Visit();
-        boolean dokterTunggal = jenis != SatuSehatRujukanIGDRanapDraft.Jenis.RANAP;
+        boolean dokterTunggal;
         synchronized (c) {
             try (PreparedStatement p = prepare(c, "SELECT rp.no_rawat,rp.no_rkm_medis,ps.nm_pasien,ps.no_ktp AS no_ktp_pasien,"
-                    + "dk.nm_dokter,rp.kd_dokter,pg.no_ktp AS no_ktp_dokter,rp.kd_poli,pl.nm_poli "
+                    + "dk.nm_dokter,rp.kd_dokter,pg.no_ktp AS no_ktp_dokter,rp.kd_poli,pl.nm_poli,"
+                    + "EXISTS(SELECT 1 FROM kamar_inap ki WHERE ki.no_rawat=rp.no_rawat) AS ada_kamar_rawat "
                     + "FROM reg_periksa rp JOIN pasien ps ON ps.no_rkm_medis=rp.no_rkm_medis "
                     + "LEFT JOIN dokter dk ON dk.kd_dokter=rp.kd_dokter "
                     + "LEFT JOIN pegawai pg ON pg.nik=dk.kd_dokter "
@@ -444,6 +436,7 @@ public final class SatuSehatRujukanIGDRanapRepository {
                     v.doctor = r.getString("nm_dokter"); v.doctorCode = safe(r.getString("kd_dokter"));
                     v.doctorNik = safe(r.getString("no_ktp_dokter"));
                     String poliName=safe(r.getString("nm_poli")), poliCode=safe(r.getString("kd_poli"));
+                    if (r.getBoolean("ada_kamar_rawat")) v.asalPerawatan = SatuSehatRujukanIGDRanapDraft.Jenis.RANAP;
                     v.clinicCode = poliCode;
                     v.origin = poliName.isEmpty() ? (poliCode.isEmpty()?"":"Poli asal: "+poliCode) : "Poli asal: "+poliName+(poliCode.isEmpty()?"":" ["+poliCode+"]");
                 }
@@ -482,10 +475,13 @@ public final class SatuSehatRujukanIGDRanapRepository {
                     }
                 } catch (SQLException ex) { optionalFailure(v, "Wilayah domisili IGD", ex); }
             }
+            // Jenis rujukan tidak menentukan kelas Encounter atau sumber rekam medis.
+            boolean asalRanap = v.asalPerawatan == SatuSehatRujukanIGDRanapDraft.Jenis.RANAP;
+            dokterTunggal = !asalRanap;
             try (PreparedStatement p = prepare(c, "SELECT dp.kd_penyakit,py.nm_penyakit FROM diagnosa_pasien dp "
                     + "LEFT JOIN penyakit py ON py.kd_penyakit=dp.kd_penyakit "
                     + "WHERE dp.no_rawat=? AND dp.prioritas='1' AND dp.status=? ORDER BY dp.kd_penyakit")) {
-                p.setString(1, rawat); p.setString(2, jenis.statusDiagnosis);
+                p.setString(1, rawat); p.setString(2, v.asalPerawatan.statusDiagnosis);
                 try (ResultSet r = p.executeQuery()) {
                     if (r.next()) { v.diagnosisCode = r.getString(1); v.diagnosisName = r.getString(2); }
                     if (r.next()) { v.diagnosisCode = ""; v.diagnosisName = ""; v.warnings.add("Lebih dari satu diagnosis prioritas 1; isi diagnosis rujukan setelah ditinjau."); }
@@ -497,13 +493,13 @@ public final class SatuSehatRujukanIGDRanapRepository {
             try (PreparedStatement p = prepare(c, "SELECT dp.kd_penyakit,py.nm_penyakit FROM diagnosa_pasien dp "
                     + "LEFT JOIN penyakit py ON py.kd_penyakit=dp.kd_penyakit "
                     + "WHERE dp.no_rawat=? AND dp.prioritas='2' AND dp.status=? ORDER BY dp.kd_penyakit")) {
-                p.setString(1, rawat); p.setString(2, jenis.statusDiagnosis);
+                p.setString(1, rawat); p.setString(2, v.asalPerawatan.statusDiagnosis);
                 try (ResultSet r = p.executeQuery()) {
                     if (r.next()) { v.secondaryDiagnosisCode = safe(r.getString(1)); v.secondaryDiagnosisName = safe(r.getString(2)); }
                     if (r.next()) { v.secondaryDiagnosisCode = ""; v.secondaryDiagnosisName = ""; v.warnings.add("Lebih dari satu diagnosis prioritas 2; secondary-diagnosis tidak diisi otomatis."); }
                 }
             } catch (SQLException ex) { optionalFailure(v, "Diagnosis sekunder", ex); }
-            if (jenis == SatuSehatRujukanIGDRanapDraft.Jenis.RANAP) {
+            if (asalRanap) {
                 // Rawat inap: prioritaskan DPJP dan bangsal terbaru, bukan dokter/poli registrasi awal.
                 try (PreparedStatement p = prepare(c, "SELECT d.kd_dokter,d.nm_dokter,pg.no_ktp FROM dpjp_ranap dr "
                         + "JOIN dokter d ON d.kd_dokter=dr.kd_dokter LEFT JOIN pegawai pg ON pg.nik=d.kd_dokter "
@@ -529,7 +525,7 @@ public final class SatuSehatRujukanIGDRanapRepository {
                 } catch(SQLException ex){optionalFailure(v,"Bangsal rawat inap",ex);}
             }
             try (PreparedStatement p = prepare(c, "SELECT DISTINCT kode FROM prosedur_pasien WHERE no_rawat=? AND status=? ORDER BY kode")) {
-                p.setString(1, rawat); p.setString(2, jenis.statusDiagnosis);
+                p.setString(1, rawat); p.setString(2, v.asalPerawatan.statusDiagnosis);
                 Set<String> codes = new LinkedHashSet<String>();
                 try (ResultSet r = p.executeQuery()) { while (r.next()) codes.add(r.getString(1)); }
                 v.procedures = String.join(", ", codes);
@@ -575,7 +571,7 @@ public final class SatuSehatRujukanIGDRanapRepository {
                 v.warnings.add("NIK dokter/DPJP kosong; IHS dokter tidak dapat dicari ke SATUSEHAT.");
             }
             // Tanda vital/pemeriksaan terbaru. IGD memakai pemeriksaan_ralan, rawat inap pemeriksaan_ranap.
-            String pemeriksaanTable = jenis == SatuSehatRujukanIGDRanapDraft.Jenis.RANAP ? "pemeriksaan_ranap" : "pemeriksaan_ralan";
+            String pemeriksaanTable = asalRanap ? "pemeriksaan_ranap" : "pemeriksaan_ralan";
             try (PreparedStatement p = prepare(c, "SELECT suhu_tubuh,tensi,nadi,respirasi,spo2,gcs,kesadaran,keluhan,pemeriksaan,alergi,tgl_perawatan,jam_rawat "
                     + "FROM "+pemeriksaanTable+" WHERE no_rawat=? ORDER BY tgl_perawatan DESC,jam_rawat DESC LIMIT 1")) {
                 p.setString(1,rawat);try(ResultSet r=p.executeQuery()){
@@ -591,7 +587,7 @@ public final class SatuSehatRujukanIGDRanapRepository {
                     }
                 }
             } catch(SQLException ex){optionalFailure(v,"Tanda vital/pemeriksaan terbaru",ex);}
-            if (jenis == SatuSehatRujukanIGDRanapDraft.Jenis.IGD) {
+            if (!asalRanap) {
                 try (PreparedStatement p = prepare(c, "SELECT skala_nyeri,total_score,klasifikasi,tanggal,jam "
                         + "FROM ews_rajal WHERE no_rawat=? ORDER BY tanggal DESC,jam DESC LIMIT 1")) {
                     p.setString(1, rawat);
@@ -735,9 +731,9 @@ public final class SatuSehatRujukanIGDRanapRepository {
                     if (v.practitionerIhs.isEmpty()) {
                         throw new IllegalStateException("IHS dokter/DPJP terverifikasi diperlukan untuk membuat Encounter.");
                     }
-                    IgdEncounterSource sumber = v.draft.jenis == SatuSehatRujukanIGDRanapDraft.Jenis.IGD
+                    IgdEncounterSource sumber = v.asalPerawatan == SatuSehatRujukanIGDRanapDraft.Jenis.IGD
                             ? loadIgdEncounterSource(v.noRawat) : loadRanapEncounterSource(v.noRawat);
-                    v.encounter = idRespons(api.buatEncounter(v.draft.jenis, v.noRawat, v.ihs, v.name,
+                    v.encounter = idRespons(api.buatEncounter(v.asalPerawatan, v.noRawat, v.ihs, v.name,
                             v.practitionerIhs, sumber.locationId, sumber.startedAt, sumber.locationStart), "Encounter");
                     encounterBaru = true;
                 }
@@ -781,7 +777,7 @@ public final class SatuSehatRujukanIGDRanapRepository {
         if (!id.isEmpty() || kode.isEmpty()) return id;
         try {
             id = encounterBaru ? referensi.cariConditionKunjungan(v.ihs, v.encounter, kode)
-                    : findConditionForVisit(v.noRawat, kode, v.ihs, v.encounter, v.draft.jenis);
+                    : findConditionForVisit(v.noRawat, kode, v.ihs, v.encounter, v.asalPerawatan);
             if (id.isEmpty() && bolehBuat) {
                 id = idRespons(api.kirimCondition(v.ihs, v.encounter, v.name, kode,
                         v.draft.get("diagnosis_name")), "Condition");
@@ -789,7 +785,7 @@ public final class SatuSehatRujukanIGDRanapRepository {
             if (!id.isEmpty()) {
                 v.draft.set("condition_id", id);
                 try {
-                    cacheConditionId(v.noRawat, kode, v.draft.jenis, id);
+                    cacheConditionId(v.noRawat, kode, v.asalPerawatan, id);
                 } catch (Exception ex) {
                     v.identityIssues.add("Condition diperoleh, tetapi cache lokal gagal disimpan.");
                 }
@@ -815,7 +811,7 @@ public final class SatuSehatRujukanIGDRanapRepository {
         String kode = v.draft.get(kodeKey);
         if (kode.isEmpty()) return "";
         try {
-            id = findConditionForVisit(v.noRawat, kode, v.ihs, v.encounter, v.draft.jenis);
+            id = findConditionForVisit(v.noRawat, kode, v.ihs, v.encounter, v.asalPerawatan);
             v.draft.set(idKey, id);
             if (id.isEmpty() && !v.encounter.isEmpty() && !v.ihs.isEmpty()) {
                 v.warnings.add(label + " belum ditemukan.");

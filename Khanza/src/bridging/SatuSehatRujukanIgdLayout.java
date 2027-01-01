@@ -44,7 +44,7 @@ final class SatuSehatRujukanIgdLayout extends JPanel {
     private final JButton[] tombol = new JButton[judul.length];
     private final JPanel[] penghubung = new JPanel[judul.length - 1];
     private final JPanel[] bagian = new JPanel[judul.length];
-    private final JPanel atas = new JPanel(new BorderLayout(0, 10));
+    private final JPanel atas = kolom();
     private final Kanvas kanvas = new Kanvas();
     private final JScrollPane scroll = new JScrollPane(kanvas);
     private final JPanel mode = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 3));
@@ -59,11 +59,9 @@ final class SatuSehatRujukanIgdLayout extends JPanel {
         this.ketikaDipilih = ketikaDipilih;
         this.ketikaTergulir = ketikaTergulir;
         setOpaque(false);
-        JPanel kepala = new JPanel(new BorderLayout(0, 6));
-        kepala.setOpaque(false);
         JPanel langkah = new JPanel(new GridLayout(1, tombol.length * 2 - 1, 4, 0));
         langkah.setOpaque(false);
-        langkah.setPreferredSize(new Dimension(665, 82));
+        langkah.setPreferredSize(new Dimension(775, 92));
         for (int i = 0; i < tombol.length; i++) {
             final int indeks = i;
             JButton t = new JButton(i == KLINIS ? "Data Klinis" : judul[i]);
@@ -120,7 +118,12 @@ final class SatuSehatRujukanIgdLayout extends JPanel {
         jalur.setOpaque(false);
         jalur.setBorder(BorderFactory.createEmptyBorder(5, 0, 5, 0));
         jalur.add(langkah);
-        kepala.add(jalur, BorderLayout.CENTER);
+        jalur.setName("kartu_tahap_rujukan");
+        jalur.setAlignmentX(Component.LEFT_ALIGNMENT);
+        jalur.setMaximumSize(new Dimension(Integer.MAX_VALUE, jalur.getPreferredSize().height));
+        atas.add(jalur);
+        atas.add(Box.createVerticalStrut(16));
+        kanvas.add(atas, 0);
         mode.setOpaque(false);
         ButtonGroup group = new ButtonGroup();
         group.add(tabs);
@@ -134,7 +137,7 @@ final class SatuSehatRujukanIgdLayout extends JPanel {
                 @Override public void paint(Graphics g, JComponent c) {
                     Graphics2D p = (Graphics2D) g.create();
                     p.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                    p.setColor(toggle.isSelected() ? BIRU_MUDA : Color.WHITE);
+                    p.setColor(toggle.isSelected() && toggle.isEnabled() ? BIRU : Color.WHITE);
                     p.fillRoundRect(0, 0, c.getWidth()-1, c.getHeight()-1, 12, 12);
                     p.setColor(c.hasFocus() ? BIRU : BORDER);
                     p.drawRoundRect(0, 0, c.getWidth()-1, c.getHeight()-1, 12, 12);
@@ -142,8 +145,7 @@ final class SatuSehatRujukanIgdLayout extends JPanel {
                     super.paint(g, c);
                 }
             });
-            toggle.setForeground(BIRU);
-            toggle.setIcon(ikon(toggle == tabs ? "tabs" : "scroll", BIRU, 16));
+            toggle.addChangeListener(e -> warnaiMode(toggle));
             toggle.setName(toggle == tabs ? "mode_igd_tabs" : "mode_igd_scroll");
             toggle.addActionListener(e -> {
                 modeGulir = gulir.isSelected();
@@ -151,9 +153,6 @@ final class SatuSehatRujukanIgdLayout extends JPanel {
             });
             mode.add(toggle);
         }
-        atas.setOpaque(false);
-        atas.add(kepala, BorderLayout.NORTH);
-        add(atas, BorderLayout.NORTH);
         scroll.setBorder(BorderFactory.createEmptyBorder());
         scroll.getViewport().setBackground(PAPER);
         scroll.getVerticalScrollBar().setUnitIncrement(20);
@@ -175,7 +174,11 @@ final class SatuSehatRujukanIgdLayout extends JPanel {
     JPanel bagian(int indeks) { return bagian[indeks]; }
     int tahap() { return tahap; }
     boolean modeGulir() { return modeGulir; }
-    void pasangRiwayat(JComponent riwayat) { atas.add(riwayat, BorderLayout.SOUTH); }
+    void pasangRiwayat(JComponent riwayat) {
+        riwayat.setAlignmentX(Component.LEFT_ALIGNMENT);
+        atas.add(riwayat);
+        atas.add(Box.createVerticalStrut(16));
+    }
 
     void isi(int indeks, Component... komponen) {
         JPanel section = bagian[indeks];
@@ -200,7 +203,7 @@ final class SatuSehatRujukanIgdLayout extends JPanel {
             tombol[i].setForeground(terpilih || selesai[i] ? BIRU : MUTED);
             tombol[i].setBackground(terpilih ? BIRU_MUDA : Color.WHITE);
             tombol[i].setIcon(lencana(selesai[i] && !terpilih ? "check" : ikon[i],
-                    terpilih?BIRU:selesai[i]?BIRU_MUDA:PAPER,terpilih?Color.WHITE:selesai[i]?BIRU:MUTED));
+                    terpilih?BIRU:selesai[i]?BIRU_MUDA:PAPER,terpilih?Color.WHITE:selesai[i]?BIRU:MUTED, 42));
             tombol[i].getAccessibleContext().setAccessibleDescription(terpilih ? "Tahap aktif" : selesai[i] ? "Tahap selesai" : "Tahap rujukan");
             if (i < penghubung.length) {
                 penghubung[i].setForeground(selesai[i] ? new Color(104, 161, 235) : BORDER);
@@ -209,6 +212,15 @@ final class SatuSehatRujukanIgdLayout extends JPanel {
         }
         tabs.setEnabled(bolehNavigasi);
         gulir.setEnabled(bolehNavigasi);
+        warnaiMode(tabs);
+        warnaiMode(gulir);
+    }
+
+    private void warnaiMode(JToggleButton toggle) {
+        Color warna = toggle.isSelected() && toggle.isEnabled() ? Color.WHITE : BIRU;
+        if (warna.equals(toggle.getForeground()) && toggle.getIcon() != null) return;
+        toggle.setForeground(warna);
+        toggle.setIcon(ikon(toggle == tabs ? "tabs" : "scroll", warna, 16));
     }
 
     void buka(int indeks) {
@@ -226,7 +238,7 @@ final class SatuSehatRujukanIgdLayout extends JPanel {
         kanvas.repaint();
         SwingUtilities.invokeLater(() -> {
             if (generasi != generasiPindah) return;
-            if (modeGulir) {
+            if (modeGulir && indeks != PASIEN) {
                 Rectangle posisi = bagian[indeks].getBounds();
                 int maksimum = Math.max(0, kanvas.getHeight() - scroll.getViewport().getHeight());
                 scroll.getViewport().setViewPosition(new Point(0, Math.min(posisi.y, maksimum)));
@@ -261,15 +273,20 @@ final class SatuSehatRujukanIgdLayout extends JPanel {
     }
 
     static Icon lencana(String nama,Color permukaan,Color tinta){
-        Icon garis=ikon(nama,tinta,19);
+        return lencana(nama, permukaan, tinta, 33);
+    }
+
+    private static Icon lencana(String nama, Color permukaan, Color tinta, int ukuran) {
+        Icon garis = ikon(nama, tinta, 19);
+        int tengah = (ukuran - garis.getIconWidth()) / 2;
         return new Icon(){
-            @Override public int getIconWidth(){return 33;}
-            @Override public int getIconHeight(){return 33;}
+            @Override public int getIconWidth(){return ukuran;}
+            @Override public int getIconHeight(){return ukuran;}
             @Override public void paintIcon(Component c,Graphics g,int x,int y){
                 Graphics2D p=(Graphics2D)g.create();
                 p.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-                p.setColor(permukaan);p.fillRoundRect(x,y,33,33,11,11);
-                garis.paintIcon(c,p,x+7,y+7);p.dispose();
+                p.setColor(permukaan);p.fillRoundRect(x,y,ukuran,ukuran,14,14);
+                garis.paintIcon(c,p,x+tengah,y+tengah);p.dispose();
             }
         };
     }
