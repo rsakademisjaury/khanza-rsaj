@@ -10,7 +10,6 @@ import fungsi.sekuel;
 import fungsi.validasi;
 import java.awt.*;
 import java.awt.datatransfer.StringSelection;
-import java.awt.geom.Point2D;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.File;
@@ -120,7 +119,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         }
     }
     private final JComboBox<Pendekatan> pendekatanRujukan = new JComboBox<>(Pendekatan.values());
-    private static final int KOLOM_NAMA_KAMAR = 9;
+    private static final int KOLOM_NAMA_KAMAR = 9, KOLOM_METADATA_KANDIDAT = 10;
     private final JPanel aksiKandidat = new JPanel(new BorderLayout(6, 0));
     private JComponent pengaturKolomKandidat;
     private boolean tampilkanKolomKamar;
@@ -156,16 +155,9 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private final PlaceholderTextField pencarianPasienIgd = new PlaceholderTextField("Masukkan nomor RM atau NIK");
     private final JButton cariPasienIgd = button("Cari Pasien",SatuSehatRujukanIgdLayout.BIRU,Color.WHITE);
     private final JButton pilihLaporanIgd = button("Pilih laporan SATUSEHAT",Color.WHITE,BLUE);
-    private final JButton muatPosisiIgd = button("Muat posisi faskes",Color.WHITE,BLUE);
     private final JButton perbaruiFaskesIgd = button("Perbarui kandidat",BLUE,Color.WHITE);
-    private final JButton bukaRuteIgd = button("Buka rute",Color.WHITE,BLUE);
-    private final JLabel statusRuteIgd = label("Pilih faskes tujuan untuk melihat rute.",SMALL,MUTED);
-    private final Timer jadwalRuteIgd = new Timer(450,e -> muatRuteTerpilihIgd());
-    private SwingWorker<SatuSehatRujukanIgdRute, Void> ruteIgdWorker;
-    private String kunciRuteIgd = "";
     private final JButton lepasFaskesIgd = button("Lepas pilihan",Color.WHITE,BLUE);
-    private final PlaceholderTextField pencarianFaskesIgd = new PlaceholderTextField("Cari nama atau kode faskes…");
-    private final JLabel petunjukPosisiIgd = label("Posisi faskes muncul setelah kandidat tersedia.",SMALL,MUTED);
+    private final PlaceholderTextField pencarianFaskesIgd = new PlaceholderTextField("Cari nama RS, alamat, atau kode faskes…");
     private final JLabel metrikFaskesIgd = label("—",SMALL,MUTED);
     private final JLabel catatanLampiranIgd = label("Pilih hasil pemeriksaan yang sudah final di SATUSEHAT.", SMALL, MUTED);
     private final JLabel statusLaporanIgd = label("—",SMALL,MUTED);
@@ -174,14 +166,8 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private final JLabel ihsPetugasIgd = label("16 digit NIK • IHS dicek otomatis",SMALL,MUTED);
     private final Timer tundaIhsPetugasIgd = new Timer(500, e -> cekIhsPetugasIgd());
     private int verifikasiPetugasIgd;
-    private final SatuSehatRujukanIgdPosisi posisiFaskesIgd = new SatuSehatRujukanIgdPosisi(this::pilihFaskesIgd);
-    private final SatuSehatRujukanIgdFaskes kartuDaftarIgd = new SatuSehatRujukanIgdFaskes(posisiFaskesIgd, muatPosisiIgd, this::pilihFaskesIgd);
-    private final Timer tundaPosisiIgd = new Timer(320, e -> muatPosisiFaskesIgd(false));
-    private final Map<String, Point2D.Double> lokasiIgdCache = new LinkedHashMap<>();
-    private final java.util.Set<String> lokasiIgdGagal = new java.util.HashSet<>();
-    private Point2D.Double lokasiIgdAsal;
-    private boolean lokasiAsalPernahDicari;
-    private SwingWorker<Map<String, Point2D.Double>, Void> lokasiIgdWorker;
+    private final SatuSehatRujukanIgdFaskes kartuDaftarIgd = new SatuSehatRujukanIgdFaskes(this::pilihFaskesIgd, this::muatAlamatFaskes);
+    private SwingWorker<String, Void> pemuatanAlamatFaskes;
     private JPanel kartuPencarianPasien, kartuIdentitasPasien;
     private JPanel kartuFaskesTujuanIgd, kartuCariRanap, kartuKonfirmasiRanap, mdcRanap;
     private final JLabel diagnosisCariRanap = label("—", STRONG, INK);
@@ -246,7 +232,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
                     || (jenisJawaban == Pendekatan.TINDAKAN && terpilih == Pendekatan.TINDAKAN);
         }
     };
-    private final DefaultTableModel candidateModel = new DefaultTableModel(new String[]{"Pilih","Org ID","Nama RS","Kode BPJS","Strata","Jarak","Estimasi","Bed","Jadwal","Nama Kamar"},0){
+    private final DefaultTableModel candidateModel = new DefaultTableModel(new String[]{"Pilih","Org ID","Nama RS","Kode BPJS","Strata","Jarak","Estimasi","Bed","Jadwal","Nama Kamar","Metadata"},0){
         @Override public boolean isCellEditable(int r,int c){return c==0;}
         @Override public Class<?> getColumnClass(int c){return c==0?Boolean.class:String.class;}
     };
@@ -649,7 +635,6 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         aksi.setOpaque(false);
         aksi.add(metrikFaskesIgd);
         aksi.add(lepasFaskesIgd);
-        aksi.add(bukaRuteIgd);
         info.add(aksi, BorderLayout.EAST);
         ringkasanKandidatIgd.putClientProperty("html.disable", Boolean.TRUE);
         metrikFaskesIgd.putClientProperty("html.disable", Boolean.TRUE);
@@ -674,16 +659,13 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         infoHasilRanap.setAlignmentX(Component.LEFT_ALIGNMENT);
         infoHasilRanap.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
         infoHasilRanap.add(konteksHasilRanap);
+        infoHasilRanap.setMaximumSize(new Dimension(Integer.MAX_VALUE, infoHasilRanap.getPreferredSize().height));
         isi.add(infoHasilRanap);
         isi.add(cari);
         isi.add(Box.createVerticalStrut(8));
         kartuDaftarIgd.setAlignmentX(Component.LEFT_ALIGNMENT);
         isi.add(kartuDaftarIgd);
-        isi.add(Box.createVerticalStrut(5));
-        isi.add(petunjukPosisiIgd);
-        isi.add(Box.createVerticalStrut(4));
-        isi.add(statusRuteIgd);
-        return kartuIgd("pin", "Faskes Tujuan", isi);
+        return kartuIgd("hospital", "Faskes Tujuan", isi);
     }
 
     private JPanel buatKartuCariRanap() {
@@ -1091,7 +1073,6 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         kartuWilayahRanap.setVisible(!igd && !selesai && langkahFaskesRanap != LangkahFaskes.RINGKASAN);
         kartuKonfirmasiRanap.setVisible(!igd && !selesai && langkahFaskesRanap == LangkahFaskes.KONFIRMASI);
         kartuFaskesTujuanIgd.setVisible(igd || selesai || langkahFaskesRanap == LangkahFaskes.HASIL);
-        posisiFaskesIgd.bukaPeta(petaRujukanAktif());
         sinkronJenisIgd = true;
         try {
             jenisRujukanIgd.setSelectedIndex(igd ? 0 : 1);
@@ -1205,6 +1186,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
             doCariKandidat();
         });
         styleToggle(pilihBanyakRanap, false);
+        pilihBanyakRanap.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
         rincianKamarRanap.addActionListener(e -> bukaRincianKandidatRanap());
         pilihBanyakRanap.addActionListener(e -> {
             if (pilihBanyakRanap.isSelected()) return;
@@ -1218,9 +1200,6 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
                 break;
             }
         });
-        tundaPosisiIgd.setRepeats(false);
-        jadwalRuteIgd.setRepeats(false);
-        bukaRuteIgd.addActionListener(e -> bukaRuteBrowserIgd());
         jaminanIgd.setName("jaminan_igd");
         modaIgd.setName("transport_igd");
         for (JComboBox<String> pilihan : java.util.Arrays.asList(jaminanIgd,modaIgd)) {
@@ -1241,7 +1220,6 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         pencarianFaskesIgd.setName("cari_faskes_igd");
         pencarianFaskesIgd.getAccessibleContext().setAccessibleName("Cari kandidat faskes");
         pencarianFaskesIgd.getDocument().addDocumentListener(listener(this::saringFaskesIgd));
-        muatPosisiIgd.addActionListener(e -> muatPosisiFaskesIgd(true));
         lepasFaskesIgd.addActionListener(e -> {
             if (busy || tugasRujukanDikirim()) return;
             for (int i = 0; i < candidateModel.getRowCount(); i++) {
@@ -1252,17 +1230,8 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
             }
         });
         perbaruiFaskesIgd.addActionListener(e -> {
-            lokasiIgdCache.values().removeIf(java.util.Objects::isNull);
-            lokasiIgdGagal.clear();
-            if (lokasiIgdAsal == null) lokasiAsalPernahDicari = false;
             if (modeIgd()) doCariKandidat();
             else bukaPencarianRanap(LangkahFaskes.KONFIRMASI, kartuKonfirmasiRanap);
-        });
-        posisiFaskesIgd.addHierarchyListener(e -> {
-            if ((e.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) != 0 && posisiFaskesIgd.isShowing()) {
-                tundaPosisiIgd.restart();
-                if (ruteIgdWorker == null && !kunciRuteIgd.isEmpty()) jadwalRuteIgd.restart();
-            }
         });
         jenisRujukanIgd.setName("jenis_rujukan_igd");
         jenisRujukanIgd.setFont(BODY);
@@ -1398,117 +1367,6 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         return pertama;
     }
 
-    private void muatPosisiFaskesIgd(boolean lanjutan) {
-        if (!petaRujukanAktif() || preview || visit == null || lokasiIgdWorker != null) return;
-        List<String> baru = new ArrayList<>(), pernahGagal = new ArrayList<>();
-        List<SatuSehatRujukanIGDRanapApi.Candidate> kandidat = kartuDaftarIgd.terlihat();
-        if (kandidat.isEmpty()) return;
-        SatuSehatRujukanIGDRanapApi.Candidate tujuan = tujuanSaatIniIgd();
-        java.util.Set<String> urutan = new java.util.LinkedHashSet<>();
-        if (tujuan != null) urutan.add(tujuan.orgId);
-        for (SatuSehatRujukanIGDRanapApi.Candidate c : kandidat) urutan.add(c.orgId);
-        for (String id : urutan) {
-            if (id.isEmpty() || lokasiIgdCache.containsKey(id)) continue;
-            (lokasiIgdGagal.contains(id) ? pernahGagal : baru).add(id);
-        }
-        List<String> antrean = baru.isEmpty() && lanjutan ? pernahGagal : baru;
-        final List<String> perlu = new ArrayList<>(antrean.subList(0, Math.min(8, antrean.size())));
-        final boolean muatAsal = !lokasiAsalPernahDicari || (lanjutan && lokasiIgdAsal == null);
-        if (perlu.isEmpty() && !muatAsal) {
-            if (lanjutan) posisiFaskesIgd.pusatkan();
-            return;
-        }
-        petunjukPosisiIgd.setText("Memuat koordinat faskes dari SATUSEHAT…");
-        lokasiIgdWorker = new SwingWorker<Map<String, Point2D.Double>, Void>() {
-            private Point2D.Double asal;
-            private final List<String> gagal = new ArrayList<>();
-
-            @Override protected Map<String, Point2D.Double> doInBackground() throws Exception {
-                SatuSehatRujukanIGDRanapApi referensiPeta = new SatuSehatRujukanIGDRanapApi();
-                Map<String, Point2D.Double> hasil = new LinkedHashMap<>();
-                if (muatAsal && !isCancelled()) {
-                    try { asal = referensiPeta.posisiKandidatIgd(referensiPeta.organizationId()); }
-                    catch (Exception ex) { /* Kandidat masih dapat ditampilkan jika posisi asal tidak tersedia. */ }
-                }
-                for (String id : perlu) {
-                    if (isCancelled()) break;
-                    try { hasil.put(id, referensiPeta.posisiKandidatIgd(id)); }
-                    catch (Exception ex) { gagal.add(id); }
-                }
-                return hasil;
-            }
-
-            @Override protected void done() {
-                if (lokasiIgdWorker != this) return;
-                lokasiIgdWorker = null;
-                if (isCancelled()) return;
-                try {
-                    lokasiIgdCache.putAll(get());
-                    lokasiIgdGagal.addAll(gagal);
-                    if (muatAsal) lokasiAsalPernahDicari = true;
-                    if (asal != null) lokasiIgdAsal = asal;
-                    tampilkanPenandaIgd(true);
-                    sinkronRuteIgd();
-                    int total = 0;
-                    int tersedia = 0;
-                    for (SatuSehatRujukanIGDRanapApi.Candidate c : kartuDaftarIgd.terlihat()) {
-                        total++;
-                        if (lokasiIgdCache.get(c.orgId) != null) tersedia++;
-                    }
-                    petunjukPosisiIgd.setText(tersedia == 0 ? "Koordinat kandidat belum tersedia."
-                            : tersedia + " dari " + total + " kandidat tampil di peta");
-                    if (!gagal.isEmpty()) petunjukPosisiIgd.setToolTipText(
-                            "Sebagian koordinat gagal diperoleh. Gunakan Muat posisi faskes untuk mencoba lagi.");
-                } catch (Exception ex) {
-                    petunjukPosisiIgd.setText("Koordinat belum berhasil dimuat.");
-                }
-            }
-        };
-        lokasiIgdWorker.execute();
-    }
-
-    private boolean petaRujukanAktif() {
-        return igdLayout != null && igdLayout.tahap() == SatuSehatRujukanIgdLayout.RUJUKAN
-                && (modeIgd() || tugasRujukanDikirim() || langkahFaskesRanap == LangkahFaskes.HASIL);
-    }
-
-    private void resetPosisiIgd() {
-        tundaPosisiIgd.stop();
-        if (lokasiIgdWorker != null) lokasiIgdWorker.cancel(true);
-        lokasiIgdWorker = null;
-        lokasiIgdCache.clear();
-        lokasiIgdGagal.clear();
-        lokasiIgdAsal = null;
-        lokasiAsalPernahDicari = false;
-        jadwalRuteIgd.stop();
-        if (ruteIgdWorker != null) ruteIgdWorker.cancel(true);
-        ruteIgdWorker = null;
-        kunciRuteIgd = "";
-        posisiFaskesIgd.aturRute(null);
-        statusRuteIgd.setText("Pilih faskes tujuan untuk melihat rute.");
-        petunjukPosisiIgd.setText("Posisi faskes muncul setelah kandidat tersedia.");
-        posisiFaskesIgd.tampilkan(null, java.util.Collections.emptyMap(), java.util.Collections.emptyMap(), true);
-        pencarianFaskesIgd.setText("");
-    }
-
-    private void tampilkanPenandaIgd(boolean pusatkan) {
-        Map<String, Point2D.Double> titik = new LinkedHashMap<>();
-        Map<String, String> nama = new LinkedHashMap<>();
-        for (SatuSehatRujukanIGDRanapApi.Candidate c : kartuDaftarIgd.terlihat()) {
-            Point2D.Double p = lokasiIgdCache.get(c.orgId);
-            if (p != null) {
-                titik.put(c.orgId, p);
-                nama.put(c.orgId, c.name);
-            }
-        }
-        SatuSehatRujukanIGDRanapApi.Candidate tujuan = tujuanSaatIniIgd();
-        if (tujuan != null && lokasiIgdCache.get(tujuan.orgId) != null) {
-            titik.put(tujuan.orgId,lokasiIgdCache.get(tujuan.orgId));
-            nama.put(tujuan.orgId,tujuan.name);
-        }
-        posisiFaskesIgd.tampilkan(lokasiIgdAsal, titik, nama, pusatkan);
-    }
-
     private void pilihFaskesIgd(String id) {
         if (id.isEmpty() || busy || draft == null || tugasRujukanDikirim()) return;
         for (int i = 0; i < candidateModel.getRowCount(); i++) {
@@ -1516,81 +1374,58 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
             boolean pilih = modeIgd() || !pilihBanyakRanap.isSelected() || !Boolean.TRUE.equals(candidateModel.getValueAt(i, 0));
             sorotanRanap = pilih ? id : "";
             candidateModel.setValueAt(pilih, i, 0);
-            kartuDaftarIgd.tampilkan(id);
-            posisiFaskesIgd.sorot(id);
-            if (!lokasiIgdCache.containsKey(id)) tundaPosisiIgd.restart();
             return;
         }
     }
 
     private void saringFaskesIgd() {
         if (draft == null) return;
-        kartuDaftarIgd.isi(collectCandidates(), pencarianFaskesIgd.getText(), !busy && !tugasRujukanDikirim());
-        tampilkanPenandaIgd(true);
-        if (petaRujukanAktif() && kartuDaftarIgd.isShowing()) tundaPosisiIgd.restart();
+        kartuDaftarIgd.isi(collectCandidates(), pencarianFaskesIgd.getText(), !modeIgd(),
+                !busy && !tugasRujukanDikirim(), !preview && !busy && pemuatanAlamatFaskes == null);
     }
 
-    private void sinkronRuteIgd() {
-        SatuSehatRujukanIGDRanapApi.Candidate tujuan = tujuanSaatIniIgd();
-        Point2D.Double target = tujuan == null ? null : lokasiIgdCache.get(tujuan.orgId);
-        boolean koordinatAda = lokasiIgdAsal != null && target != null;
-        String server = SatuSehatRujukanIgdRute.server();
-        bukaRuteIgd.setEnabled(koordinatAda && !preview);
-        String kunci = koordinatAda ? tujuan.orgId + "|" + lokasiIgdAsal + "|" + target + "|" + server : "";
-        if (!koordinatAda) statusRuteIgd.setText(tujuan == null ? "Pilih faskes tujuan untuk melihat rute."
-                : "Rute menunggu koordinat faskes asal dan tujuan.");
-        if (kunci.equals(kunciRuteIgd)) return;
-        kunciRuteIgd = kunci;
-        jadwalRuteIgd.stop();
-        if (ruteIgdWorker != null) ruteIgdWorker.cancel(true);
-        ruteIgdWorker = null;
-        posisiFaskesIgd.aturRute(null);
-        if (tujuan == null) statusRuteIgd.setText("Pilih faskes tujuan untuk melihat rute.");
-        else if (!koordinatAda) statusRuteIgd.setText("Rute menunggu koordinat faskes asal dan tujuan.");
-        else if (server.isEmpty()) statusRuteIgd.setText("Rute tersedia melalui tombol Buka rute. Peta dalam SIMRS memakai server OSRM RS.");
-        else {
-            statusRuteIgd.setText("Menyiapkan rute jalan…");
-            jadwalRuteIgd.restart();
-        }
-    }
-
-    private void muatRuteTerpilihIgd() {
-        if (!petaRujukanAktif() || preview || !posisiFaskesIgd.isShowing()) return;
-        SatuSehatRujukanIGDRanapApi.Candidate tujuan = tujuanSaatIniIgd();
-        if (tujuan == null || lokasiIgdAsal == null) return;
-        Point2D.Double dari = lokasiIgdAsal;
-        Point2D.Double ke = lokasiIgdCache.get(tujuan.orgId);
-        String server = SatuSehatRujukanIgdRute.server();
-        if (ke == null || server.isEmpty() || ruteIgdWorker != null) return;
-        ruteIgdWorker = new SwingWorker<SatuSehatRujukanIgdRute, Void>() {
-            @Override protected SatuSehatRujukanIgdRute doInBackground() throws Exception {
-                return SatuSehatRujukanIgdRute.muat(server, dari, ke);
+    private void muatAlamatFaskes(String id) {
+        if (preview || busy || draft == null || pemuatanAlamatFaskes != null || id.isEmpty()) return;
+        final SatuSehatRujukanIGDRanapApi.Candidate kandidat = metadataKandidat(id);
+        if (kandidat == null || !kandidat.address.isEmpty()) return;
+        pemuatanAlamatFaskes = new SwingWorker<String, Void>() {
+            @Override protected String doInBackground() throws Exception {
+                return new SatuSehatRujukanIGDRanapApi().muatAlamatKandidat(id);
             }
+
             @Override protected void done() {
-                if (ruteIgdWorker != this || isCancelled()) return;
-                try {
-                    posisiFaskesIgd.aturRute(get());
-                    statusRuteIgd.setText("Rute kendaraan • perkiraan waktu dari OSRM");
-                } catch (Exception ex) {
-                    statusRuteIgd.setText("Rute jalan belum tersedia. Gunakan Buka rute.");
+                if (pemuatanAlamatFaskes != this) return;
+                pemuatanAlamatFaskes = null;
+                if (kandidat != metadataKandidat(id)) {
+                    saringFaskesIgd();
+                    return;
                 }
+                try {
+                    kandidat.address = get();
+                    if (kandidat.address.isEmpty()) toast("Alamat faskes belum tersedia di SATUSEHAT.", true);
+                    else tandaiDrafBerubah();
+                } catch (Exception ex) {
+                    toast("Alamat faskes belum dapat dimuat. Coba lagi.", true);
+                }
+                saringFaskesIgd();
             }
         };
-        ruteIgdWorker.execute();
+        saringFaskesIgd();
+        pemuatanAlamatFaskes.execute();
     }
 
-    private void bukaRuteBrowserIgd() {
-        SatuSehatRujukanIGDRanapApi.Candidate tujuan = tujuanSaatIniIgd();
-        if (tujuan == null || lokasiIgdAsal == null) return;
-        Point2D.Double titik = lokasiIgdCache.get(tujuan.orgId);
-        if (titik == null) return;
-        try {
-            if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE))
-                throw new IOException("Browser tidak tersedia.");
-            Desktop.getDesktop().browse(SatuSehatRujukanIgdRute.arahBrowser(lokasiIgdAsal,titik));
-        } catch (IOException | SecurityException ex) {
-            toast("Rute tidak dapat dibuka di browser.",true);
+    private SatuSehatRujukanIGDRanapApi.Candidate metadataKandidat(String id) {
+        for (int i = 0; i < candidateModel.getRowCount(); i++) {
+            if (id.equals(str(candidateModel.getValueAt(i, 1)))) {
+                return (SatuSehatRujukanIGDRanapApi.Candidate)candidateModel.getValueAt(i, KOLOM_METADATA_KANDIDAT);
+            }
         }
+        return null;
+    }
+
+    private void hentikanPemuatanAlamat() {
+        if (pemuatanAlamatFaskes != null) pemuatanAlamatFaskes.cancel(true);
+        pemuatanAlamatFaskes = null;
     }
 
     private void perbaruiRincianIgd() {
@@ -1630,14 +1465,9 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         int jumlah = laporanPilihanIgd().size();
         statusLaporanIgd.setText(jumlah == 0 ? "Belum ada laporan dipilih" : jumlah + " laporan dipilih");
         SatuSehatRujukanIGDRanapApi.Candidate tujuan = tujuanSaatIniIgd();
-        String orgId = tujuan == null ? "" : tujuan.orgId;
-        kartuDaftarIgd.isi(collectCandidates(), pencarianFaskesIgd.getText(), !busy && !tugasRujukanDikirim());
-        posisiFaskesIgd.pilih(orgId, !busy && !tugasRujukanDikirim());
-        posisiFaskesIgd.aturWilayah(draft.get("city_code"));
-        sinkronRuteIgd();
+        saringFaskesIgd();
         pencarianFaskesIgd.setEnabled(!busy && candidateModel.getRowCount() > 0);
         perbaruiFaskesIgd.setEnabled(bolehUbah && draftAvailable && allCriteriaAnswered());
-        muatPosisiIgd.setEnabled(!preview && !busy && !kartuDaftarIgd.terlihat().isEmpty());
         lepasFaskesIgd.setEnabled(bolehUbah && adaKandidatDipilih());
         if (tujuan != null) {
             ringkasanKandidatIgd.setText(tujuan.name);
@@ -1915,7 +1745,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         final String needle=q.toLowerCase(java.util.Locale.ENGLISH);
         candidateSorter.setRowFilter(new javax.swing.RowFilter<DefaultTableModel,Integer>(){
             @Override public boolean include(javax.swing.RowFilter.Entry<? extends DefaultTableModel,? extends Integer> entry){
-                for (int c = 1; c < entry.getValueCount(); c++) {
+                for (int c = 1; c < KOLOM_METADATA_KANDIDAT; c++) {
                     if (c == KOLOM_NAMA_KAMAR && !tampilkanKolomKamar) continue;
                     Object v=entry.getValue(c);
                     if(v!=null&&String.valueOf(v).toLowerCase(java.util.Locale.ENGLISH).contains(needle))return true;
@@ -2530,6 +2360,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
             aksiKandidat.remove(pengaturKolomKandidat);
             candidateTable.createDefaultColumnsFromModel();
         }
+        candidateTable.removeColumn(candidateTable.getColumnModel().getColumn(KOLOM_METADATA_KANDIDAT));
         if (!ranap) {
             candidateTable.removeColumn(candidateTable.getColumnModel().getColumn(KOLOM_NAMA_KAMAR));
         }
@@ -3073,7 +2904,8 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
             {
                 pencarianPasienIgd.setText("");
                 namaRsAsalIgd = str(akses.getnamars());
-                resetPosisiIgd();
+                hentikanPemuatanAlamat();
+                kartuDaftarIgd.kosongkanRincian();
                 verifikasiPetugasIgd++;
                 ihsPetugasIgd.setText("IHS petugas diperiksa saat kartu dibuka.");
             }
@@ -3545,6 +3377,13 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
             c.eta=str(candidateModel.getValueAt(i,6));c.bed=str(candidateModel.getValueAt(i,7));c.schedule=str(candidateModel.getValueAt(i,8));if ("—".equals(c.schedule)) c.schedule="";
             c.roomNames = str(candidateModel.getValueAt(i, KOLOM_NAMA_KAMAR));
             if ("—".equals(c.roomNames)) c.roomNames = "";
+            SatuSehatRujukanIGDRanapApi.Candidate metadata =
+                    (SatuSehatRujukanIGDRanapApi.Candidate)candidateModel.getValueAt(i, KOLOM_METADATA_KANDIDAT);
+            if (metadata != null) {
+                c.kemkesCode = metadata.kemkesCode;
+                c.address = metadata.address;
+                c.bedDetails.addAll(metadata.bedDetails);
+            }
             out.add(c);
         }return out;
     }
@@ -3570,8 +3409,20 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         if(criteriaTable!=null)SwingUtilities.invokeLater(new Runnable(){@Override public void run(){fitTableColumns(criteriaTable,18,560);resizeCriteriaCard();}});
     }
     private void populateCandidates(List<SatuSehatRujukanIGDRanapApi.Candidate> rows){
-        boolean before=restoring;restoring=true;try{candidateSearchField.setText("");candidateModel.setRowCount(0);if(rows!=null)for(SatuSehatRujukanIGDRanapApi.Candidate c:rows)candidateModel.addRow(new Object[]{c.selected,c.orgId,c.name,c.bpjsCode,c.strata,c.distance,c.eta,c.bed,or(c.schedule,"—"),or(c.roomNames,"—")});}finally{restoring=before;}
-        if(candidateTable!=null)SwingUtilities.invokeLater(new Runnable(){@Override public void run(){sesuaikanKolomKandidat();applyCandidateFilter();if (modeIgd()) saringFaskesIgd();if(candidateModel.getRowCount()>0)focusCandidateSearch();}});
+        boolean before = restoring;
+        restoring = true;
+        try {
+            hentikanPemuatanAlamat();
+            candidateSearchField.setText("");
+            candidateModel.setRowCount(0);
+            if (rows != null) for (SatuSehatRujukanIGDRanapApi.Candidate c : rows) {
+                candidateModel.addRow(new Object[]{c.selected,c.orgId,c.name,c.bpjsCode,c.strata,c.distance,c.eta,
+                        c.bed,or(c.schedule,"—"),or(c.roomNames,"—"),c});
+            }
+        } finally {
+            restoring = before;
+        }
+        if(candidateTable!=null)SwingUtilities.invokeLater(new Runnable(){@Override public void run(){sesuaikanKolomKandidat();applyCandidateFilter();saringFaskesIgd();if(candidateModel.getRowCount()>0)focusCandidateSearch();}});
     }
     private void populateApprovals(List<SatuSehatRujukanIGDRanapApi.Approval> rows){
         boolean before=restoring;restoring=true;try{approvalModel.setRowCount(0);if(rows!=null)for(SatuSehatRujukanIGDRanapApi.Approval a:rows)approvalModel.addRow(new Object[]{a.finalChoice,a.orgId,a.name,a.taskId,a.status,a.decision});}finally{restoring=before;}
@@ -4319,15 +4170,9 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private void hideToast(){toastTimer.stop();toastPanel.setVisible(false);revalidate();repaint();}
     @Override public void removeNotify(){
         simpanDrafJeda.stop();
-        jadwalRuteIgd.stop();
-        if (ruteIgdWorker != null) ruteIgdWorker.cancel(true);
-        ruteIgdWorker = null;
-        kunciRuteIgd = "";
+        hentikanPemuatanAlamat();
         toastTimer.stop();
         tundaIhsPetugasIgd.stop();
-        tundaPosisiIgd.stop();
-        if (lokasiIgdWorker != null) lokasiIgdWorker.cancel(true);
-        lokasiIgdWorker = null;
         toastPanel.setVisible(false);
         super.removeNotify();
     }

@@ -147,7 +147,22 @@ public final class SatuSehatRujukanIGDRanapApi {
     public static final class Candidate {
         public boolean selected;
         public String orgId = "", name = "", bpjsCode = "", strata = "", distance = "", eta = "", bed = "", schedule = "", roomNames = "";
+        String kemkesCode = "", address = "";
+        final List<BedDetail> bedDetails = new ArrayList<>();
     }
+    static final class BedDetail {
+        final String category, name;
+        final Integer available, occupied, total;
+
+        BedDetail(String category, String name, Integer available, Integer occupied, Integer total) {
+            this.category = category;
+            this.name = name;
+            this.available = available;
+            this.occupied = occupied;
+            this.total = total;
+        }
+    }
+
     public static final class Approval {
         public boolean finalChoice;
         public String orgId = "", name = "", taskId = "", status = "requested", decision = "";
@@ -348,12 +363,12 @@ public final class SatuSehatRujukanIGDRanapApi {
                     if (!"Task".equals(resource.path("resourceType").asText())) continue;
                     String code = codingCode(resource.path("code"));
                     if ("request-referral-candidate".equals(code)) {
-                        collectCandidatesFromOutput(resource.path("output"), out);
+                        collectCandidatesFromOutput(resource, out);
                     }
                 }
             }
         } else {
-            collectCandidatesFromOutput(taskResponse.path("output"), out);
+            collectCandidatesFromOutput(taskResponse, out);
         }
         return out;
     }
@@ -379,8 +394,9 @@ public final class SatuSehatRujukanIGDRanapApi {
         return null;
     }
 
-    private void collectCandidatesFromOutput(JsonNode output, List<Candidate> out) {
-        if (output == null || !output.isArray()) return;
+    private void collectCandidatesFromOutput(JsonNode task, List<Candidate> out) {
+        JsonNode output = task.path("output");
+        if (!output.isArray()) return;
         for (JsonNode x : output) {
             String typeCode = codingCode(x.path("type"));
             // Response Task pada collection memakai type code "candidate", sedangkan
@@ -390,6 +406,7 @@ public final class SatuSehatRujukanIGDRanapApi {
             JsonNode ref = x.path("valueReference");
             c.orgId = stripPrefix(ref.path("reference").asText(), "Organization/");
             c.name = ref.path("display").asText();
+            c.address = alamatKandidat(findContainedById(task.path("contained"), c.orgId), c.orgId);
             JsonNode exts = x.path("extension");
             List<JsonNode> rooms = new ArrayList<>();
             if (exts.isArray()) {
@@ -412,6 +429,7 @@ public final class SatuSehatRujukanIGDRanapApi {
             else if ("estimated-time".equals(url)) c.eta = quantity(e.path("valueQuantity"));
             else if ("strata".equals(url)) c.strata = e.path("valueCode").asText();
             else if ("bpjs-code".equals(url)) c.bpjsCode = e.path("valueCode").asText();
+            else if ("kemkes-code".equals(url)) c.kemkesCode = e.path("valueCode").asText();
             else if ("jadwal".equals(url) && e.path("valueString").isTextual()) {
                 c.schedule = e.path("valueString").asText().trim();
             } else if ("bed-availability".equals(url)) {
@@ -426,24 +444,28 @@ public final class SatuSehatRujukanIGDRanapApi {
         long totalBeds = 0, availableBeds = 0;
         boolean allTotalsKnown = true, allAvailableKnown = true;
         for (JsonNode room : rooms) {
-            String name = "";
-            Integer total = null, available = null;
+            String name = "", category = "";
+            Integer total = null, available = null, occupied = null;
             for (JsonNode part : room.path("extension")) {
                 String key = part.path("url").asText();
                 JsonNode value = part.path("valueInteger");
                 if ("name".equals(key)) name = part.path("valueString").asText().trim();
-                else if (value.isIntegralNumber() && value.canConvertToInt() && value.intValue() >= 0) {
-                    if ("total".equals(key)) total = value.intValue();
-                    else if ("available".equals(key)) available = value.intValue();
-                }
+                else if ("category".equals(key)) category = part.path("valueString").asText().trim();
+                else if ("total".equals(key)) total = angkaBed(value);
+                else if ("available".equals(key)) available = angkaBed(value);
+                else if ("occupied".equals(key)) occupied = angkaBed(value);
             }
             if (total == null) allTotalsKnown = false;
             else totalBeds += total;
             if (available == null) allAvailableKnown = false;
             else availableBeds += available;
-            if (!name.isEmpty()) {
-                labels.add(total == null && available == null ? name
-                        : name + " (" + jumlahBed(available) + "/" + jumlahBed(total) + ")");
+            String label = name.isEmpty() ? category : name;
+            if (!label.isEmpty()) {
+                labels.add(total == null && available == null ? label
+                        : label + " (" + jumlahBed(available) + "/" + jumlahBed(total) + ")");
+            }
+            if (!label.isEmpty() || available != null || occupied != null || total != null) {
+                candidate.bedDetails.add(new BedDetail(category, name, available, occupied, total));
             }
         }
         candidate.roomNames = String.join(" · ", labels);
@@ -749,6 +771,35 @@ public final class SatuSehatRujukanIGDRanapApi {
             if (p != null) cocok.add(p);
         }
         return cocok.size() == 1 ? cocok.iterator().next() : null;
+    }
+
+    String muatAlamatKandidat(String organization) throws Exception {
+        if (organization == null || !organization.matches("[A-Za-z0-9.\\-]{1,64}")) return "";
+        return alamatKandidat(get("/Organization/" + enc(organization)), organization);
+    }
+
+    private static String alamatKandidat(JsonNode organization, String id) {
+        if (organization == null || id.isEmpty() || !"Organization".equals(organization.path("resourceType").asText())
+                || !id.equals(organization.path("id").asText())) return "";
+        java.util.Set<String> alamat = new java.util.LinkedHashSet<>();
+        for (JsonNode data : organization.path("address")) {
+            String text = data.path("text").asText().trim();
+            if (!text.isEmpty()) {
+                alamat.add(text);
+                continue;
+            }
+            java.util.Set<String> bagian = new java.util.LinkedHashSet<>();
+            for (JsonNode line : data.path("line")) {
+                String nilai = line.asText().trim();
+                if (!nilai.isEmpty()) bagian.add(nilai);
+            }
+            for (String key : new String[]{"district", "city", "state", "postalCode"}) {
+                String nilai = data.path(key).asText().trim();
+                if (!nilai.isEmpty()) bagian.add(nilai);
+            }
+            if (!bagian.isEmpty()) alamat.add(String.join(", ", bagian));
+        }
+        return String.join(" • ", alamat);
     }
 
     private List<String> verifikasiTtvIgd(String patientId, String encounterId, List<String> ids) throws Exception {
@@ -1249,11 +1300,66 @@ public final class SatuSehatRujukanIGDRanapApi {
     }
 
     public String compactCandidates(List<Candidate> rows) throws Exception {
-        ArrayNode a=mapper.createArrayNode(); if(rows!=null)for(Candidate c:rows){ObjectNode n=a.addObject();n.put("selected",c.selected);n.put("orgId",c.orgId);n.put("name",c.name);n.put("bpjsCode",c.bpjsCode);n.put("strata",c.strata);n.put("distance",c.distance);n.put("eta",c.eta);n.put("bed",c.bed);n.put("schedule",c.schedule);n.put("roomNames",c.roomNames);}return mapper.writeValueAsString(a);
+        ArrayNode candidates = mapper.createArrayNode();
+        if (rows != null) for (Candidate c : rows) {
+            ObjectNode n = candidates.addObject();
+            n.put("selected", c.selected);
+            n.put("orgId", c.orgId);
+            n.put("name", c.name);
+            n.put("bpjsCode", c.bpjsCode);
+            n.put("strata", c.strata);
+            n.put("distance", c.distance);
+            n.put("eta", c.eta);
+            n.put("bed", c.bed);
+            n.put("schedule", c.schedule);
+            n.put("roomNames", c.roomNames);
+            if (!c.kemkesCode.isEmpty()) n.put("kemkesCode", c.kemkesCode);
+            if (!c.address.isEmpty()) n.put("address", c.address);
+            if (!c.bedDetails.isEmpty()) {
+                ArrayNode detail = n.putArray("bedDetails");
+                for (BedDetail ruang : c.bedDetails) {
+                    ObjectNode entry = detail.addObject();
+                    if (!ruang.category.isEmpty()) entry.put("category", ruang.category);
+                    if (!ruang.name.isEmpty()) entry.put("name", ruang.name);
+                    if (ruang.available != null) entry.put("available", ruang.available);
+                    if (ruang.occupied != null) entry.put("occupied", ruang.occupied);
+                    if (ruang.total != null) entry.put("total", ruang.total);
+                }
+            }
+        }
+        return mapper.writeValueAsString(candidates);
     }
     public List<Candidate> parseCompactCandidates(String json) throws Exception {
-        List<Candidate> out=new ArrayList<Candidate>(); if(!notEmpty(json))return out;JsonNode a=mapper.readTree(json);if(a.isArray())for(JsonNode n:a){Candidate c=new Candidate();c.selected=n.path("selected").asBoolean();c.orgId=n.path("orgId").asText();c.name=n.path("name").asText();c.bpjsCode=n.path("bpjsCode").asText();c.strata=n.path("strata").asText();c.distance=n.path("distance").asText();c.eta=n.path("eta").asText();c.bed=n.path("bed").asText();c.schedule=n.path("schedule").asText();c.roomNames=n.path("roomNames").asText();out.add(c);}return out;
+        List<Candidate> rows = new ArrayList<>();
+        if (!notEmpty(json)) return rows;
+        JsonNode candidates = mapper.readTree(json);
+        if (candidates.isArray()) for (JsonNode n : candidates) {
+            Candidate c = new Candidate();
+            c.selected = n.path("selected").asBoolean();
+            c.orgId = n.path("orgId").asText();
+            c.name = n.path("name").asText();
+            c.bpjsCode = n.path("bpjsCode").asText();
+            c.strata = n.path("strata").asText();
+            c.distance = n.path("distance").asText();
+            c.eta = n.path("eta").asText();
+            c.bed = n.path("bed").asText();
+            c.schedule = n.path("schedule").asText();
+            c.roomNames = n.path("roomNames").asText();
+            c.kemkesCode = n.path("kemkesCode").asText();
+            c.address = n.path("address").asText();
+            for (JsonNode detail : n.path("bedDetails")) {
+                c.bedDetails.add(new BedDetail(detail.path("category").asText(), detail.path("name").asText(),
+                        angkaBed(detail.path("available")), angkaBed(detail.path("occupied")), angkaBed(detail.path("total"))));
+            }
+            rows.add(c);
+        }
+        return rows;
     }
+
+    private static Integer angkaBed(JsonNode value) {
+        return value.isIntegralNumber() && value.canConvertToInt() && value.intValue() >= 0 ? value.intValue() : null;
+    }
+
     public String compactApprovals(List<Approval> rows) throws Exception {
         ArrayNode a=mapper.createArrayNode();if(rows!=null)for(Approval r:rows){ObjectNode n=a.addObject();n.put("finalChoice",r.finalChoice);n.put("orgId",r.orgId);n.put("name",r.name);n.put("taskId",r.taskId);n.put("status",r.status);n.put("decision",r.decision);}return mapper.writeValueAsString(a);
     }
