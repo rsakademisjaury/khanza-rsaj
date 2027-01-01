@@ -81,6 +81,16 @@ public final class SatuSehatRujukanIGDRanapRepository {
         return hasil;
     }
 
+    boolean adaRegistrasiRawatInap(String noRawat) throws Exception {
+        Connection c = connection();
+        synchronized (c) {
+            try (PreparedStatement p = prepare(c, "SELECT 1 FROM kamar_inap WHERE no_rawat=? LIMIT 1")) {
+                p.setString(1, noRawat);
+                try (ResultSet r = p.executeQuery()) { return r.next(); }
+            }
+        }
+    }
+
     static boolean kataKunciPasienIgd(String identitas) {
         return identitas.matches("[A-Za-z0-9-]{1,16}");
     }

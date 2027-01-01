@@ -34,9 +34,9 @@ import javax.swing.plaf.basic.BasicToggleButtonUI;
 /** Susunan form IGD. Tahap yang terlihat tidak dipakai sebagai pengganti status transaksi FHIR. */
 final class SatuSehatRujukanIgdLayout extends JPanel {
     static final int PASIEN = 0, KLINIS = 1, RUJUKAN = 2, REVIEW = 3;
-    static final Color HIJAU = new Color(8, 105, 92);
-    private static final Color MINT = new Color(225, 243, 236), PAPER = new Color(244, 248, 247);
-    private static final Color MUTED = new Color(83, 104, 111), BORDER = new Color(218, 231, 228);
+    static final Color BIRU = new Color(18, 92, 177);
+    private static final Color BIRU_MUDA = new Color(227, 239, 255), PAPER = new Color(244, 248, 253);
+    private static final Color MUTED = new Color(74, 97, 128), BORDER = new Color(211, 226, 245);
     private static final Font KECIL = new Font("Segoe UI", Font.PLAIN, 12);
     private static final Font TEBAL = new Font("Segoe UI Semibold", Font.BOLD, 14);
     private final String[] judul = {"Pasien", "Klinis", "Rujukan", "Review"};
@@ -65,7 +65,7 @@ final class SatuSehatRujukanIgdLayout extends JPanel {
         langkah.setPreferredSize(new Dimension(615, 73));
         for (int i = 0; i < tombol.length; i++) {
             final int indeks = i;
-            JButton t = new JButton(judul[i]);
+            JButton t = new JButton(i == KLINIS ? "Data Klinis" : judul[i]);
             t.setName("tahap_igd_" + judul[i].toLowerCase(java.util.Locale.ROOT));
             t.setFont(TEBAL);
             t.setVerticalTextPosition(SwingConstants.BOTTOM);
@@ -80,7 +80,7 @@ final class SatuSehatRujukanIgdLayout extends JPanel {
                     Graphics2D p=(Graphics2D)g.create();
                     p.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
                     if (c.hasFocus() || t.getModel().isRollover()) {
-                        p.setColor(c.hasFocus() ? HIJAU : BORDER);
+                        p.setColor(c.hasFocus() ? BIRU : BORDER);
                         p.drawRoundRect(1,1,c.getWidth()-3,c.getHeight()-3,13,13);
                     }
                     p.dispose();super.paint(g,c);
@@ -134,16 +134,16 @@ final class SatuSehatRujukanIgdLayout extends JPanel {
                 @Override public void paint(Graphics g, JComponent c) {
                     Graphics2D p = (Graphics2D) g.create();
                     p.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                    p.setColor(toggle.isSelected() ? MINT : Color.WHITE);
+                    p.setColor(toggle.isSelected() ? BIRU_MUDA : Color.WHITE);
                     p.fillRoundRect(0, 0, c.getWidth()-1, c.getHeight()-1, 12, 12);
-                    p.setColor(c.hasFocus() ? HIJAU : BORDER);
+                    p.setColor(c.hasFocus() ? BIRU : BORDER);
                     p.drawRoundRect(0, 0, c.getWidth()-1, c.getHeight()-1, 12, 12);
                     p.dispose();
                     super.paint(g, c);
                 }
             });
-            toggle.setForeground(HIJAU);
-            toggle.setIcon(ikon(toggle == tabs ? "tabs" : "scroll", HIJAU, 16));
+            toggle.setForeground(BIRU);
+            toggle.setIcon(ikon(toggle == tabs ? "tabs" : "scroll", BIRU, 16));
             toggle.setName(toggle == tabs ? "mode_igd_tabs" : "mode_igd_scroll");
             toggle.addActionListener(e -> {
                 modeGulir = gulir.isSelected();
@@ -180,7 +180,7 @@ final class SatuSehatRujukanIgdLayout extends JPanel {
     void isi(int indeks, Component... komponen) {
         JPanel section = bagian[indeks];
         section.removeAll();
-        section.add(judul(ikon[indeks], judul[indeks]));
+        section.add(judul(ikon[indeks], indeks == KLINIS ? "Data Klinis" : judul[indeks]));
         section.add(Box.createVerticalStrut(9));
         section.getComponent(0).setVisible(modeGulir);
         section.getComponent(1).setVisible(modeGulir);
@@ -197,13 +197,13 @@ final class SatuSehatRujukanIgdLayout extends JPanel {
         for (int i = 0; i < tombol.length; i++) {
             boolean terpilih = i == tahap;
             tombol[i].setEnabled(bolehNavigasi);
-            tombol[i].setForeground(terpilih || selesai[i] ? HIJAU : MUTED);
-            tombol[i].setBackground(terpilih ? MINT : Color.WHITE);
+            tombol[i].setForeground(terpilih || selesai[i] ? BIRU : MUTED);
+            tombol[i].setBackground(terpilih ? BIRU_MUDA : Color.WHITE);
             tombol[i].setIcon(lencana(selesai[i] && !terpilih ? "check" : ikon[i],
-                    terpilih?HIJAU:selesai[i]?MINT:PAPER,terpilih?Color.WHITE:selesai[i]?HIJAU:MUTED));
+                    terpilih?BIRU:selesai[i]?BIRU_MUDA:PAPER,terpilih?Color.WHITE:selesai[i]?BIRU:MUTED));
             tombol[i].getAccessibleContext().setAccessibleDescription(terpilih ? "Tahap aktif" : selesai[i] ? "Tahap selesai" : "Tahap rujukan");
             if (i < penghubung.length) {
-                penghubung[i].setForeground(selesai[i] ? new Color(93, 179, 151) : BORDER);
+                penghubung[i].setForeground(selesai[i] ? new Color(104, 161, 235) : BORDER);
                 penghubung[i].repaint();
             }
         }
@@ -248,10 +248,10 @@ final class SatuSehatRujukanIgdLayout extends JPanel {
     }
 
     static JLabel judul(String namaIkon, String teks) {
-        JLabel judul = new JLabel(teks, lencana(namaIkon,MINT,HIJAU), SwingConstants.LEFT);
+        JLabel judul = new JLabel(teks, lencana(namaIkon,BIRU_MUDA,BIRU), SwingConstants.LEFT);
         judul.setIconTextGap(11);
         judul.setFont(TEBAL);
-        judul.setForeground(HIJAU);
+        judul.setForeground(BIRU);
         judul.setAlignmentX(Component.LEFT_ALIGNMENT);
         return judul;
     }

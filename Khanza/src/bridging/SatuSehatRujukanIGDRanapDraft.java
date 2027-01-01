@@ -23,7 +23,7 @@ public final class SatuSehatRujukanIGDRanapDraft {
         "region", "transport", "escort", "planned_departure", "notes",
         "bpjs_card_number", "ambulance_registration",
         "supporting_documents", "emergency_confirmed",
-        "igd_anamnesis", "igd_tindakan_ringkas", "igd_telepon_petugas", "igd_laporan",
+        "igd_anamnesis", "igd_tindakan_ringkas", "igd_telepon_petugas", "igd_nik_petugas", "igd_laporan",
         // Tahap II - referensi dan state transaksi SATUSEHAT. Tetap disimpan
         // pada payload_xml agar tidak menambah/mengubah kolom database V4.
         "condition_id", "secondary_diagnosis_code", "secondary_diagnosis_name", "secondary_condition_id", "practitioner_ihs",
