@@ -1624,6 +1624,7 @@ public class frmUtama extends javax.swing.JFrame {
         mulaiTahap = System.nanoTime();
         laporStartup(31, "Membangun antarmuka utama...");
         initComponents();
+        menuRujukanElkhanza = bridging.MenuRujukanElkhanza.tombolMenu(this, btnPCarePendaftaran);
         btnRlWeb = integration.RlLauncher.buatTombol(this, btnRl4asebab);
         pasangRujukanMasukSatuSehat();
         // PATCH RSAJ V3: sebelum autentikasi berhasil, seluruh tombol utama
@@ -30833,6 +30834,7 @@ private boolean isCocokCariMenu(javax.swing.AbstractButton btn) {
                 jmlmenu++;
             }
             
+            tambahMenuRujukanElkhanza("");
             if(akses.getbridging_pcare_daftar()==true){
                 Panelmenu.add(btnPCarePendaftaran);
                 jmlmenu++;
@@ -36421,6 +36423,7 @@ private boolean isCocokCariMenu(javax.swing.AbstractButton btn) {
             jmlmenu++;
         }
 
+        tambahMenuRujukanElkhanza("");
         if(akses.getbridging_pcare_daftar()==true){
             Panelmenu.add(btnPCarePendaftaran);
             jmlmenu++;
@@ -43220,6 +43223,7 @@ private boolean isCocokCariMenu(javax.swing.AbstractButton btn) {
             }                
         }
         
+        tambahMenuRujukanElkhanza(TCari.getText());
         if(akses.getbridging_pcare_daftar()==true){
             if(btnPCarePendaftaran.getText().toLowerCase().trim().contains(TCari.getText().toLowerCase().trim())){
                 Panelmenu.add(btnPCarePendaftaran);
@@ -53163,6 +53167,21 @@ private void stopITServiceChat() {
 }
 
     // Komponen ditambahkan setelah initComponents agar .form NetBeans tetap kompatibel.
+    private widget.ButtonBig[] menuRujukanElkhanza;
+
+    private void tambahMenuRujukanElkhanza(String pencarian) {
+        if (menuRujukanElkhanza == null) return;
+        String kata = pencarian.trim().toLowerCase(java.util.Locale.ROOT);
+        for (int i = 0; i < menuRujukanElkhanza.length; i++) {
+            widget.ButtonBig tombol = menuRujukanElkhanza[i];
+            if (bridging.MenuRujukanElkhanza.bolehBukaMenu(i)
+                    && tombol.getText().toLowerCase(java.util.Locale.ROOT).contains(kata)) {
+                Panelmenu.add(tombol);
+                jmlmenu++;
+            }
+        }
+    }
+
     private void pasangRujukanMasukSatuSehat() {
         if (rujukanMasukNotifier != null) return;
         rujukanMasukNotifier = new bridging.SatuSehatRujukanMasukNotifier(this, this,

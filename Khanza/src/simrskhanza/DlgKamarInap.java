@@ -771,6 +771,8 @@ import rekammedis.RMRiwayatPerawatan;
      public DlgKamarInap(java.awt.Frame parent, boolean modal) {
          super(parent, modal);
          initComponents();
+        bridging.MenuRujukanElkhanza.pasangMenuPasien(this, MenuBPJS, MnRujukSisrute,
+                () -> bridging.MenuRujukanElkhanza.rawatInap(tbKamIn), "Ranap", true);
          initMenuKFRRanap();
          // RSAJ: pintu masuk terpisah; handler surat dan SKDP lama tetap dipakai.
          javax.swing.JMenuItem lepasRawatMandiri = new javax.swing.JMenuItem("Surat Lepas Rawat");

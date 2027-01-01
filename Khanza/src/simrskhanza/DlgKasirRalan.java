@@ -17444,6 +17444,9 @@ private void MnFormulirKFRActionPerformed(java.awt.event.ActionEvent evt) {//GEN
         } catch (Exception e) {
             MnBridging.add(ppRujukanSatuSehatRalan);
         }
+        bridging.MenuRujukanElkhanza.pasangMenuPasien(this, MnBridging, ppRujukanSatuSehatRalan,
+                () -> tbKasirRalan.getSelectedRow() < 0 ? ""
+                        : nilaiTabel(tbKasirRalan, tbKasirRalan.getSelectedRow(), 11), "Ralan", true);
     }
 
     private void ppRujukanSatuSehatRalanActionPerformed(java.awt.event.ActionEvent evt) {

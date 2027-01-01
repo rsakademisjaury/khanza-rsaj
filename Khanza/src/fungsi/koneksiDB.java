@@ -535,6 +535,10 @@ public class koneksiDB {
         return var;
     }
     
+    public static String URLAPIPCARERUJUKANSISRUTE() {
+        return prop.getProperty("URLAPIPCARERUJUKANSISRUTE", "").trim().replaceAll("/+$", "");
+    }
+
     public static String URLAPIPCARE(){
         try{
             prop.loadFromXML(new FileInputStream("setting/database.xml"));

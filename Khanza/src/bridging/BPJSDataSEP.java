@@ -124,6 +124,17 @@ public final class BPJSDataSEP extends javax.swing.JDialog {
     public BPJSDataSEP(java.awt.Frame parent, boolean modal) {
         super(parent, modal);
         initComponents();
+        javax.swing.JMenuItem rujukanElkhanza = new javax.swing.JMenuItem(
+                "Buat Rujukan Keluar Berbasis Kompetensi (Elkhanza)", ppRujukanSatuSehat.getIcon());
+        rujukanElkhanza.addActionListener(event -> {
+            int row = tbDataSEP.getSelectedRow();
+            if (TabRawat.getSelectedIndex() != 1 || row < 0) {
+                JOptionPane.showMessageDialog(this, "Pilih SEP rawat jalan pada tab Data SEP.");
+                return;
+            }
+            MenuRujukanElkhanza.dariSEP(this, java.util.Objects.toString(tbDataSEP.getValueAt(row, 0), ""));
+        });
+        Popup.add(rujukanElkhanza);
         this.setLocation(8,1);
         
         WindowUpdatePulang.setSize(600,250);

@@ -104,6 +104,9 @@ public final class PCareDataPendaftaran extends javax.swing.JDialog {
     public PCareDataPendaftaran(java.awt.Frame parent, boolean modal) {
         super(parent, modal);
         initComponents();
+        javax.swing.JMenuItem rujukanKompetensi = new javax.swing.JMenuItem("Rujukan Berbasis Kompetensi (Elkhanza)");
+        rujukanKompetensi.addActionListener(event -> ppRujukanKompetensiBtnPrintActionPerformed());
+        jPopupMenu2.add(rujukanKompetensi);
         this.setLocation(8,1);
         
         tabMode=new DefaultTableModel(null,new Object[]{
@@ -6296,6 +6299,42 @@ public final class PCareDataPendaftaran extends javax.swing.JDialog {
         }          
     }
       
+    private void ppRujukanKompetensiBtnPrintActionPerformed() {
+        if (!akses.getbridging_pcare_daftar()) return;
+        if (koneksiDB.URLAPIPCARERUJUKANSISRUTE().isEmpty()) {
+            JOptionPane.showMessageDialog(this, "URL layanan rujukan PCare belum diatur.");
+            return;
+        }
+        if(tbPendaftaran.getSelectedRow()!= -1){
+            this.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+            i=tbPendaftaran.getSelectedRow();
+            emptTeks();
+            NoKartu.setText(tbPendaftaran.getValueAt(i,5).toString());
+            TPasien.setText(tbPendaftaran.getValueAt(i,3).toString());
+            setNoRm2(tbPendaftaran.getValueAt(i,0).toString());
+            PCareRujukanKompetensi form=new PCareRujukanKompetensi(null,false);
+            form.isCek();
+            form.setPasien(
+                tbPendaftaran.getValueAt(i,0).toString(),tbPendaftaran.getValueAt(i,2).toString(),tbPendaftaran.getValueAt(i,3).toString(),tbPendaftaran.getValueAt(i,5).toString(),
+                Valid.SetTgl3(tbPendaftaran.getValueAt(i,1).toString()),tbPendaftaran.getValueAt(i,6).toString(),tbPendaftaran.getValueAt(i,7).toString()
+            );
+            form.setPemeriksaan(
+                Keluhan.getText(),Sistole.getText(),Diastole.getText(),BeratBadan.getText(),TinggiBadan.getText(),LingkarPerut.getText(),Respiratory.getText(),Heartrate.getText(),TSuhu.getText(),
+                KdSadar.getText(),NmSadar.getText(),"","","","","","","",""
+            );
+            form.setDiagnosa(
+                KdTenagaMedis.getText(),NmTenagaMedis.getText(),KdDiagnosa1.getText(),NmDiagnosa1.getText(),KdDiagnosa2.getText(),NmDiagnosa2.getText(),KdDiagnosa3.getText(),NmDiagnosa3.getText(),
+                "","","",TanggalPulang.getDate()
+            );
+            form.setSize(internalFrame1.getWidth()-20,internalFrame1.getHeight()-20);
+            form.setLocationRelativeTo(internalFrame1);
+            form.setVisible(true);
+            this.setCursor(Cursor.getDefaultCursor());
+        }else{
+            JOptionPane.showMessageDialog(null,"Maaf, silahkan pilih dulu data pendaftaran yang mau dirujuk...!!!!");
+        }
+    }
+
     public void setNoRm2(String norwt) {
         TNoRw.setText(norwt);
         try{

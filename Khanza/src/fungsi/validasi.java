@@ -601,6 +601,63 @@ public final class validasi {
     }
 
     @SuppressWarnings("empty-statement")
+    public String teksJson(Object nilai){
+        if(nilai==null){
+            return "";
+        }
+        String teks=nilai.toString();
+        StringBuilder hasil = new StringBuilder(teks.length()+16);
+        for(int i=0;i<teks.length();i++){
+            char c=teks.charAt(i);
+            switch (c) {
+                case '"':
+                    hasil.append("\\\"");
+                    break;
+                case '\\':
+                    hasil.append("\\\\");
+                    break;
+                case '\n':
+                    hasil.append("\\n");
+                    break;
+                case '\r':
+                    hasil.append("\\r");
+                    break;
+                case '\t':
+                    hasil.append("\\t");
+                    break;
+                default:
+                    if(c<' '){
+                        hasil.append(' ');
+                    }else{
+                        hasil.append(c);
+                    }
+                    break;
+            }
+        }
+        return hasil.toString();
+    }
+
+    public void MyReportjson(String reportName, String reportDirName, String judul,
+            StringBuilder isi, Map parameters) {
+        String rows = isi.toString().trim();
+        if (rows.endsWith(",")) rows = rows.substring(0, rows.length() - 1);
+        byte[] json = ("[" + rows + "]").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (java.io.ByteArrayInputStream data = new java.io.ByteArrayInputStream(json)) {
+            net.sf.jasperreports.engine.data.JsonDataSource source =
+                    new net.sf.jasperreports.engine.data.JsonDataSource(data);
+            JasperPrint print = JasperFillManager.fillReport(
+                    "./" + reportDirName + "/" + reportName, parameters, source);
+            net.sf.jasperreports.view.JasperViewer viewer =
+                    new net.sf.jasperreports.view.JasperViewer(print, false);
+            viewer.setTitle(judul);
+            viewer.setModalExclusionType(java.awt.Dialog.ModalExclusionType.TOOLKIT_EXCLUDE);
+            viewer.setLocationRelativeTo(null);
+            viewer.setVisible(true);
+        } catch (Exception ex) {
+            JOptionPane.showMessageDialog(null, "Laporan tidak dapat dibuka: " + ex.getMessage());
+        }
+    }
+
     public void MyReport(String reportName,String reportDirName,String judul,Map parameters){
         Properties systemProp = System.getProperties();
 

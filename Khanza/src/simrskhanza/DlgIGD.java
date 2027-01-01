@@ -394,6 +394,8 @@ public final class DlgIGD extends javax.swing.JDialog {
     public DlgIGD(java.awt.Frame parent, boolean modal) {
         super(parent, modal);
         initComponents();
+        bridging.MenuRujukanElkhanza.pasangMenuPasien(this, MnBridging, MnRujukSisrute,
+                () -> bridging.MenuRujukanElkhanza.rawatTerpilih(tbPetugas, 2), "IGD", false);
         BtnZoomFotoKTP.setIcon(buatIkonZoomKTP());
         initIGD();
         initPopupVisumEtRepertum();
@@ -15034,6 +15036,8 @@ private void MnLaporanRekapKunjunganBulananPoliActionPerformed(java.awt.event.Ac
         MnBridging.add(MnSJP);
         MnBridging.add(MnPCare);
         MnBridging.add(MnRujukSisrute);
+        bridging.MenuRujukanElkhanza.pasangMenuPasien(this, MnBridging, MnRujukSisrute,
+                () -> bridging.MenuRujukanElkhanza.rawatTerpilih(tbPetugas, 2), "IGD", false);
         MnBridging.add(ppPerawatanCorona);
         MnBridging.add(ppPasienCorona);
         MnBridging.add(MnTeridentifikasiTB);

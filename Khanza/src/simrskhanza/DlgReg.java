@@ -529,6 +529,8 @@ public final class DlgReg extends javax.swing.JDialog {
     public DlgReg(java.awt.Frame parent, boolean modal) {
         super(parent, modal);
         initComponents();
+        bridging.MenuRujukanElkhanza.pasangMenuPasien(this, MnBridging, MnRujukSisrute,
+                () -> bridging.MenuRujukanElkhanza.rawatTerpilih(tbPetugas, 2), "Ralan", true);
         BtnZoomFotoKTP.setIcon(buatIkonZoomKTP());
         initRegistrasi();
         otomatisRefresh();
@@ -20916,6 +20918,8 @@ private void MnSudahTerbitSEPActionPerformed(java.awt.event.ActionEvent evt) {
         MnBridging.add(MnSJP);
         MnBridging.add(MnPCare);
         MnBridging.add(MnRujukSisrute);
+        bridging.MenuRujukanElkhanza.pasangMenuPasien(this, MnBridging, MnRujukSisrute,
+                () -> bridging.MenuRujukanElkhanza.rawatTerpilih(tbPetugas, 2), "Ralan", true);
         MnBridging.add(ppPasienCorona);
         MnBridging.add(ppPerawatanCorona);
         MnBridging.add(MnTeridentifikasiTB);
