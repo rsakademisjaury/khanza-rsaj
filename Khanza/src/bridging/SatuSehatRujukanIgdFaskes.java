@@ -67,7 +67,7 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
         sisiDaftar.add(atas, BorderLayout.NORTH);
         daftar.setName("kartu_kandidat_igd");
         daftar.getAccessibleContext().setAccessibleName("Daftar kartu faskes tujuan");
-        daftar.setFixedCellHeight(83);
+        daftar.setFixedCellHeight(88);
         daftar.setBackground(Color.WHITE);
         daftar.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         daftar.setCellRenderer((list, c, index, selected, focus) -> kartu(c, selected && daftar.hasFocus()));
@@ -95,7 +95,7 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
         List<SatuSehatRujukanIGDRanapApi.Candidate> hasil = new ArrayList<>();
         StringBuilder kunci = new StringBuilder();
         for (SatuSehatRujukanIGDRanapApi.Candidate c : rows) {
-            String teks = String.join(" ", c.name, c.orgId, c.bpjsCode, c.strata, c.distance, c.eta, c.bed, c.schedule);
+            String teks = String.join(" ", c.name, c.orgId, c.bpjsCode, c.strata, c.distance, c.eta, c.bed, c.schedule, c.roomNames);
             if (!teks.toLowerCase(Locale.ROOT).contains(needle)) continue;
             hasil.add(c);
             kunci.append(c.selected).append('|').append(teks).append('\n');
@@ -151,7 +151,9 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
         String nama = (c.selected ? "✓  " : "") + or(c.name, c.orgId);
         String rujukan = gabung(c.strata, c.bpjsCode.isEmpty() ? "" : "BPJS " + c.bpjsCode,
                 c.eta.isEmpty() ? "" : "Estimasi " + c.eta);
-        String operasi = gabung(c.bed.isEmpty() ? "" : "Bed " + c.bed, "—".equals(c.schedule) ? "" : c.schedule);
+        String operasi = gabung(c.bed.isEmpty() ? "" : "Bed " + c.bed,
+                "—".equals(c.roomNames) ? "" : c.roomNames,
+                "—".equals(c.schedule) ? "" : c.schedule);
         JPanel kartu = new JPanel() {
             @Override protected void paintComponent(Graphics graphics) {
                 Graphics2D g = (Graphics2D) graphics.create();
@@ -185,7 +187,7 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
             }
         };
         kartu.setOpaque(false);
-        kartu.setPreferredSize(new Dimension(300, 83));
+        kartu.setPreferredSize(new Dimension(300, 88));
         kartu.getAccessibleContext().setAccessibleName(gabung(nama, c.distance, rujukan, operasi));
         return kartu;
     }

@@ -172,16 +172,23 @@ public final class SatuSehatRujukanIGDRanapRepository {
 
     /** Cari ICD-10 dari master penyakit lokal untuk picker diagnosis rujukan. */
     public List<DiseaseItem> searchDiseases(String keyword, int limit) throws Exception {
+        return searchDiseases(keyword, limit, null);
+    }
+
+    List<DiseaseItem> searchDiseases(String keyword, int limit, java.util.function.Predicate<String> filter) throws Exception {
         String key = safe(keyword); int max = Math.max(10, Math.min(limit, 300));
         Connection c = connection(); synchronized (c) {
             List<DiseaseItem> out = new ArrayList<DiseaseItem>();
             String like = "%" + key.toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
             try (PreparedStatement p = prepare(c, "SELECT kd_penyakit,nm_penyakit FROM penyakit "
                     + "WHERE LOWER(kd_penyakit) LIKE ? ESCAPE '!' OR LOWER(nm_penyakit) LIKE ? ESCAPE '!' "
-                    + "ORDER BY kd_penyakit LIMIT " + max)) {
+                    + "ORDER BY kd_penyakit" + (filter == null ? " LIMIT " + max : ""))) {
                 p.setString(1, like); p.setString(2, like);
                 try (ResultSet r = p.executeQuery()) {
-                    while (r.next()) out.add(new DiseaseItem(r.getString(1), r.getString(2)));
+                    while (out.size() < max && r.next()) {
+                        String kode = safe(r.getString(1));
+                        if (filter == null || filter.test(kode)) out.add(new DiseaseItem(kode, r.getString(2)));
+                    }
                 }
             }
             return out;
@@ -441,7 +448,7 @@ public final class SatuSehatRujukanIGDRanapRepository {
                     v.origin = poliName.isEmpty() ? (poliCode.isEmpty()?"":"Poli asal: "+poliCode) : "Poli asal: "+poliName+(poliCode.isEmpty()?"":" ["+poliCode+"]");
                 }
             }
-            if (jenis == SatuSehatRujukanIGDRanapDraft.Jenis.IGD) {
+            {
                 try (PreparedStatement p = prepare(c, "SELECT ps.jk,ps.tgl_lahir,ps.tmp_lahir,ps.no_tlp,ps.alamat,pj.png_jawab "
                         + "FROM reg_periksa rp JOIN pasien ps ON ps.no_rkm_medis=rp.no_rkm_medis "
                         + "LEFT JOIN penjab pj ON pj.kd_pj=rp.kd_pj WHERE rp.no_rawat=?")) {
@@ -458,7 +465,7 @@ public final class SatuSehatRujukanIGDRanapRepository {
                             v.insurer = safe(r.getString("png_jawab"));
                         }
                     }
-                } catch (SQLException ex) { optionalFailure(v, "Demografi IGD", ex); }
+                } catch (SQLException ex) { optionalFailure(v, "Demografi pasien", ex); }
                 try (PreparedStatement p = prepare(c, "SELECT pr.nm_prop,kb.nm_kab,kc.nm_kec,kl.nm_kel "
                         + "FROM pasien ps LEFT JOIN propinsi pr ON pr.kd_prop=ps.kd_prop "
                         + "LEFT JOIN kabupaten kb ON kb.kd_kab=ps.kd_kab "
@@ -607,8 +614,8 @@ public final class SatuSehatRujukanIGDRanapRepository {
             v.draft.set("blood_pressure",v.bloodPressure);v.draft.set("pulse",v.pulse);v.draft.set("respiratory_rate",v.respiratoryRate);
             v.draft.set("spo2",v.spo2);v.draft.set("temperature",v.temperature);v.draft.set("consciousness",v.consciousness);v.draft.set("measured_at",v.measuredAt);
             v.draft.set("clinical",v.clinicalSummary);v.draft.set("allergies",v.allergies);
+            v.draft.set("igd_anamnesis", v.anamnesis);
             if (jenis == SatuSehatRujukanIGDRanapDraft.Jenis.IGD) {
-                v.draft.set("igd_anamnesis", v.anamnesis);
                 v.draft.set("clinical", v.examination);
             }
             if(includeDraft) try { loadDraft(c, v); }

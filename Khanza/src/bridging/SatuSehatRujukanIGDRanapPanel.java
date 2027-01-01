@@ -44,7 +44,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private static final Color LINE = new Color(219,229,238), LIGHT = new Color(233,244,252);
     private static final Color GREEN = new Color(26,111,79), AMBER = new Color(142,86,16);
     private static final Color INPUT_DISABLED = new Color(247,249,251);
-    private static final int INPUT_ARC = 12;
+    private static final int INPUT_ARC = 16;
     private static final Font BODY = new Font("Segoe UI",Font.PLAIN,13), SMALL = new Font("Segoe UI",Font.PLAIN,12);
     private static final Font STRONG = new Font("Segoe UI Semibold",Font.BOLD,14);
     private static final String DEFAULT_PROVINCE_CODE = "73";
@@ -69,7 +69,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private final JLabel name = label("Pilih kunjungan pasien",STRONG,INK);
     private final JLabel rm = label("No. RM  -",BODY,MUTED), rawat = label("No. Rawat  -",BODY,MUTED);
     private final JLabel sep = label("No. SEP  -",SMALL,MUTED);
-    private final JLabel title = label("Rujukan Keluar",new Font("Segoe UI Semibold",Font.BOLD,23),INK);
+    private final JLabel title = label("Rujukan Keluar",new Font("Segoe UI Semibold",Font.BOLD,26),INK);
     private final JLabel badge = pill("IGD",LIGHT,BLUE), saveStatus = pill("Belum ada draf",LIGHT,BLUE);
     private final JLabel footerStatus = label("Muat kunjungan untuk mulai mengisi draf.",SMALL,MUTED);
     private final JLabel doctorLabel = label("Dokter pengirim",SMALL,MUTED);
@@ -95,8 +95,8 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private JPanel kelompokPilihan, kelompokManual;
     private boolean memuatKelompokLayanan;
     private enum Pendekatan {
-        PILIH("Pilih kriteria…"), TERAPI("Terapi/Pengobatan"),
-        TINDAKAN("Tindakan Medis"), DIAGNOSIS("Upaya Diagnosis");
+        PILIH("Pilih kriteria…"), DIAGNOSIS("Upaya Diagnosis"),
+        TINDAKAN("Tindakan Medis"), TERAPI("Terapi");
 
         private final String label;
 
@@ -126,10 +126,10 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private final JPanel layouts = new JPanel(new CardLayout());
     private final JPanel[] halamanLama = new JPanel[4];
     private final JScrollPane[] gulirLama = new JScrollPane[4];
-    private Component[] isiKlinisLama, isiKebutuhanLama;
+    private Component[] isiKebutuhanLama;
     private final JComboBox<String> jenisRujukanIgd = new JComboBox<>(
             new String[]{"Rujukan Gawat Darurat", "Rujukan Rawat Inap"});
-    private boolean memilihJenisIgd, aksesBalikIgd, sinkronJenisIgd;
+    private boolean memilihJenisIgd, sinkronJenisIgd;
     private JPanel identitasSatusehat, kartuDiagnosis, kartuKebutuhan, aksiKlinis, gridDiagnosis;
     private JPanel alasanIgd, keluhanIgd;
     private JPanel kolomDokterKlinis, kolomAsalKlinis, kolomKodeKelompok, kartuRingkasHeader;
@@ -159,6 +159,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private final PlaceholderTextField pencarianFaskesIgd = new PlaceholderTextField("Cari nama atau kode faskes…");
     private final JLabel petunjukPosisiIgd = label("Posisi faskes muncul setelah kandidat tersedia.",SMALL,MUTED);
     private final JLabel metrikFaskesIgd = label("—",SMALL,MUTED);
+    private final JLabel catatanLampiranIgd = label("Pilih hasil pemeriksaan yang sudah final di SATUSEHAT.", SMALL, MUTED);
     private final JLabel statusLaporanIgd = label("—",SMALL,MUTED);
     private final JLabel statusIdentitasIgd = label("—",SMALL,MUTED);
     private final JLabel ihsDokterIgd = label("IHS dokter belum tersedia",SMALL,MUTED);
@@ -173,12 +174,58 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private Point2D.Double lokasiIgdAsal;
     private boolean lokasiAsalPernahDicari;
     private SwingWorker<Map<String, Point2D.Double>, Void> lokasiIgdWorker;
-    private JPanel kartuFaskesTujuanIgd;
+    private JPanel kartuPencarianPasien;
+    private JPanel kartuFaskesTujuanIgd, kartuCariRanap, kartuKonfirmasiRanap, mdcRanap;
+    private final JLabel diagnosisCariRanap = label("—", STRONG, INK);
+    private final JLabel rincianCariRanap = label("—", SMALL, MUTED);
+    private final JLabel diagnosisKonfirmasiRanap = label("—", STRONG, INK);
+    private final JLabel tindakanKonfirmasiRanap = label("", BODY, INK);
+    private final JComboBox<WilayahRanap> wilayahRanap = new JComboBox<>();
+    private JPanel kartuWilayahRanap;
+    private boolean memuatWilayahRanap;
+    // Kode Kemendagri Sulawesi Selatan, dalam format 4 digit Administrative Area SATUSEHAT.
+    private static final String[][] KAB_KOTA_SULSEL = {
+        {"7371", "Kota Makassar"}, {"7372", "Kota Parepare"}, {"7373", "Kota Palopo"},
+        {"7301", "Kabupaten Kepulauan Selayar"}, {"7302", "Kabupaten Bulukumba"}, {"7303", "Kabupaten Bantaeng"},
+        {"7304", "Kabupaten Jeneponto"}, {"7305", "Kabupaten Takalar"}, {"7306", "Kabupaten Gowa"},
+        {"7307", "Kabupaten Sinjai"}, {"7308", "Kabupaten Bone"}, {"7309", "Kabupaten Maros"},
+        {"7310", "Kabupaten Pangkajene dan Kepulauan"}, {"7311", "Kabupaten Barru"}, {"7312", "Kabupaten Soppeng"},
+        {"7313", "Kabupaten Wajo"}, {"7314", "Kabupaten Sidenreng Rappang"}, {"7315", "Kabupaten Pinrang"},
+        {"7316", "Kabupaten Enrekang"}, {"7317", "Kabupaten Luwu"}, {"7318", "Kabupaten Tana Toraja"},
+        {"7322", "Kabupaten Luwu Utara"}, {"7324", "Kabupaten Luwu Timur"}, {"7326", "Kabupaten Toraja Utara"}
+    };
+    private static final class WilayahRanap {
+        final String kabupaten, nama, provinsi, namaProvinsi;
+
+        WilayahRanap(String kabupaten, String nama, String provinsi, String namaProvinsi) {
+            this.kabupaten = kabupaten;
+            this.nama = nama;
+            this.provinsi = provinsi;
+            this.namaProvinsi = namaProvinsi;
+        }
+
+        @Override public String toString() { return nama + " · " + namaProvinsi; }
+    }
+    private final JLabel konteksHasilRanap = label("—", SMALL, MUTED);
+    private final JButton rincianKamarRanap = button("Data Kandidat", Color.WHITE, BLUE);
+    private JPanel infoHasilRanap, lampiranIgd;
+    private JComponent catatanQ100;
+    private final JButton cariFaskesRanap = button("Cari Faskes Tujuan", BLUE, Color.WHITE);
+    private final JButton cariFaskesMampuRanap = button("Cari Faskes Mampu", BLUE, Color.WHITE);
+    private final JButton gantiKriteriaRanap = button("Ganti Kriteria", Color.WHITE, BLUE);
+    private final JToggleButton pilihBanyakRanap = new JToggleButton("Pilih Banyak");
+    private final Map<Pendekatan,JRadioButton> konfirmasiPilihanRanap = new LinkedHashMap<>();
+    private enum LangkahFaskes { RINGKASAN, KONFIRMASI, HASIL }
+    private LangkahFaskes langkahFaskesRanap = LangkahFaskes.RINGKASAN;
+    private String sorotanRanap = "";
+    private volatile int mdcDiagnosisRanap;
     private String namaRsAsalIgd = "";
     private final JLabel ringkasanAlurIgd = label("—", SMALL, MUTED);
     private final JLabel ringkasanKandidatIgd = label("Belum dipilih", BODY, INK);
     private final JLabel jumlahKriteriaIgd = label("0 dipilih", SMALL, MUTED);
     private final JTextArea reviewIgd = readOnly(4);
+    private final Map<String,JTextArea> narasiReview = new LinkedHashMap<>();
+    private final Map<String,JLabel> vitalReview = new LinkedHashMap<>();
     private final JPanel stageStrip = new JPanel(new GridLayout(1,4,8,0));
     private final JPanel leftActions = new JPanel(new FlowLayout(FlowLayout.LEFT,6,0));
     private final JPanel rightActions = new JPanel(new FlowLayout(FlowLayout.RIGHT,6,0));
@@ -254,28 +301,27 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         JPanel main = new JPanel(new BorderLayout(0,12)); main.setBackground(BG);
         main.setBorder(BorderFactory.createEmptyBorder(16,22,14,22));
         JPanel overview = new JPanel(new BorderLayout(0,10)); overview.setOpaque(false);
-        overview.add(identity(),BorderLayout.NORTH); buildNotice(); overview.add(toastPanel,BorderLayout.SOUTH);
+        buildNotice(); overview.add(toastPanel,BorderLayout.SOUTH);
         main.add(overview,BorderLayout.NORTH);
         JPanel center = new JPanel(new BorderLayout(0,12)); center.setOpaque(false);
         buildStages(); center.add(stageStrip,BorderLayout.NORTH); pages.setOpaque(false);
         halamanLama[0]=clinical(); halamanLama[1]=candidates();
         halamanLama[2]=approvals(); halamanLama[3]=finalPage();
-        isiKlinisLama=halamanLama[0].getComponents();
         for(int i=0;i<halamanLama.length;i++){
             gulirLama[i]=scroll(halamanLama[i]);
             pages.add(gulirLama[i],"stage"+i);
         }
         igdLayout=new SatuSehatRujukanIgdLayout(this::bukaTahapIgd, tahap -> refresh());
         layouts.setOpaque(false);
-        layouts.add(pages,"lama");
         layouts.add(igdLayout,"igd");
+        overview.add(identity(), BorderLayout.NORTH);
         center.add(layouts,BorderLayout.CENTER); main.add(center,BorderLayout.CENTER); main.add(footer(),BorderLayout.SOUTH);
         add(main,BorderLayout.CENTER);
         DocumentListener changes = listener(() -> { if (!restoring && !busy && draft != null && !preview) { dirty = true; refreshStatus(); } });
         for (JTextComponent f : fields.values()) f.getDocument().addDocumentListener(changes);
         kebutuhanTeksRanap.getDocument().addDocumentListener(changes);
         tindakanRanap.getDocument().addDocumentListener(listener(() -> SwingUtilities.invokeLater(() -> {
-            if (!modeIgd() && selectedStage == 0 && tindakanRanap.isShowing()) refresh();
+            if (!modeIgd() && tindakanRanap.isShowing()) refresh();
         })));
         emergency.addActionListener(e -> { if (!restoring && !busy && !preview && draft != null) { dirty = true; refreshStatus(); } });
         kelompokLayanan.addActionListener(e -> pilihKelompokLayanan());
@@ -307,10 +353,17 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     }
     private JPanel identity() {
         JPanel area=new JPanel(new BorderLayout(14,0)); area.setOpaque(false); area.setName("baris_judul_pasien");
-        JPanel heading=vertical(); heading.setName("judul_rujukan"); heading.setPreferredSize(new Dimension(232,64));
-        heading.setBorder(BorderFactory.createEmptyBorder(3,0,3,0)); title.setName("judul_halaman");
-        heading.add(title); heading.add(Box.createVerticalStrut(3));
-        JTextArea help=readOnly(2); help.setText(""); heading.add(help); area.add(heading,BorderLayout.WEST);
+        JPanel heading = new JPanel(new GridLayout(2, 1, 0, 2));
+        heading.setOpaque(false);
+        heading.setName("judul_rujukan");
+        heading.setPreferredSize(new Dimension(335, 61));
+        title.setName("judul_halaman");
+        heading.add(title);
+        JLabel subjudul = label("Data pasien, klinis, dan tujuan rujukan", BODY, MUTED);
+        subjudul.setVerticalAlignment(SwingConstants.TOP);
+        heading.add(subjudul);
+        area.add(heading, BorderLayout.WEST);
+        area.add(igdLayout.kontrolMode(), BorderLayout.EAST);
 
         RoundPanel patient=new RoundPanel(Color.WHITE,LINE,18); patient.setName("kartu_pasien");
         kartuRingkasHeader = patient;
@@ -398,7 +451,8 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         baris.setOpaque(false);
         baris.add(frame, BorderLayout.CENTER);
         baris.add(cariPasienIgd, BorderLayout.EAST);
-        return kartuIgd("search", "Pencarian Pasien", baris);
+        kartuPencarianPasien = kartuIgd("search", "Pencarian Pasien", baris);
+        return kartuPencarianPasien;
     }
 
     private JPanel gridIgd(int kolom) {
@@ -510,7 +564,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     }
 
     private void perubahanIsianIgd() {
-        if (restoring || busy || preview || !modeIgd() || draft == null || tugasRujukanDikirim()) return;
+        if (restoring || busy || preview || draft == null || tugasRujukanDikirim()) return;
         dirty = true;
         refreshStatus();
     }
@@ -537,13 +591,14 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private JPanel kartuLampiranIgd() {
         JPanel isi = vertical();
         JPanel lampiran = new JPanel(new BorderLayout(10, 0));
+        lampiranIgd = lampiran;
         lampiran.setOpaque(false);
         lampiran.setAlignmentX(Component.LEFT_ALIGNMENT);
         lampiran.add(statusLaporanIgd, BorderLayout.CENTER);
         lampiran.add(pilihLaporanIgd, BorderLayout.EAST);
         isi.add(lampiran);
         isi.add(Box.createVerticalStrut(8));
-        isi.add(label("Lampirkan hasil lab, radiologi, EKG, atau laporan lain yang sudah final di SATUSEHAT.", SMALL, MUTED));
+        isi.add(catatanLampiranIgd);
         isi.add(aksiKlinis);
         return kartuIgd("clipboard", "Hasil Pemeriksaan Penunjang", isi);
     }
@@ -583,7 +638,18 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         bingkai.setPreferredSize(new Dimension(250, 36));
         bingkai.add(pencarianFaskesIgd, BorderLayout.CENTER);
         cari.add(bingkai, BorderLayout.CENTER);
-        cari.add(perbaruiFaskesIgd, BorderLayout.EAST);
+        JPanel aksiDaftar = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        aksiDaftar.setOpaque(false);
+        aksiDaftar.add(pilihBanyakRanap);
+        aksiDaftar.add(rincianKamarRanap);
+        aksiDaftar.add(perbaruiFaskesIgd);
+        cari.add(aksiDaftar, BorderLayout.EAST);
+        infoHasilRanap = new RoundPanel(new Color(245, 249, 255), LINE, 15);
+        infoHasilRanap.setLayout(new BoxLayout(infoHasilRanap, BoxLayout.Y_AXIS));
+        infoHasilRanap.setAlignmentX(Component.LEFT_ALIGNMENT);
+        infoHasilRanap.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
+        infoHasilRanap.add(konteksHasilRanap);
+        isi.add(infoHasilRanap);
         isi.add(cari);
         isi.add(Box.createVerticalStrut(8));
         kartuDaftarIgd.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -593,6 +659,177 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         isi.add(Box.createVerticalStrut(4));
         isi.add(statusRuteIgd);
         return kartuIgd("pin", "Faskes Tujuan", isi);
+    }
+
+    private JPanel buatKartuCariRanap() {
+        JPanel isi = vertical();
+        diagnosisCariRanap.setAlignmentX(Component.LEFT_ALIGNMENT);
+        rincianCariRanap.setAlignmentX(Component.LEFT_ALIGNMENT);
+        isi.add(diagnosisCariRanap);
+        isi.add(Box.createVerticalStrut(7));
+        isi.add(rincianCariRanap);
+        JPanel baris = new JPanel(new BorderLayout(16, 0));
+        baris.setOpaque(false);
+        baris.add(isi, BorderLayout.CENTER);
+        cariFaskesRanap.setName("cari_faskes_tujuan_ranap");
+        cariFaskesRanap.setIcon(new LineIcon("search", Color.WHITE, 16));
+        baris.add(cariFaskesRanap, BorderLayout.EAST);
+        return kartuIgd("hospital", "Faskes Kompeten / Kemampuan Layanan", baris);
+    }
+
+    private JPanel buatKartuKonfirmasiRanap() {
+        JPanel isi = vertical();
+        diagnosisKonfirmasiRanap.setAlignmentX(Component.LEFT_ALIGNMENT);
+        isi.add(diagnosisKonfirmasiRanap);
+        isi.add(Box.createVerticalStrut(14));
+        JPanel pilihan = new RoundPanel(new Color(245, 249, 255), LINE, 15);
+        pilihan.setLayout(new BoxLayout(pilihan, BoxLayout.Y_AXIS));
+        pilihan.setBorder(BorderFactory.createEmptyBorder(12, 14, 9, 14));
+        pilihan.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JPanel judul = new JPanel(new BorderLayout(12, 0));
+        judul.setOpaque(false);
+        judul.setAlignmentX(Component.LEFT_ALIGNMENT);
+        judul.add(label("Kriteria dipilih di tahap Klinis", STRONG, INK), BorderLayout.WEST);
+        judul.add(gantiKriteriaRanap, BorderLayout.EAST);
+        pilihan.add(judul);
+        for (Pendekatan kriteria : Pendekatan.values()) {
+            if (kriteria == Pendekatan.PILIH) continue;
+            JRadioButton opsi = new JRadioButton(kriteria.toString());
+            opsi.setFont(BODY);
+            opsi.setOpaque(false);
+            opsi.setEnabled(false);
+            opsi.setAlignmentX(Component.LEFT_ALIGNMENT);
+            opsi.setBorder(BorderFactory.createEmptyBorder(6, 0, 6, 0));
+            konfirmasiPilihanRanap.put(kriteria, opsi);
+            pilihan.add(opsi);
+        }
+        isi.add(pilihan);
+        isi.add(Box.createVerticalStrut(10));
+        tindakanKonfirmasiRanap.setAlignmentX(Component.LEFT_ALIGNMENT);
+        isi.add(tindakanKonfirmasiRanap);
+        JPanel aksi = new JPanel(new BorderLayout(8, 0));
+        aksi.setOpaque(false);
+        aksi.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JButton kembali = button("Kembali", Color.WHITE, BLUE);
+        kembali.addActionListener(e -> bukaPencarianRanap(LangkahFaskes.RINGKASAN, kartuCariRanap));
+        cariFaskesMampuRanap.setName("cari_faskes_mampu_ranap");
+        aksi.add(kembali, BorderLayout.WEST);
+        aksi.add(cariFaskesMampuRanap, BorderLayout.EAST);
+        isi.add(Box.createVerticalStrut(14));
+        isi.add(aksi);
+        return kartuIgd("stetho", "Konfirmasi Tata Laksana Penyakit", isi);
+    }
+
+    private void bukaPencarianRanap(LangkahFaskes tahap, JPanel kartu) {
+        if (busy || modeIgd() || draft == null || tugasRujukanDikirim()) return;
+        langkahFaskesRanap = tahap;
+        refresh();
+        SwingUtilities.invokeLater(() -> {
+            if (kartu.isShowing()) kartu.scrollRectToVisible(new Rectangle(0, 0, 1, Math.min(240, kartu.getHeight())));
+        });
+    }
+
+    private void perbaruiPencarianRanap() {
+        String diagnosis = or((value("diagnosis_code") + "  " + value("diagnosis_name")).trim(), "Diagnosis belum dipilih");
+        diagnosisCariRanap.setText(diagnosis);
+        diagnosisKonfirmasiRanap.setText(diagnosis);
+        String kelompok = or(value("service_group_display"), "Kelompok Layanan belum dipilih");
+        Pendekatan pendekatan = pendekatanTerpilih();
+        rincianCariRanap.setText(kelompok + "   ·   " + (pendekatan == Pendekatan.PILIH ? "Kriteria belum dipilih" : pendekatan));
+        konfirmasiPilihanRanap.forEach((pilihan, opsi) -> opsi.setSelected(pendekatan == pilihan));
+        tindakanKonfirmasiRanap.setVisible(pendekatan == Pendekatan.TINDAKAN);
+        tindakanKonfirmasiRanap.setText("ICD-9-CM   " + or(str(tindakanRanap.getText()), "Tindakan belum dipilih"));
+        konteksHasilRanap.setText(diagnosis + "   ·   " + kelompok
+                + (pendekatan == Pendekatan.TINDAKAN && !str(tindakanRanap.getText()).isEmpty()
+                    ? "   ·   " + tindakanRanap.getText() : ""));
+        konteksHasilRanap.setToolTipText(konteksHasilRanap.getText());
+        rincianKamarRanap.setEnabled(!busy && candidateModel.getRowCount() > 0);
+        boolean ubah = !busy && !tugasRujukanDikirim();
+        cariFaskesRanap.setEnabled(ubah);
+        gantiKriteriaRanap.setEnabled(ubah);
+        cariFaskesMampuRanap.setText(criteriaModel.getRowCount() == 0 ? "Muat Kriteria SATUSEHAT" : "Cari Faskes Mampu");
+        cariFaskesMampuRanap.setEnabled(ubah && !preview && draftAvailable
+                && (criteriaModel.getRowCount() > 0 || siapMuatKriteria()));
+        pilihBanyakRanap.setEnabled(ubah && candidateModel.getRowCount() > 0);
+        wilayahRanap.setEnabled(ubah && !preview);
+    }
+
+    private JPanel buatKartuWilayahRanap() {
+        JPanel isi = grid();
+        wilayahRanap.setName("wilayah_faskes_ranap");
+        wilayahRanap.setMaximumRowCount(12);
+        BPJSRujukanInput.dropdown(wilayahRanap, INPUT_ARC, LINE, BLUE, INPUT_DISABLED);
+        comboField(isi, "Kabupaten / Kota Tujuan", wilayahRanap, 0, 0, 1);
+        wilayahRanap.addActionListener(e -> ubahWilayahRanap());
+        return kartuIgd("pin", "Wilayah Pencarian Kompetensi", isi);
+    }
+
+    private void muatWilayahRanap() {
+        memuatWilayahRanap = true;
+        try {
+            DefaultComboBoxModel<WilayahRanap> model = new DefaultComboBoxModel<>();
+            WilayahRanap dipilih = null;
+            for (String[] kota : KAB_KOTA_SULSEL) {
+                WilayahRanap pilihan = new WilayahRanap(kota[0], kota[1], DEFAULT_PROVINCE_CODE, DEFAULT_PROVINCE_DISPLAY);
+                model.addElement(pilihan);
+                if (pilihan.kabupaten.equals(draft.get("city_code"))
+                        && pilihan.provinsi.equals(draft.get("province_code"))) dipilih = pilihan;
+            }
+            if (dipilih == null) {
+                dipilih = new WilayahRanap(draft.get("city_code"), draft.get("city_display"),
+                        draft.get("province_code"), draft.get("province_display"));
+                model.addElement(dipilih);
+            }
+            wilayahRanap.setModel(model);
+            wilayahRanap.setSelectedItem(dipilih);
+        } finally {
+            memuatWilayahRanap = false;
+        }
+    }
+
+    private void ubahWilayahRanap() {
+        if (memuatWilayahRanap || restoring || busy || modeIgd() || draft == null || tugasRujukanDikirim()) return;
+        WilayahRanap baru = (WilayahRanap)wilayahRanap.getSelectedItem();
+        if (baru == null || baru.kabupaten.equals(draft.get("city_code")) && baru.provinsi.equals(draft.get("province_code"))) return;
+        draft.set("province_code", baru.provinsi);
+        draft.set("province_display", baru.namaProvinsi);
+        draft.set("city_code", baru.kabupaten);
+        draft.set("city_display", baru.nama);
+        restoring = true;
+        try { applyDefaultAreaToCriteria(); }
+        finally { restoring = false; }
+        kosongkanKandidatRanap();
+        dirty = true;
+        updateWorkflowLabels();
+        bukaPencarianRanap(LangkahFaskes.KONFIRMASI, kartuWilayahRanap);
+    }
+
+    private void kosongkanKandidatRanap() {
+        for (String key : new String[]{"task_candidate_id", "task_candidate_response_id", "candidate_query_signature",
+                "candidate_state_json", "selected_org_id", "selected_org_name"}) {
+            draft.set(key, "");
+        }
+        sorotanRanap = "";
+        pencarianFaskesIgd.setText("");
+        populateCandidates(null);
+    }
+
+    private void bukaRincianKandidatRanap() {
+        if (busy || candidateModel.getRowCount() == 0) return;
+        JDialog dialog = new JDialog(SwingUtilities.getWindowAncestor(this), "Data Kandidat dan Kamar",
+                Dialog.ModalityType.APPLICATION_MODAL);
+        JPanel isi = new JPanel(new BorderLayout(0, 10));
+        isi.setBackground(BG);
+        isi.setBorder(BorderFactory.createEmptyBorder(14, 14, 14, 14));
+        isi.add(candidateCard, BorderLayout.CENTER);
+        JButton tutup = button("Tutup", BLUE, Color.WHITE);
+        tutup.addActionListener(e -> dialog.dispose());
+        isi.add(tutup, BorderLayout.SOUTH);
+        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        dialog.setContentPane(isi);
+        dialog.setSize(Math.min(1040, Math.max(620, getWidth() - 40)), 460);
+        dialog.setLocationRelativeTo(this);
+        dialog.setVisible(true);
     }
 
     private JPanel kartuTransportIgd() {
@@ -654,23 +891,114 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
 
     private JPanel ikhtisarIgd(){
         JPanel isi=vertical();JPanel grid=new JPanel(new GridLayout(0,2,14,10));grid.setOpaque(false);grid.setAlignmentX(0);
-        String[] keys={"nama","rm","diagnosa","dokter","tujuan","ttv"};
-        String[] labels={"Nama pasien","Nomor RM","Diagnosis","Dokter pengirim","Faskes tujuan","Waktu pemeriksaan"};
-        for(int i=0;i<keys.length;i++)grid.add(kolomBacaIgd(ikhtisarReviewIgd,keys[i],labels[i]));
-        isi.add(grid);isi.add(Box.createVerticalStrut(12));isi.add(reviewIgd);
-        return kartuIgd("clipboard","Tinjau Rujukan Sebelum Dikirim",isi);
+        grid.add(blokReview("Pasien", "nama", "Nama", "nik", "NIK", "rm", "No. RM",
+                "jk", "Jenis Kelamin", "lahir", "Tanggal Lahir", "jaminan", "Jenis Jaminan"));
+        grid.add(blokReview("Rujukan", "jenis", "Jenis", "diagnosa", "Diagnosis", "tujuan", "Faskes Tujuan",
+                "jarak", "Jarak", "dokter", "Dokter Pengirim", "petugas", "Petugas", "transport", "Transportasi"));
+        isi.add(grid);
+        isi.add(Box.createVerticalStrut(12));
+        JPanel klinis = blokReview("Klinis");
+        JPanel tandaVital = gridIgd(4);
+        for (String key : new String[]{"Kesadaran", "GCS", "Tekanan darah", "Nadi", "Suhu", "Pernapasan", "Skala nyeri", "Alergi"}) {
+            JLabel nilai = label(key + "   —", BODY, INK);
+            vitalReview.put(key, nilai);
+            tandaVital.add(nilai);
+        }
+        klinis.add(tandaVital);
+        tambahNarasiReview(klinis, "anamnesis", "Anamnesis");
+        JPanel terapi = gridIgd(2);
+        JPanel obat = vertical();
+        JPanel tindakan = vertical();
+        tambahNarasiReview(obat, "obat", "Terapi / Obat");
+        tambahNarasiReview(tindakan, "tindakan", "Tindakan yang Telah Dilakukan");
+        terapi.add(obat);
+        terapi.add(tindakan);
+        klinis.add(terapi);
+        tambahNarasiReview(klinis, "kondisi", "Kondisi Umum / Keterangan");
+        isi.add(klinis);
+        isi.add(Box.createVerticalStrut(12));
+        JPanel alasan = blokReview("Alasan Merujuk");
+        alasan.add(reviewIgd);
+        isi.add(alasan);
+        return kartuIgd("clipboard","Review Rujukan",isi);
     }
 
-    private JPanel riwayatIgd(){
-        RoundPanel panel=new RoundPanel(new Color(233,245,248),new Color(199,224,231),14);
-        panel.setLayout(new BorderLayout(8,4));panel.setBorder(BorderFactory.createEmptyBorder(4,9,4,9));
-        JToggleButton buka=new JToggleButton("Histori Sinkronisasi SATUSEHAT");styleToggle(buka,false);
-        buka.setName("riwayat_sinkronisasi_igd");buka.setHorizontalAlignment(SwingConstants.LEFT);
-        buka.setIcon(new LineIcon("history",BLUE,17));
-        JPanel isi=new JPanel(new BorderLayout(10,0));isi.setOpaque(false);isi.add(ringkasanAlurIgd,BorderLayout.CENTER);
-        JButton detail=button("Buka Respon API",Color.WHITE,BLUE);detail.addActionListener(e->showApi());isi.add(detail,BorderLayout.EAST);
-        isi.setVisible(false);buka.addActionListener(e->{isi.setVisible(buka.isSelected());panel.revalidate();});
-        panel.add(buka,BorderLayout.NORTH);panel.add(isi,BorderLayout.CENTER);
+    private JPanel blokReview(String judul, String... kolom) {
+        RoundPanel blok = new RoundPanel(new Color(247, 250, 254), LINE, 15);
+        blok.setLayout(new BoxLayout(blok, BoxLayout.Y_AXIS));
+        blok.setAlignmentX(Component.LEFT_ALIGNMENT);
+        blok.setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
+        blok.add(label(judul, STRONG, BLUE));
+        blok.add(Box.createVerticalStrut(9));
+        for (int i = 0; i < kolom.length; i += 2) {
+            JPanel baris = new JPanel(new BorderLayout(10, 0));
+            baris.setOpaque(false);
+            baris.setAlignmentX(Component.LEFT_ALIGNMENT);
+            JLabel judulKolom = label(kolom[i + 1], SMALL, MUTED);
+            JTextField nilai = new JTextField("—");
+            nilai.setEditable(false);
+            nilai.setOpaque(false);
+            nilai.setBorder(BorderFactory.createEmptyBorder(4, 0, 4, 0));
+            nilai.setFont(BODY);
+            nilai.setForeground(INK);
+            nilai.setHorizontalAlignment(SwingConstants.RIGHT);
+            judulKolom.setLabelFor(nilai);
+            ikhtisarReviewIgd.put(kolom[i], nilai);
+            baris.add(judulKolom, BorderLayout.WEST);
+            baris.add(nilai, BorderLayout.CENTER);
+            blok.add(baris);
+        }
+        return blok;
+    }
+
+    private void tambahNarasiReview(JPanel blok, String key, String judul) {
+        JTextArea nilai = readOnly(1);
+        JLabel caption = label(judul, SMALL, MUTED);
+        caption.setLabelFor(nilai);
+        blok.add(Box.createVerticalStrut(10));
+        blok.add(caption);
+        blok.add(nilai);
+        narasiReview.put(key, nilai);
+    }
+
+    private static void bacaNarasiReview(JTextArea area, String isi) {
+        if (isi.equals(area.getText())) return;
+        area.setText(isi);
+        area.setCaretPosition(0);
+        area.setRows(Math.max(1, area.getLineCount()));
+    }
+
+    private JPanel riwayatIgd() {
+        RoundPanel panel = new RoundPanel(new Color(235, 246, 253), new Color(193, 222, 242), 16);
+        panel.setLayout(new BorderLayout(0, 8));
+        panel.setBorder(BorderFactory.createEmptyBorder(9, 14, 9, 14));
+        JPanel judul = new JPanel(new BorderLayout(10, 0));
+        judul.setOpaque(false);
+        JLabel histori = label("Histori Sinkronisasi SATUSEHAT", STRONG, BLUE);
+        histori.setIcon(new LineIcon("history", BLUE, 17));
+        histori.setIconTextGap(8);
+        JToggleButton buka = new JToggleButton("Buka");
+        styleToggle(buka, false);
+        buka.setBorder(BorderFactory.createEmptyBorder(5, 13, 5, 13));
+        buka.setName("riwayat_sinkronisasi_igd");
+        buka.getAccessibleContext().setAccessibleName("Buka atau tutup histori sinkronisasi SATUSEHAT");
+        judul.add(histori, BorderLayout.CENTER);
+        judul.add(buka, BorderLayout.EAST);
+
+        JPanel isi = new JPanel(new BorderLayout(12, 0));
+        isi.setOpaque(false);
+        isi.add(ringkasanAlurIgd, BorderLayout.CENTER);
+        JButton detail = button("Buka Respon API", Color.WHITE, BLUE);
+        detail.addActionListener(e -> showApi());
+        isi.add(detail, BorderLayout.EAST);
+        isi.setVisible(false);
+        buka.addActionListener(e -> {
+            isi.setVisible(buka.isSelected());
+            buka.setText(buka.isSelected() ? "Tutup" : "Buka");
+            panel.revalidate();
+        });
+        panel.add(judul, BorderLayout.NORTH);
+        panel.add(isi, BorderLayout.CENTER);
         return panel;
     }
 
@@ -707,8 +1035,11 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         igdLayout.isi(SatuSehatRujukanIgdLayout.PASIEN, pencarianIgd(), biodataIgd(domisili), referensiIgd());
         igdLayout.isi(SatuSehatRujukanIgdLayout.KLINIS, kartuJenisIgd(), kartuAnamnesisIgd(), kartuVitalIgd(),
                 kartuIgd("clipboard", "Kondisi Umum / Keterangan", kondisi), kartuLampiranIgd(), kartuTerapiIgd(), kartuDiagnosis);
+        kartuCariRanap = buatKartuCariRanap();
+        kartuKonfirmasiRanap = buatKartuKonfirmasiRanap();
+        kartuWilayahRanap = buatKartuWilayahRanap();
         igdLayout.isi(SatuSehatRujukanIgdLayout.RUJUKAN, kartuIgd("truck", "Detail Rujukan", detail), kartuKriteriaIgd,
-                kartuFaskesTujuanIgd, kartuTransportIgd());
+                kartuCariRanap, kartuWilayahRanap, kartuKonfirmasiRanap, kartuFaskesTujuanIgd, kartuTransportIgd());
         igdLayout.isi(SatuSehatRujukanIgdLayout.REVIEW, ikhtisarIgd(), halamanLama[2], halamanLama[3]);
         if(ringkasanAlurIgd.getParent()==null)igdLayout.pasangRiwayat(riwayatIgd());
         judulKartuKlinisIgd(identitasSatusehat,"Identitas SATUSEHAT",true,"hospital");
@@ -716,34 +1047,26 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     }
 
     private void pasangSusunanRujukan(boolean igd){
-        if(susunanIgdTerpasang!=igd){
-            susunanIgdTerpasang=igd;
-            if(igd)siapkanTampilanIgd();
-            else{
-                for(int i=0;i<4;i++)igdLayout.bagian(i).removeAll();
-                kartuKebutuhan.removeAll();
-                for (Component bagian : isiKebutuhanLama) kartuKebutuhan.add(bagian);
-                halamanLama[0].removeAll();
-                for(Component komponen:isiKlinisLama)halamanLama[0].add(komponen);
-                gridDiagnosis.add(alasanIgd,posisiAlasanLama);gridDiagnosis.add(keluhanIgd,posisiKeluhanLama);
-                kolomDokterKlinis.setVisible(true);
-                kolomAsalKlinis.setVisible(true);
-                kolomKodeKelompok.setVisible(true);
-                identitasSatusehat.setVisible(true);
-                ((JLabel) keluhanIgd.getComponent(0)).setText("Ringkasan kondisi / keluhan");
-                for(int i=1;i<halamanLama.length;i++){
-                    halamanLama[i].setVisible(true);
-                    gulirLama[i].setViewportView(halamanLama[i]);
-                }
-                judulKartuKlinisIgd(identitasSatusehat,"Identitas SATUSEHAT",false,"hospital");
-                judulKartuKlinisIgd(kartuDiagnosis,"Ringkasan klinis",false,"stetho");
-            }
+        if (!susunanIgdTerpasang) {
+            siapkanTampilanIgd();
+            susunanIgdTerpasang = true;
         }
-        kartuRingkasHeader.setVisible(!igd);
+        kartuRingkasHeader.setVisible(false);
+        kartuPencarianPasien.setVisible(igd);
+        mdcRanap.setVisible(!igd);
+        diagnosisMappingInfo.setVisible(!igd && !diagnosisMappingInfo.getText().isEmpty());
+        pilihBanyakRanap.setVisible(!igd);
+        fields.get("diagnosis_name").setEnabled(visit != null && !busy && !tugasRujukanDikirim() && (igd || mdcDiagnosisRanap > 0));
+        chooseDiagnosis.setEnabled(fields.get("diagnosis_name").isEnabled() && !preview);
+        infoHasilRanap.setVisible(!igd);
+        rincianKamarRanap.setVisible(!igd);
+        catatanQ100.setVisible(igd);
+        boolean selesai = tugasRujukanDikirim();
+        kartuCariRanap.setVisible(!igd && !selesai && langkahFaskesRanap == LangkahFaskes.RINGKASAN);
+        kartuWilayahRanap.setVisible(!igd && !selesai && langkahFaskesRanap != LangkahFaskes.RINGKASAN);
+        kartuKonfirmasiRanap.setVisible(!igd && !selesai && langkahFaskesRanap == LangkahFaskes.KONFIRMASI);
+        kartuFaskesTujuanIgd.setVisible(igd || selesai || langkahFaskesRanap == LangkahFaskes.HASIL);
         posisiFaskesIgd.bukaPeta(petaRujukanAktif());
-        if (!igd && aksesBalikIgd && jenisRujukanIgd.getParent() != halamanLama[0]) {
-            halamanLama[0].add(jenisRujukanIgd, 0);
-        }
         sinkronJenisIgd = true;
         try {
             jenisRujukanIgd.setSelectedIndex(igd ? 0 : 1);
@@ -751,17 +1074,17 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         } finally {
             sinkronJenisIgd = false;
         }
-        ((CardLayout)layouts.getLayout()).show(layouts,igd?"igd":"lama");
     }
 
     private void bukaTahapIgd(int tahap){
-        if(visit==null||busy)return;
+        if (visit == null || busy) return;
+        if (criteriaTable != null && criteriaTable.isEditing() && !criteriaTable.getCellEditor().stopCellEditing()) return;
         igdLayout.buka(tahap);
         refresh();
     }
 
     private void perbaruiIsiIgd(){
-        if(!susunanIgdTerpasang||visit==null||draft==null||!modeIgd())return;
+        if(!susunanIgdTerpasang||visit==null||draft==null)return;
         String[] kunci={"nama","rm","nik","jk","lahir","tempat","hp"};
         String[] nilai={visit.name,visit.noRm,visit.patientNik,visit.sex,visit.birthDate,visit.birthPlace,visit.phone};
         for(int i=0;i<kunci.length;i++) isiKolomBacaIgd(identitasIgd,kunci[i],nilai[i]);
@@ -781,23 +1104,48 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         tujuan=or(draft.get("selected_org_name"),tujuan);
         ringkasanKandidatIgd.setText(or(tujuan,"Belum dipilih"));
         perbaruiRincianIgd();
-        isiKolomBacaIgd(ikhtisarReviewIgd,"nama",visit.name);
-        isiKolomBacaIgd(ikhtisarReviewIgd,"rm",visit.noRm);
-        isiKolomBacaIgd(ikhtisarReviewIgd,"diagnosa",(value("diagnosis_code")+" "+value("diagnosis_name")).trim());
-        isiKolomBacaIgd(ikhtisarReviewIgd,"dokter",value("doctor"));
-        isiKolomBacaIgd(ikhtisarReviewIgd,"tujuan",tujuan);
-        isiKolomBacaIgd(ikhtisarReviewIgd,"ttv",draft.get("measured_at"));
-        String revisi = "Kriteria dipilih: " + (kriteria.isEmpty() ? "—" : String.join(" • ", kriteria))
-                + "\nJenis jaminan: " + or(str(jaminanIgd.getSelectedItem()), "—")
-                + "\nTransportasi: " + or(labelTransportIgd(), "—")
-                + (SatuSehatRujukanIGDRanapApi.transportAmbulans(selectedTransportValue())
-                    ? "\nNomor registrasi ambulans: " + or(isiIgd("ambulance_registration"), "—") : "")
-                + "\nLaporan SATUSEHAT: " + laporanPilihanIgd().size()
-                + "\n" + ringkasanKirimIgd(value("reason"));
-        if (!revisi.equals(reviewIgd.getText())) {
-            reviewIgd.setText(revisi);
-            reviewIgd.setRows(Math.max(4, reviewIgd.getLineCount()));
+        if (!modeIgd()) perbaruiPencarianRanap();
+        String tujuanFinal = draft.get("selected_org_name");
+        List<String> tujuanPilihan = new ArrayList<>();
+        List<String> jarakPilihan = new ArrayList<>();
+        for (SatuSehatRujukanIGDRanapApi.Candidate kandidat : collectCandidates()) {
+            if (tujuanFinal.isEmpty() ? kandidat.selected : kandidat.orgId.equals(draft.get("selected_org_id"))) {
+                tujuanPilihan.add(kandidat.name);
+                if (!kandidat.distance.isEmpty()) jarakPilihan.add(kandidat.distance);
+            }
         }
+        isiKolomBacaIgd(ikhtisarReviewIgd, "nama", visit.name);
+        isiKolomBacaIgd(ikhtisarReviewIgd, "nik", visit.patientNik);
+        isiKolomBacaIgd(ikhtisarReviewIgd, "rm", visit.noRm);
+        isiKolomBacaIgd(ikhtisarReviewIgd, "jk", visit.sex);
+        isiKolomBacaIgd(ikhtisarReviewIgd, "lahir", visit.birthDate);
+        isiKolomBacaIgd(ikhtisarReviewIgd, "jaminan", str(jaminanIgd.getSelectedItem()));
+        isiKolomBacaIgd(ikhtisarReviewIgd, "jenis", labelJenisRujukan());
+        isiKolomBacaIgd(ikhtisarReviewIgd, "diagnosa", (value("diagnosis_code") + "  " + value("diagnosis_name")).trim());
+        isiKolomBacaIgd(ikhtisarReviewIgd, "dokter", value("doctor"));
+        isiKolomBacaIgd(ikhtisarReviewIgd, "petugas", petugasTampilIgd().nama);
+        isiKolomBacaIgd(ikhtisarReviewIgd, "tujuan", or(tujuanFinal, String.join(" · ", tujuanPilihan)));
+        isiKolomBacaIgd(ikhtisarReviewIgd, "jarak", String.join(" · ", jarakPilihan));
+        isiKolomBacaIgd(ikhtisarReviewIgd, "transport", labelTransportIgd());
+        Map<String,String> vital = vitalIgd.nilaiRingkas();
+        vitalReview.forEach((key, label) -> label.setText(key + "   " + or(str(vital.get(key)), "—")));
+        bacaNarasiReview(narasiReview.get("anamnesis"), or(isiIgd("igd_anamnesis"), "—"));
+        bacaNarasiReview(narasiReview.get("obat"), or(isiIgd("therapy"), "—"));
+        bacaNarasiReview(narasiReview.get("tindakan"), or(isiIgd("igd_tindakan_ringkas"), or(draft.get("procedures"), "—")));
+        bacaNarasiReview(narasiReview.get("kondisi"), or(value("clinical"), "—"));
+        Pendekatan pendekatan = pendekatanTerpilih();
+        String keteranganKriteria = modeIgd() ? String.join("\n", kriteria)
+                : pendekatan == Pendekatan.PILIH ? "" : pendekatan.toString();
+        if (!modeIgd() && pendekatan == Pendekatan.TINDAKAN && !str(tindakanRanap.getText()).isEmpty()) {
+            keteranganKriteria += "\nICD-9-CM  " + tindakanRanap.getText();
+        }
+        String catatan = keteranganKriteria.isEmpty() ? value("reason")
+                : keteranganKriteria + (value("reason").isEmpty() ? "" : "\n" + value("reason"));
+        if (SatuSehatRujukanIGDRanapApi.transportAmbulans(selectedTransportValue()) && !isiIgd("ambulance_registration").isEmpty())
+            catatan += "\nNomor registrasi ambulans: " + isiIgd("ambulance_registration");
+        if (modeIgd() && !laporanPilihanIgd().isEmpty())
+            catatan += "\nLaporan SATUSEHAT: " + laporanPilihanIgd().size();
+        bacaNarasiReview(reviewIgd, or(catatan.trim(), "—"));
         halamanLama[2].setVisible(tugasRujukanDikirim());
         halamanLama[3].setVisible(tugasRujukanDikirim()&&tahapSelesai()[2]);
     }
@@ -807,6 +1155,32 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         cariPasienIgd.addActionListener(e -> cariPasienDariIgd());
         pencarianPasienIgd.addActionListener(e -> cariPasienDariIgd());
         pilihLaporanIgd.addActionListener(e -> bukaPilihanLaporanIgd());
+        cariFaskesRanap.addActionListener(e -> bukaPencarianRanap(LangkahFaskes.KONFIRMASI, kartuKonfirmasiRanap));
+        gantiKriteriaRanap.addActionListener(e -> {
+            bukaTahapIgd(SatuSehatRujukanIgdLayout.KLINIS);
+            focusCriteriaCard();
+        });
+        cariFaskesMampuRanap.addActionListener(e -> {
+            if (criteriaModel.getRowCount() == 0 && siapMuatKriteria()) {
+                doCekKriteria();
+                return;
+            }
+            doCariKandidat();
+        });
+        styleToggle(pilihBanyakRanap, false);
+        rincianKamarRanap.addActionListener(e -> bukaRincianKandidatRanap());
+        pilihBanyakRanap.addActionListener(e -> {
+            if (pilihBanyakRanap.isSelected()) return;
+            SatuSehatRujukanIGDRanapApi.Candidate utama = tujuanSaatIniIgd();
+            if (utama == null) return;
+            for (int i = 0; i < candidateModel.getRowCount(); i++) {
+                if (!utama.orgId.equals(str(candidateModel.getValueAt(i, 1)))) continue;
+                batasiSatuKandidat(i);
+                dirty = true;
+                refresh();
+                break;
+            }
+        });
         tundaPosisiIgd.setRepeats(false);
         jadwalRuteIgd.setRepeats(false);
         bukaRuteIgd.addActionListener(e -> bukaRuteBrowserIgd());
@@ -832,7 +1206,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         pencarianFaskesIgd.getDocument().addDocumentListener(listener(this::saringFaskesIgd));
         muatPosisiIgd.addActionListener(e -> muatPosisiFaskesIgd(true));
         lepasFaskesIgd.addActionListener(e -> {
-            if (busy || tugasRujukanDikirim() || !modeIgd()) return;
+            if (busy || tugasRujukanDikirim()) return;
             for (int i = 0; i < candidateModel.getRowCount(); i++) {
                 if (Boolean.TRUE.equals(candidateModel.getValueAt(i, 0))) {
                     candidateModel.setValueAt(Boolean.FALSE, i, 0);
@@ -844,8 +1218,8 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
             lokasiIgdCache.values().removeIf(java.util.Objects::isNull);
             lokasiIgdGagal.clear();
             if (lokasiIgdAsal == null) lokasiAsalPernahDicari = false;
-            selectedStage = 0;
-            doCariKandidat();
+            if (modeIgd()) doCariKandidat();
+            else bukaPencarianRanap(LangkahFaskes.KONFIRMASI, kartuKonfirmasiRanap);
         });
         posisiFaskesIgd.addHierarchyListener(e -> {
             if ((e.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) != 0 && posisiFaskesIgd.isShowing()) {
@@ -972,10 +1346,19 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     }
 
     private SatuSehatRujukanIGDRanapApi.Candidate tujuanSaatIniIgd() {
+        if (draft == null) return null;
+        SatuSehatRujukanIGDRanapApi.Candidate pertama = null;
         for (SatuSehatRujukanIGDRanapApi.Candidate c : collectCandidates()) {
-            if (!c.orgId.isEmpty() && (c.selected || c.orgId.equals(draft.get("selected_org_id")))) return c;
+            if (c.orgId.isEmpty()) continue;
+            if (c.orgId.equals(draft.get("selected_org_id"))) return c;
+            if (c.selected && pertama == null) pertama = c;
         }
-        return null;
+        if (!modeIgd() && !sorotanRanap.isEmpty() && draft.get("selected_org_id").isEmpty()) {
+            for (SatuSehatRujukanIGDRanapApi.Candidate c : collectCandidates()) {
+                if (c.selected && c.orgId.equals(sorotanRanap)) return c;
+            }
+        }
+        return pertama;
     }
 
     private void muatPosisiFaskesIgd(boolean lanjutan) {
@@ -1048,7 +1431,8 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     }
 
     private boolean petaRujukanAktif() {
-        return modeIgd() && igdLayout.tahap() == SatuSehatRujukanIgdLayout.RUJUKAN;
+        return igdLayout != null && igdLayout.tahap() == SatuSehatRujukanIgdLayout.RUJUKAN
+                && (modeIgd() || tugasRujukanDikirim() || langkahFaskesRanap == LangkahFaskes.HASIL);
     }
 
     private void resetPosisiIgd() {
@@ -1089,10 +1473,12 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     }
 
     private void pilihFaskesIgd(String id) {
-        if (id.isEmpty() || !modeIgd() || busy || draft == null || tugasRujukanDikirim()) return;
+        if (id.isEmpty() || busy || draft == null || tugasRujukanDikirim()) return;
         for (int i = 0; i < candidateModel.getRowCount(); i++) {
             if (!id.equals(str(candidateModel.getValueAt(i, 1)))) continue;
-            candidateModel.setValueAt(Boolean.TRUE, i, 0);
+            boolean pilih = modeIgd() || !pilihBanyakRanap.isSelected() || !Boolean.TRUE.equals(candidateModel.getValueAt(i, 0));
+            sorotanRanap = pilih ? id : "";
+            candidateModel.setValueAt(pilih, i, 0);
             kartuDaftarIgd.tampilkan(id);
             posisiFaskesIgd.sorot(id);
             if (!lokasiIgdCache.containsKey(id)) tundaPosisiIgd.restart();
@@ -1101,7 +1487,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     }
 
     private void saringFaskesIgd() {
-        if (!modeIgd() || draft == null) return;
+        if (draft == null) return;
         kartuDaftarIgd.isi(collectCandidates(), pencarianFaskesIgd.getText(), !busy && !tugasRujukanDikirim());
         tampilkanPenandaIgd(true);
         if (petaRujukanAktif() && kartuDaftarIgd.isShowing()) tundaPosisiIgd.restart();
@@ -1176,7 +1562,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         isiKolomBacaIgd(identitasIgd, "kecamatan", visit.district);
         isiKolomBacaIgd(identitasIgd, "kelurahan", visit.village);
         statusIdentitasIgd.setText(visit.ihs.isEmpty() ? "IHS pasien belum tersedia." : "IHS pasien  •  " + visit.ihs);
-        String jenisRujukan = "Rujukan Gawat Darurat";
+        String jenisRujukan = labelJenisRujukan();
         isiKolomBacaIgd(rincianIgd, "jenis_rujukan", jenisRujukan);
         isiKolomBacaIgd(rincianIgd, "asal_rs", or(namaRsAsalIgd, value("origin")));
         String waktu = waktuRujukanIgd();
@@ -1197,9 +1583,12 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         vitalIgd.bolehUbah(bolehUbah);
         jaminanIgd.setEnabled(bolehUbah);
         modaIgd.setEnabled(bolehUbah);
-        kolomIsianIgd.get("ambulance_registration").setVisible(SatuSehatRujukanIGDRanapApi.transportAmbulans(selectedTransportValue()));
-        pencarianPasienIgd.setEnabled(!preview && !busy && !visit.clinicCode.isEmpty());
+        kolomIsianIgd.get("ambulance_registration").setVisible(modeIgd()
+                && SatuSehatRujukanIGDRanapApi.transportAmbulans(selectedTransportValue()));
+        pencarianPasienIgd.setEnabled(modeIgd() && !preview && !busy && !visit.clinicCode.isEmpty());
         cariPasienIgd.setEnabled(pencarianPasienIgd.isEnabled());
+        lampiranIgd.setVisible(modeIgd());
+        catatanLampiranIgd.setVisible(modeIgd());
         pilihLaporanIgd.setEnabled(bolehUbah && !visit.ihs.isEmpty() && !visit.encounter.isEmpty());
         int jumlah = laporanPilihanIgd().size();
         statusLaporanIgd.setText(jumlah == 0 ? "Belum ada laporan dipilih" : jumlah + " laporan dipilih");
@@ -1280,23 +1669,19 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         transportCombo.addActionListener(e->{if(!restoring&&!busy&&draft!=null&&!preview){dirty=true;refreshStatus();}});
     }
     private String selectedTransportValue(){
-        if (modeIgd()) return !modaLamaIgd.isEmpty() ? modaLamaIgd : modaIgd.getSelectedIndex()==1
+        return !modaLamaIgd.isEmpty() ? modaLamaIgd : modaIgd.getSelectedIndex() == 1
                 ? "49122002|Ambulans" : "74964007|Non Ambulans";
-        int i=transportCombo.getSelectedIndex();if(i<=0||i>=TRANSPORT_OPTIONS.length)return "";
-        return TRANSPORT_OPTIONS[i][0]+"|"+TRANSPORT_OPTIONS[i][1];
     }
     private void setTransportFromDraft(String value){
         String v=value==null?"":value.trim();
-        if (modeIgd()) {
-            String code = v.split("\\|",2)[0];
-            modaLamaIgd = code.matches("49122002|1285128001|465341007|71783008|90748009|74964007") ? v : "";
-            modaIgd.setSelectedIndex(SatuSehatRujukanIGDRanapApi.transportAmbulans(modaLamaIgd) ? 1 : 0);
-            return;
-        }
-        int selected=0;
-        for(int i=1;i<TRANSPORT_OPTIONS.length;i++)if(v.equals(TRANSPORT_OPTIONS[i][0])||v.startsWith(TRANSPORT_OPTIONS[i][0]+"|")){selected=i;break;}
-        transportCombo.setSelectedIndex(selected);
+        String code = v.split("\\|",2)[0];
+        modaLamaIgd = code.matches("49122002|1285128001|465341007|71783008|90748009|74964007") ? v : "";
+        modaIgd.setSelectedIndex(SatuSehatRujukanIGDRanapApi.transportAmbulans(modaLamaIgd) ? 1 : 0);
     }
+    private String labelJenisRujukan() {
+        return modeIgd() ? "Rujukan Gawat Darurat" : "Rujukan Rawat Inap";
+    }
+
     private boolean modeIgd() {
         return jenis == SatuSehatRujukanIGDRanapDraft.Jenis.IGD;
     }
@@ -1307,7 +1692,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
 
     private Pendekatan jenisKriteriaPendekatan(int row) {
         String teks = str(criteriaModel.getValueAt(row, 1));
-        if (isAreaCriterion(str(criteriaModel.getValueAt(row, 0)), teks)) return Pendekatan.PILIH;
+        if (isAreaCriterionForRow(row)) return Pendekatan.PILIH;
         String tipe = str(criteriaModel.getValueAt(row, 2));
         String nama = teks.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
         if (isTextCriterion(tipe) && ("tindakan medis".equals(nama) || "tindakan".equals(nama)
@@ -1431,19 +1816,13 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         }
         if (criteriaTable.isEditing()) criteriaTable.getCellEditor().cancelCellEditing();
         draft.set("referral_approach", pilihan.name());
-        for (String key : new String[]{"task_candidate_id", "task_candidate_response_id",
-                "candidate_query_signature", "candidate_state_json", "selected_org_id", "selected_org_name"}) {
-            draft.set(key, "");
-        }
-        populateCandidates(null);
+        kosongkanKandidatRanap();
         isiJawabanPendekatan(sebelumnya);
         dirty = true;
         updateWorkflowLabels();
         selectedStage = 0;
-        if (!lanjutJikaKriteriaSiap()) refresh();
-        if (criteriaModel.getRowCount() > 0 && selectedStage == 0) {
-            focusCriteriaCard();
-        }
+        langkahFaskesRanap = LangkahFaskes.RINGKASAN;
+        refresh();
         muatKriteriaOtomatis();
     }
 
@@ -1455,7 +1834,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     }
 
     private void muatKriteriaOtomatis() {
-        if (!siapMuatKriteria() || selectedStage != 0 || criteriaModel.getRowCount() > 0
+        if (!siapMuatKriteria() || criteriaModel.getRowCount() > 0
                 || !draft.get("task_candidate_id").isEmpty()) return;
         doCekKriteria();
     }
@@ -1464,16 +1843,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         if(restoring||busy||draft==null||preview)return;
         dirty=true;refreshStatus();
         if(e.getColumn()!=javax.swing.event.TableModelEvent.ALL_COLUMNS&&e.getColumn()!=3)return;
-        SwingUtilities.invokeLater(() -> {
-            if (modeIgd() || (!lanjutJikaKriteriaSiap() && selectedStage == 0)) refresh();
-        });
-    }
-
-    private boolean lanjutJikaKriteriaSiap() {
-        if (modeIgd() || restoring || busy || tugasRujukanDikirim() || selectedStage != 0 || !allCriteriaAnswered()) return false;
-        selectedStage = 1;
-        showPage(0);
-        return true;
+        SwingUtilities.invokeLater(this::refresh);
     }
 
     private boolean allCriteriaAnswered(){
@@ -1519,39 +1889,37 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     }
     private void focusCandidateSearch(){
         SwingUtilities.invokeLater(new Runnable(){@Override public void run(){
-            JTextField cari = modeIgd() ? pencarianFaskesIgd : candidateSearchField;
+            JTextField cari = pencarianFaskesIgd;
             if(cari.isShowing()&&cari.isEnabled()){
                 cari.requestFocusInWindow();cari.selectAll();
             }
         }});
     }
-    private void handleCandidateSelectionChange(javax.swing.event.TableModelEvent e){
-        if(restoring||candidateSelectionAdjusting||busy||draft==null||preview)return;
-        if(modeIgd()&&tugasRujukanDikirim())return;
-        boolean dipilih = e.getColumn() == 0 && e.getFirstRow() >= 0 && e.getFirstRow() < candidateModel.getRowCount()
-                && Boolean.TRUE.equals(candidateModel.getValueAt(e.getFirstRow(), 0));
-        if (dipilih && modeIgd()) {
-            candidateSelectionAdjusting=true;restoring=true;
-            try{for(int i=0;i<candidateModel.getRowCount();i++)if(i!=e.getFirstRow())candidateModel.setValueAt(Boolean.FALSE,i,0);}
-            finally{restoring=false;candidateSelectionAdjusting=false;}
-            dirty=true;
-            refresh();
-            return;
+    private void handleCandidateSelectionChange(javax.swing.event.TableModelEvent e) {
+        if (restoring || candidateSelectionAdjusting || busy || draft == null || preview || tugasRujukanDikirim()) return;
+        int row = e.getFirstRow();
+        if (e.getColumn() == 0 && row >= 0 && row < candidateModel.getRowCount()
+                && Boolean.TRUE.equals(candidateModel.getValueAt(row, 0))
+                && (modeIgd() || !pilihBanyakRanap.isSelected())) {
+            batasiSatuKandidat(row);
         }
-        dirty=true;
-        if(modeIgd()&&e.getColumn()==0){refresh();return;}
-        if (!modeIgd() && selectedStage == 1 && e.getColumn() == 0) {
-            refresh();
-            if (dipilih) SwingUtilities.invokeLater(this::bukaTahapKirimTugasRanap);
-        } else {
-            refreshStatus();
+        dirty = true;
+        refresh();
+    }
+
+    private void batasiSatuKandidat(int pertahankan) {
+        candidateSelectionAdjusting = true;
+        try {
+            for (int i = 0; i < candidateModel.getRowCount(); i++) {
+                if (i != pertahankan && Boolean.TRUE.equals(candidateModel.getValueAt(i, 0))) {
+                    candidateModel.setValueAt(Boolean.FALSE, i, 0);
+                }
+            }
+        } finally {
+            candidateSelectionAdjusting = false;
         }
     }
-    private void bukaTahapKirimTugasRanap() {
-        if (modeIgd() || selectedStage != 1 || busy || tugasRujukanDikirim() || !adaKandidatDipilih()) return;
-        selectedStage = 2;
-        showPage(0);
-    }
+
     private JPanel clinical() {
         // Aksi klinis ditempatkan menempel pada field yang relevan agar alurnya jelas.
         chooseDiagnosis.setText("");
@@ -1590,13 +1958,14 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
 
         JPanel summary=card("Ringkasan klinis","Tinjau data kunjungan sebelum digunakan."); summary.setName("kartu_ringkasan"); JPanel grid=grid();
         kartuDiagnosis=summary;gridDiagnosis=grid;
-        fieldFixed(grid,"Kode ICD-10","diagnosis_code",0,0,156,9);
+        fieldFixed(grid,"ICD-10","diagnosis_code",0,0,190,9);
         fields.get("diagnosis_code").setEditable(false);
-        fieldWithButton(grid,"Nama Diagnosis","diagnosis_name",chooseDiagnosis,1,0,3);
+        fieldWithButton(grid,"Dugaan Diagnosis","diagnosis_name",chooseDiagnosis,1,0,3);
         saranDiagnosa = pasangSaranDiagnosa("diagnosis_name");
 
         JPanel layanan = grid();
-        kolomKodeKelompok = fieldFixed(layanan,"Kode Kelompok Layanan","service_group_code",0,0,160,9);
+        mdcRanap = layanan;
+        kolomKodeKelompok = fieldFixed(layanan,"Kode Kelompok Layanan","service_group_code",0,1,160,9);
         fields.get("service_group_code").setEditable(false);
         BPJSRujukanInput.dropdown(kelompokLayanan, INPUT_ARC, LINE, BLUE, INPUT_DISABLED);
         kelompokLayanan.setBackground(Color.WHITE);
@@ -1613,15 +1982,13 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
                 return this;
             }
         });
-        kelompokPilihan = comboField(layanan,"Nama Kelompok Layanan",kelompokLayanan,1,0,1);
-        kelompokManual = field(layanan,"Nama Kelompok Layanan","service_group_display",1,0,1,false);
+        kelompokPilihan = comboField(layanan,"Kelompok Layanan (MDC)",kelompokLayanan,0,0,4);
+        kelompokManual = field(layanan,"Nama Kelompok Layanan","service_group_display",1,1,3,false);
         kelompokManual.setVisible(false);
-        fieldWithIconButtonFixed(layanan,"Kode Clinical Speciality","clinical_speciality_code",chooseSpeciality,2,0,174,8);
-        field(layanan,"Nama Clinical Speciality","clinical_speciality_display",3,0,1,false);
-        GridBagConstraints barisLayanan = new GridBagConstraints();
-        barisLayanan.gridx=0;barisLayanan.gridy=1;barisLayanan.gridwidth=4;barisLayanan.weightx=1;
-        barisLayanan.fill=GridBagConstraints.HORIZONTAL;
-        grid.add(layanan,barisLayanan);
+        JPanel spesialis = grid();
+        fieldWithIconButtonFixed(spesialis,"Kode Clinical Speciality","clinical_speciality_code",chooseSpeciality,0,0,174,8);
+        field(spesialis,"Nama Clinical Speciality","clinical_speciality_display",1,0,3,false);
+        identitas.add(spesialis);
 
         kolomDokterKlinis = field(grid,doctorLabel,"doctor",0,2,2,false);
         kolomAsalKlinis = field(grid,"Lokasi asal / bangsal","origin",2,2,2,false);
@@ -1630,6 +1997,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         GridBagLayout tataDiagnosis=(GridBagLayout)grid.getLayout();
         posisiAlasanLama=tataDiagnosis.getConstraints(alasanIgd);
         posisiKeluhanLama=tataDiagnosis.getConstraints(keluhanIgd);
+        summary.add(layanan);
         summary.add(grid);
         diagnosisMappingInfo.setAlignmentX(0);
         summary.add(diagnosisMappingInfo);
@@ -1647,7 +2015,8 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         aturIsianKebutuhan();
         confirmation.add(need);
         confirmation.add(Box.createVerticalStrut(10));
-        confirmation.add(note("Status kegawatdaruratan mengikuti penilaian klinis dan Questionnaire Q100.",LIGHT,BLUE));
+        catatanQ100 = note("Status kegawatdaruratan mengikuti penilaian klinis dan Questionnaire Q100.",LIGHT,BLUE);
+        confirmation.add(catatanQ100);
         confirmation.setMaximumSize(new Dimension(Integer.MAX_VALUE,Integer.MAX_VALUE));
         isiKebutuhanLama = confirmation.getComponents();
         all.add(confirmation);
@@ -1657,7 +2026,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         all.add(Box.createVerticalStrut(12));
         criteriaCard=createCriteriaCard();
         criteriaCard.setMaximumSize(new Dimension(Integer.MAX_VALUE,Integer.MAX_VALUE));
-        all.add(criteriaCard);
+        summary.add(criteriaCard);
         kartuKriteriaIgd = new RoundPanel(new Color(255, 242, 245), new Color(241, 202, 213), 17);
         kartuKriteriaIgd.setLayout(new BoxLayout(kartuKriteriaIgd, BoxLayout.Y_AXIS));
         kartuKriteriaIgd.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -1794,7 +2163,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
             // State workflow lokal selalu dikosongkan pada refresh eksplisit.
             String[] workflowKeys={"criteria_state_json","candidate_state_json","approval_state_json","pre_request_signature","candidate_query_signature","task_pre_id","task_candidate_id","task_candidate_response_id","careplan_id","service_request_id","national_referral_number","referral_authored_on","selected_org_id","selected_org_name","selected_approval_task_id"};
             for(String k:workflowKeys)keep.set(k,"");
-            if (modeIgd()) {
+            {
                 for (String key : isianIgd.keySet()) keep.set(key, isiIgd(key));
                 if (isiIgd("igd_anamnesis").equals(visit.anamnesis)) {
                     keep.set("igd_anamnesis", fresh.draft.get("igd_anamnesis"));
@@ -1815,7 +2184,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
             muatFieldDraf();
             setTransportFromDraft(draft.get("transport"));applyDefaultReferralArea();applyDiagnosisMapping(true,false);
             emergency.setSelected("true".equals(draft.get("emergency_confirmed")));
-            restoreWorkflowState();selectedStage=0;showPage(0);updateClinicalLabels();updateWorkflowLabels();
+            restoreWorkflowState();langkahFaskesRanap=LangkahFaskes.RINGKASAN;selectedStage=0;showPage(0);updateClinicalLabels();updateWorkflowLabels();
             String note="Data sumber direfresh langsung dari database, bukan dari payload draf lama. Diagnosis/dokter/lokasi/Encounter/IHS/Condition/prosedur/tanda vital memakai nilai terbaru yang tersedia. Workflow lokal direset pada refresh agar Task lama tidak dipakai untuk data baru.";
             if(!fresh.warnings.isEmpty())note+="\n\n"+String.join("\n",fresh.warnings);sources.setText(note);sources.setCaretPosition(0);
             dirty=true;refreshStatus();refresh();
@@ -1832,6 +2201,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         for(String k:keys)draft.set(k,"");
         restoring=true;try{criteriaModel.setRowCount(0);candidateModel.setRowCount(0);approvalModel.setRowCount(0);criteriaGroupId.clear();criteriaGroupText.clear();}finally{restoring=false;}
         if (modeIgd()) tampilkanBarisKriteriaIgd();
+        if (!modeIgd()) langkahFaskesRanap = LangkahFaskes.RINGKASAN;
         selectedStage=0;dirty=true;updateWorkflowLabels();refresh();toast(reason+" Workflow rujukan lokal direset agar Task lama tidak dipakai untuk data klinis baru.",true);
     }
     private SatuSehatRujukanSaranDiagnosa pasangSaranDiagnosa(String fieldKey) {
@@ -1841,7 +2211,16 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     }
 
     private List<String[]> cariDiagnosa(String kata, int limit, boolean igd) throws Exception {
-        if (!igd) return cariDiagnosaMaster(kata, limit, false);
+        if (!igd) {
+            int kelompok = mdcDiagnosisRanap;
+            if (kelompok == 0) return java.util.Collections.emptyList();
+            List<String[]> hasil = new ArrayList<>();
+            for (SatuSehatRujukanIGDRanapRepository.DiseaseItem item : repository.searchDiseases(kata, limit,
+                    code -> diagnosisSesuaiMdcRanap(code, kelompok))) {
+                hasil.add(new String[]{item.code, item.name});
+            }
+            return hasil;
+        }
 
         SQLException kendalaMaster = null;
         try {
@@ -1856,6 +2235,11 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
             if (kendalaMaster != null) ex.addSuppressed(kendalaMaster);
             throw ex;
         }
+    }
+
+    private static boolean diagnosisSesuaiMdcRanap(String diagnosis, int kelompok) {
+        return kelompok > 0 && SatuSehatRujukanKompetensiData.contains(
+                SatuSehatRujukanKompetensiData.groupsFor(diagnosis), kelompok);
     }
 
     private List<String[]> cariDiagnosaMaster(String kata, int limit, boolean igd) throws Exception {
@@ -1938,6 +2322,10 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     }
     private boolean pilihDiagnosa(String kode, String nama, Component parent) {
         if (preview || busy || visit == null || draft == null || kode.isEmpty()) return false;
+        if (!modeIgd() && !diagnosisSesuaiMdcRanap(kode, mdcDiagnosisRanap)) {
+            toast("Pilih diagnosis yang sesuai dengan Kelompok Layanan (MDC).", true);
+            return false;
+        }
         boolean berubah = !draft.get("diagnosis_code").equalsIgnoreCase(kode);
         boolean reset = berubah && workflowStarted();
         if (reset && JOptionPane.showConfirmDialog(parent,
@@ -1951,6 +2339,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         saranDiagnosa.tampilkanPilihan(nama);
         draft.set("diagnosis_code", kode);
         draft.set("diagnosis_name", nama);
+        if (!modeIgd() && berubah) langkahFaskesRanap = LangkahFaskes.RINGKASAN;
         visit.diagnosisCode = kode;
         visit.diagnosisName = nama;
         if (berubah) {
@@ -2106,9 +2495,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         if (!ranap) {
             candidateTable.removeColumn(candidateTable.getColumnModel().getColumn(KOLOM_NAMA_KAMAR));
         }
-        petunjukKandidat.setText(ranap
-                ? "Pilih rumah sakit untuk membuka Tahap 3. Kembali ke tab Kandidat RS untuk menambah atau mengubah pilihan sebelum mengirim tugas."
-                : "Kandidat berasal dari output Task request-referral-candidate. IGD hanya memilih satu RS; Rawat Inap dapat memilih beberapa kandidat sebelum Kirim Tugas.");
+        petunjukKandidat.setText("Jarak, estimasi, strata dan ketersediaan kamar mengikuti hasil pencarian SATUSEHAT.");
         pengaturKolomKandidat = new BPJSRujukanKolom(candidateTable, "igd-ranap-kandidat",
                 this::sesuaikanKolomKandidat).tombol();
         aksiKandidat.add(pengaturKolomKandidat, BorderLayout.EAST);
@@ -2141,7 +2528,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     }
 
     private JPanel createCriteriaCard(){
-        JPanel criteria = card("Kriteria SATUSEHAT", null);
+        JPanel criteria = vertical();
         criteria.setName("kartu_kriteria_ranap");
         JPanel pilihan = grid();
         BPJSRujukanInput.dropdown(pendekatanRujukan, INPUT_ARC, LINE, BLUE, INPUT_DISABLED);
@@ -2154,7 +2541,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
 
         barisTindakanRanap = vertical();
         barisTindakanRanap.setBorder(BorderFactory.createEmptyBorder(6, 0, 6, 10));
-        JLabel labelTindakan = label("Tindakan Medis (ICD-9)", SMALL, MUTED);
+        JLabel labelTindakan = label("Tindakan / Prosedur (ICD-9-CM)", SMALL, MUTED);
         labelTindakan.setLabelFor(tindakanRanap);
         styleInput(tindakanRanap);
         tindakanRanap.setName("tindakan_kriteria_ranap");
@@ -2169,7 +2556,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         criteria.add(barisTindakanRanap);
         criteria.add(statusTindakanRanap);
         criteria.add(Box.createVerticalStrut(8));
-        criteria.add(criteriaTaskIdLabel);
+
         saranTindakanRanap = SatuSehatRujukanSaranDiagnosa.untukTindakan(tindakanRanap,
                 this::cariTindakanRanap, this::pilihTindakanRanap);
 
@@ -2276,30 +2663,13 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private boolean matchesLoaded() { return draft!=null && visit!=null && draft.noRawat.equals(visit.noRawat) && draft.noRm.equals(visit.noRm) && draft.jenis==jenis; }
     private void refreshStatus() {
         perbaruiPenandaTahap();
-        if(modeIgd())perbaruiIsiIgd();
+        perbaruiIsiIgd();
         saveStatus.setText(busy?"Memproses...":preview?"Pratinjau tampilan":draft==null?"Belum ada draf":!matchesLoaded()?"Periksa kunjungan":dirty?"Belum disimpan":draft.version>0?"Draf tersimpan / v"+draft.version:"Draf baru");
     }
     private void perbaruiPenandaTahap() {
         boolean[] selesai = tahapSelesai();
-        if(modeIgd()&&igdLayout!=null){
-            igdLayout.tampilkanStatus(new boolean[]{visit!=null,visit!=null&&!value("diagnosis_code").isEmpty(),
-                    selesai[1],selesai[3]},visit!=null&&!busy);
-            return;
-        }
-        for (int i = 0; i < stages.length; i++) {
-            boolean aktif = visit != null && i == selectedStage;
-            Color warna = selesai[i] ? GREEN : aktif ? BLUE : new Color(94, 102, 110);
-            JButton tab = stages[i];
-            tab.setForeground(warna);
-            tab.setBackground(selesai[i] ? new Color(231, 245, 237) : aktif ? LIGHT : new Color(238, 241, 244));
-            tab.setIcon(new StageNumberIcon(i + 1, warna, selesai[i]));
-            tab.setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createMatteBorder(0, 0, 3, 0, aktif ? BLUE : selesai[i] ? GREEN : LINE),
-                    BorderFactory.createEmptyBorder(8, 4, 12, 4)));
-            String status = selesai[i] ? "Selesai" : aktif ? "Sedang dibuka" : "Belum selesai";
-            tab.setToolTipText(tab.getText() + " · " + status);
-            tab.getAccessibleContext().setAccessibleDescription(aktif && selesai[i] ? "Selesai, sedang dibuka" : status);
-        }
+        igdLayout.tampilkanStatus(new boolean[]{visit!=null,visit!=null&&!value("diagnosis_code").isEmpty()
+                && (modeIgd() || selesai[0]), selesai[1],selesai[3]},visit!=null&&!busy);
     }
 
     private boolean[] tahapSelesai() {
@@ -2342,7 +2712,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         boolean dapatUbahKelompok = visit != null && !busy && !preview && !tugasRujukanDikirim();
         boolean igd = modeIgd();
         pasangSusunanRujukan(igd);
-        title.setText(igd?"Buat Rujukan IGD":"Rujukan Keluar");
+        title.setText("Buat Rujukan Baru");
         pendekatanRujukan.setEnabled(dapatUbahKelompok && !igd);
         criteriaCard.setVisible(!igd);
         kartuKriteriaIgd.setVisible(igd);
@@ -2368,34 +2738,11 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         doctorLabel.setText(igd?"Dokter pengirim":"DPJP pengirim (verifikasi)");
         practitionerIhsLabel.setText(igd ? "IHS Dokter IGD" : "IHS DPJP");
         clinicalTitle.setText(igd?"Konfirmasi kegawatdaruratan":"Kebutuhan rawat inap");clinicalHelp.setText(igd?"Penilaian kegawatdaruratan ditetapkan dokter.":"Tinjau jenis perawatan dan kemampuan RS tujuan.");emergency.setVisible(igd);
-        stageStrip.setVisible(!igd&&selectedPage==0);leftActions.removeAll();rightActions.removeAll();
-        rightActions.setVisible(igd);
-        if(igd){
-            tampilkanAksiIgd();
-            if(candidateTable!=null)candidateTable.setEnabled(visit!=null&&!busy&&!tugasRujukanDikirim());
-        }else if(selectedPage==0){
-            boolean kriteriaSiap = selectedStage == 0 && allCriteriaAnswered();
-            boolean belumPilihPendekatan = pendekatanTerpilih() == Pendekatan.PILIH;
-            boolean siapKeTahapKirim = !igd && selectedStage == 1 && !tugasRujukanDikirim() && adaKandidatDipilih();
-            String actionText=selectedStage==0?(kriteriaSiap?"Cari Faskes":belumPilihPendekatan
-                    ?"Pilih Kriteria":criteriaModel.getRowCount()==0?"Muat Ulang Kriteria":"Lengkapi Kriteria")
-                    :selectedStage==1?(siapKeTahapKirim?"Kirim Tugas":"Cari Faskes")
-                    :selectedStage==2?(approvalModel.getRowCount()==0?"Kirim Tugas":"Cek Status"):"Finalisasi Rujukan";
-            JButton action=button(actionText,BLUE,Color.WHITE);
-            action.setEnabled(visit!=null&&!busy&&!preview&&draftAvailable
-                    && (selectedStage!=0 || !tugasRujukanDikirim()));
-            action.addActionListener(e -> {
-                if (selectedStage == 0 && !kriteriaSiap) {
-                    if (belumPilihPendekatan || criteriaModel.getRowCount() > 0) focusCriteriaCard();
-                    else doCekKriteria();
-                }
-                else if(siapKeTahapKirim)bukaTahapKirimTugasRanap();
-                else if(selectedStage<=1)doCariKandidat();
-                else if(selectedStage==2)doApproval();
-                else doFinalisasi();
-            });
-            leftActions.add(footerAction(action));
-        }
+        stageStrip.setVisible(false);
+        leftActions.removeAll();
+        rightActions.removeAll();
+        tampilkanAksiIgd();
+        if (candidateTable != null) candidateTable.setEnabled(visit != null && !busy && !tugasRujukanDikirim());
         leftActions.add(exit);
         refreshStatus();revalidate();repaint();
     }
@@ -2418,7 +2765,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
                 });
                 break;
             case SatuSehatRujukanIgdLayout.RUJUKAN:
-                if(!terkirim){
+                if(!terkirim && modeIgd()){
                     if(criteriaModel.getRowCount()==0){
                         aksiIgd("Muat Kriteria","reload",true,bolehKirim&&siapMuatKriteria(),this::doCekKriteria);
                     }else{
@@ -2435,7 +2782,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
                     aksiIgd("Kirim Tugas","send",true,bolehKirim&&tahapSelesai()[1],()->{
                         selectedStage=2;doApproval();
                     });
-                }else if(draft.get("national_referral_number").isEmpty()){
+                }else if(draft != null && draft.get("national_referral_number").isEmpty()){
                     boolean siapFinal=tahapSelesai()[2];
                     aksiIgd("Cek Status RS","reload",!siapFinal,bolehKirim&&approvalModel.getRowCount()>0,this::doApproval);
                     if(siapFinal)aksiIgd("Finalisasi Rujukan","check",true,bolehKirim,this::doFinalisasi);
@@ -2453,7 +2800,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     }
 
     private void setEditing(boolean enabled) {
-        boolean bolehUbah=enabled&&(!modeIgd()||!tugasRujukanDikirim());
+        boolean bolehUbah=enabled&&!tugasRujukanDikirim();
         for(JTextComponent f:fields.values())f.setEnabled(bolehUbah);emergency.setEnabled(bolehUbah);transportCombo.setEnabled(bolehUbah);
         if(criteriaTable!=null)criteriaTable.setEnabled(enabled);if(candidateTable!=null)candidateTable.setEnabled(enabled);if(approvalTable!=null)approvalTable.setEnabled(enabled);
         clinicalDetails.setEnabled(visit!=null&&!busy);chooseDiagnosis.setEnabled(bolehUbah&&visit!=null&&!busy&&!preview);openEncounter.setEnabled(visit!=null&&!busy&&!preview);createCondition.setEnabled(bolehUbah&&visit!=null&&!busy&&!preview);findCandidate.setEnabled(visit!=null&&!busy&&!preview&&candidateModel.getRowCount()>0);candidateSearchField.setEnabled(visit!=null&&!busy&&candidateModel.getRowCount()>0);
@@ -2469,7 +2816,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         if(!SwingUtilities.isEventDispatchThread()){SwingUtilities.invokeLater(() -> setJenis(kind));return;}
         if(kind==null)throw new IllegalArgumentException("Jenis wajib tersedia.");
         if(busy||kind==jenis){refresh();return;}if(dirty&&!confirmDiscard()){refresh();return;}
-        if(preview){showPreview(kind);return;}if(visit!=null)loadInternal(visit.noRawat,kind);else{jenis=kind;refresh();}
+        if(preview){showPreview(kind);if(memilihJenisIgd)bukaTahapIgd(SatuSehatRujukanIgdLayout.KLINIS);return;}if(visit!=null)loadInternal(visit.noRawat,kind);else{jenis=kind;refresh();}
     }
     public void loadVisit(final String noRawat,final SatuSehatRujukanIGDRanapDraft.Jenis kind){
         if(!SwingUtilities.isEventDispatchThread()){SwingUtilities.invokeLater(() -> loadVisit(noRawat,kind));return;}
@@ -2487,7 +2834,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
                 if (dariPilihan && kind == SatuSehatRujukanIGDRanapDraft.Jenis.RANAP && !repository.adaRegistrasiRawatInap(id))
                     throw new IllegalStateException("Kunjungan ini belum tercatat sebagai rawat inap.");
                 SatuSehatRujukanIGDRanapRepository.Visit kunjungan = repository.siapkanIdentitas(repository.loadVisitLokal(id, kind, true), apiClient);
-                if (kind == SatuSehatRujukanIGDRanapDraft.Jenis.IGD) {
+                {
                     try {
                         kunjungan.petugasIgd = repository.petugasLoginIgd(login,namaLogin);
                     } catch (Exception ex) {
@@ -2499,8 +2846,9 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
             }
             @Override protected void done(){try{
                 SatuSehatRujukanIGDRanapRepository.Visit dimuat = get();
-                if (dariPilihan) aksesBalikIgd = kind == SatuSehatRujukanIGDRanapDraft.Jenis.RANAP;
-                applyVisit(dimuat);setBusy(false,draft.version>0?"Draf dipulihkan dari database.":"Data kunjungan dimuat. Lengkapi kebutuhan rujukan.");
+                applyVisit(dimuat);
+                if (dariPilihan) igdLayout.buka(SatuSehatRujukanIgdLayout.KLINIS);
+                setBusy(false,draft.version>0?"Draf dipulihkan dari database.":"Data kunjungan dimuat. Lengkapi kebutuhan rujukan.");
                 toast(visit.warnings.isEmpty()?"Data kunjungan dan draf berhasil dimuat.":"Data kunjungan dimuat dengan catatan. Periksa Catatan pemuatan data di bawah form.",!visit.warnings.isEmpty());
                 tampilkanHasilIdentitas(visit, false);
                 muatKriteriaOtomatis();
@@ -2519,7 +2867,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
             name.setToolTipText(loaded.name);rm.setToolTipText("No. RM: "+loaded.noRm);rawat.setToolTipText("No. Rawat: "+loaded.noRawat);
             String sepText=String.join(", ",loaded.sepNumbers);sep.setText(loaded.sepNumbers.isEmpty()?"SEP belum tercatat":loaded.sepNumbers.size()>1?"SEP: "+loaded.sepNumbers.size()+" nomor tercatat":"SEP  "+sepText);
             sep.setToolTipText("Referensi lokal: "+sepText+". Bukan validasi eligibilitas atau SEP aktif.");
-            if (modeIgd()) {
+            {
                 pencarianPasienIgd.setText("");
                 namaRsAsalIgd = str(akses.getnamars());
                 resetPosisiIgd();
@@ -2529,21 +2877,23 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
             muatFieldDraf();
             setTransportFromDraft(draft.get("transport"));
             applyDefaultReferralArea();
+            if (!modeIgd()) muatWilayahRanap();
             applyDiagnosisMapping(false,false);
             emergency.setSelected("true".equals(draft.get("emergency_confirmed")));
             restoreWorkflowState();
             pulihkanPilihanKriteriaRanap();
+            langkahFaskesRanap = LangkahFaskes.RINGKASAN;
+            sorotanRanap = "";
+            pilihBanyakRanap.setSelected(collectCandidates().stream().filter(c -> c.selected).count() > 1);
+            pencarianFaskesIgd.setText("");
             updateClinicalLabels();
             updateWorkflowLabels();
             String note="Identitas SATUSEHAT diperiksa otomatis saat kunjungan dimuat. Gunakan Buat Encounter untuk menjalankan ulang pengisian empat referensi. Sumber nilai klinis: draf yang dimuat; prosedur awal berasal dari prosedur_pasien sesuai jenis kunjungan.\nNilai kosong berarti belum tersedia pada sumber yang dimuat, bukan hasil pemeriksaan normal atau tidak ada alergi.\nKelompok Layanan dan Clinical Speciality dicoba dipetakan dari diagnosis. Status IGD/kegawatdaruratan tetap mengikuti konteks pelayanan dan Questionnaire Q100, bukan Kelompok Layanan. Kode terminologi yang belum tervalidasi tidak dibuat-buat dan harus dipilih manual.\nTahap II mengirim workflow rujukan (Task/Bundle/ServiceRequest). ID Condition mengikuti diagnosis yang dipilih.";
             if(!loaded.warnings.isEmpty())note+="\n\n"+String.join("\n",loaded.warnings);
             if(draft.version>0)note+="\n\nDraf v"+draft.version+" / "+draft.updatedAt+" / "+draft.updatedBy;
             sources.setText(note);sources.setCaretPosition(0);dirty=false;
-            // Saat form IGD dibuka, selalu mulai dari Tahap 1 (Klinis & kriteria).
-            // State Task/draf lama tetap dimuat dan tidak dihapus; user masih dapat membuka tahap berikutnya lewat strip tahap.
-            selectedStage=jenis==SatuSehatRujukanIGDRanapDraft.Jenis.IGD?0:
-                (tugasRujukanDikirim()?3:!draft.get("task_candidate_id").isEmpty()?2:allCriteriaAnswered()?1:0);
-            if(modeIgd())igdLayout.buka(SatuSehatRujukanIgdLayout.PASIEN);
+            selectedStage = 0;
+            igdLayout.buka(SatuSehatRujukanIgdLayout.PASIEN);
             showPage(0);
         }finally{restoring=false;}
     }
@@ -2554,7 +2904,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
             else f.getValue().setText(draft.get(key));
             f.getValue().setCaretPosition(0);
         }
-        if (modeIgd()) {
+        {
             for (Map.Entry<String,JTextComponent> f : isianIgd.entrySet()) {
                 f.getValue().setText(draft.get(f.getKey()));
                 f.getValue().setCaretPosition(0);
@@ -2585,8 +2935,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private boolean validasiPilihanDiagnosa() {
         if (!saranDiagnosa.sedangDiketik()) return true;
         toast("Pilih satu diagnosis dari daftar atau tekan Esc untuk kembali ke diagnosis sebelumnya.", true);
-        if(modeIgd())bukaTahapIgd(SatuSehatRujukanIgdLayout.KLINIS);
-        else showPage(0);
+        bukaTahapIgd(SatuSehatRujukanIgdLayout.KLINIS);
         SwingUtilities.invokeLater(saranDiagnosa::fokuskan);
         return false;
     }
@@ -2594,7 +2943,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private SatuSehatRujukanIGDRanapDraft capture(){
         SatuSehatRujukanIGDRanapDraft d=draft.copy();
         for(Map.Entry<String,JTextComponent> f:fields.entrySet())d.set(f.getKey(),f.getValue().getText());
-        if (modeIgd()) {
+        {
             for (String key : isianIgd.keySet()) d.set(key, isiIgd(key));
             d.set("igd_jaminan",str(jaminanIgd.getSelectedItem()));
             vitalIgd.simpan(d,visit);
@@ -2670,6 +3019,25 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         if (memuatKelompokLayanan || restoring || draft == null || tugasRujukanDikirim()) return;
         SatuSehatRujukanKompetensiData.Kelompok kelompok = kelompokTerpilih();
         if (kelompok == null) return;
+        int sebelumnya = mdcDiagnosisRanap;
+        boolean diagnosisBerubah = !modeIgd() && !value("diagnosis_code").isEmpty()
+                && !diagnosisSesuaiMdcRanap(value("diagnosis_code"), kelompok.nomorWorkbook);
+        if (diagnosisBerubah && workflowStarted() && JOptionPane.showConfirmDialog(this,
+                "Pilihan MDC mengubah diagnosis rujukan dan memerlukan pencarian baru. Lanjutkan?",
+                "Ganti Kelompok Layanan", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) {
+            memuatKelompokLayanan = true;
+            for (int i = 0; i < kelompokLayanan.getItemCount(); i++) {
+                if (kelompokLayanan.getItemAt(i).nomorWorkbook == sebelumnya) {
+                    kelompokLayanan.setSelectedIndex(i);
+                    break;
+                }
+            }
+            if (sebelumnya == 0) kelompokLayanan.setSelectedItem(null);
+            memuatKelompokLayanan = false;
+            return;
+        }
+        mdcDiagnosisRanap = kelompok.nomorWorkbook;
+        if (!modeIgd()) langkahFaskesRanap = LangkahFaskes.RINGKASAN;
 
         if (criteriaTable != null && criteriaTable.isEditing()) criteriaTable.getCellEditor().cancelCellEditing();
         restoring = true;
@@ -2687,11 +3055,22 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
             for (String key : kunci) draft.set(key, "");
             candidateModel.setRowCount(0);
             candidateSearchField.setText("");
+            if (diagnosisBerubah) {
+                for (String key : new String[]{"diagnosis_code", "diagnosis_name", "condition_id"}) {
+                    fields.get(key).setText("");
+                    draft.set(key, "");
+                }
+                visit.diagnosisCode = "";
+                visit.diagnosisName = "";
+                visit.conditionId = "";
+                saranDiagnosa.tampilkanPilihan("");
+            }
             terapkanKelompok(kelompok, true);
             if (!modeIgd()) saranTindakanRanap.tampilkanPilihan("");
         } finally {
             restoring = false;
         }
+        if (diagnosisBerubah) resetWorkflowForClinicalChange("Diagnosis tidak sesuai dengan MDC baru. Pilih diagnosis.");
         dirty = true;
         updateWorkflowLabels();
         refresh();
@@ -2700,14 +3079,20 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private void applyDiagnosisMapping(boolean force, boolean notify) {
         if (draft == null) return;
         String diagnosis = draft.get("diagnosis_code");
-        String namaTersimpan = force ? "" : value("service_group_display");
-        SatuSehatRujukanKompetensiData.Kelompok[] pilihan = SatuSehatRujukanKompetensiData.pilihan(diagnosis);
-        SatuSehatRujukanKompetensiData.Kelompok terpilih =
-                pilihan.length == 1 && (namaTersimpan.isEmpty() || pilihan[0].nama.equalsIgnoreCase(namaTersimpan))
-                        ? pilihan[0] : null;
+        boolean igd = modeIgd();
+        String namaTersimpan = force && igd ? "" : value("service_group_display");
+        SatuSehatRujukanKompetensiData.Kelompok[] cocok = SatuSehatRujukanKompetensiData.pilihan(diagnosis);
+        SatuSehatRujukanKompetensiData.Kelompok terpilih = null;
+        SatuSehatRujukanKompetensiData.Kelompok[] pilihan = igd ? cocok : daftarMdcRanap();
         for (SatuSehatRujukanKompetensiData.Kelompok kelompok : pilihan) {
-            if (kelompok.nama.equalsIgnoreCase(namaTersimpan)) terpilih = kelompok;
+            if (kelompok.nama.equalsIgnoreCase(namaTersimpan)
+                    && (igd || diagnosis.isEmpty() || diagnosisSesuaiMdcRanap(diagnosis, kelompok.nomorWorkbook))) {
+                terpilih = kelompok;
+                break;
+            }
         }
+        if (terpilih == null && cocok.length == 1 && (namaTersimpan.isEmpty() || !igd)) terpilih = cocok[0];
+        mdcDiagnosisRanap = !igd && terpilih != null ? terpilih.nomorWorkbook : 0;
 
         memuatKelompokLayanan = true;
         try {
@@ -2716,9 +3101,10 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         } finally {
             memuatKelompokLayanan = false;
         }
-        boolean manual = pilihan.length == 0 && !diagnosis.isEmpty();
-        kelompokPilihan.setVisible(!modeIgd() && !manual);
-        kelompokManual.setVisible(!modeIgd() && manual);
+        boolean manual = !diagnosis.isEmpty() && (igd ? pilihan.length == 0 : terpilih != null && terpilih.kodeSatuSehat.isEmpty());
+        kelompokPilihan.setVisible(!igd);
+        kelompokManual.setVisible(!igd && manual);
+        kolomKodeKelompok.setVisible(!igd && manual);
         fields.get("service_group_code").setEditable(manual);
         fields.get("service_group_display").setEditable(manual);
         if (force && terpilih == null) {
@@ -2741,6 +3127,14 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         if (notify && terpilih == null && !diagnosis.isEmpty()) toast(diagnosisMappingInfo.getText(), true);
     }
 
+    private static SatuSehatRujukanKompetensiData.Kelompok[] daftarMdcRanap() {
+        List<SatuSehatRujukanKompetensiData.Kelompok> daftar = new ArrayList<>();
+        for (int nomor = 1; !SatuSehatRujukanKompetensiData.display(nomor).isEmpty(); nomor++) {
+            daftar.add(new SatuSehatRujukanKompetensiData.Kelompok(nomor));
+        }
+        return daftar.toArray(new SatuSehatRujukanKompetensiData.Kelompok[0]);
+    }
+
     private void terapkanKelompok(SatuSehatRujukanKompetensiData.Kelompok kelompok, boolean ganti) {
         SatuSehatRujukanDiagnosisMapping.Result hasil = SatuSehatRujukanDiagnosisMapping.untukKelompok(
                 draft.get("diagnosis_code"), draft.get("diagnosis_name"), kelompok.nomorWorkbook);
@@ -2748,8 +3142,8 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         JTextComponent nama = fields.get("service_group_display");
         nama.setText(kelompok.nama);
         nama.setEditable(false);
-        if (ganti || namaBerubah || !tugasRujukanDikirim() || value("service_group_code").isEmpty()
-                || "TK000562".equalsIgnoreCase(value("service_group_code"))) {
+        if (ganti || namaBerubah || (!kelompok.kodeSatuSehat.isEmpty() && !tugasRujukanDikirim())
+                || value("service_group_code").isEmpty() || "TK000562".equalsIgnoreCase(value("service_group_code"))) {
             fields.get("service_group_code").setText(kelompok.kodeSatuSehat);
         }
         String spesialis = value("clinical_speciality_code");
@@ -2796,14 +3190,18 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         for(int i=0;i<criteriaModel.getRowCount();i++){
             String linkId=str(criteriaModel.getValueAt(i,0));
             String question=str(criteriaModel.getValueAt(i,1));
-            if (modeIgd() && "boolean".equalsIgnoreCase(str(criteriaModel.getValueAt(i, 2)))) continue;
+            if (!isAreaCriterionForRow(i)) continue;
             if(isProvinceCriterion(linkId,question))criteriaModel.setValueAt(ADMIN_AREA_SYSTEM+"|"+provinceCode+"|"+provinceDisplay,i,3);
             else if(isCityCriterion(linkId,question))criteriaModel.setValueAt(ADMIN_AREA_SYSTEM+"|"+cityCode+"|"+cityDisplay,i,3);
         }
     }
     private boolean isAreaCriterionForRow(int row) {
-        if (modeIgd() && "boolean".equalsIgnoreCase(str(criteriaModel.getValueAt(row, 2)))) return false;
-        return isAreaCriterion(str(criteriaModel.getValueAt(row, 0)), str(criteriaModel.getValueAt(row, 1)));
+        String tipe = str(criteriaModel.getValueAt(row, 2)).toLowerCase(Locale.ROOT);
+        if ("boolean".equals(tipe)) return false;
+        String teks = str(criteriaModel.getValueAt(row, 1));
+        if (isAreaCriterion("", teks)) return true;
+        return ("coding".equals(tipe) || "choice".equals(tipe) || "open-choice".equals(tipe))
+                && isAreaCriterion(str(criteriaModel.getValueAt(row, 0)), teks);
     }
 
     private static boolean isAreaCriterion(String linkId,String text){return isProvinceCriterion(linkId,text)||isCityCriterion(linkId,text);}
@@ -2981,7 +3379,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         }
         SwingUtilities.invokeLater(new Runnable(){@Override public void run(){
             SwingUtilities.invokeLater(new Runnable(){@Override public void run(){
-                if (selectedStage != 0 || !criteriaCard.isShowing()) return;
+                if (!criteriaCard.isShowing()) return;
                 Component target = tindakanRanap.isEnabled() ? tindakanRanap : pendekatanRujukan;
                 Rectangle batas = SwingUtilities.convertRectangle(target,
                         new Rectangle(0, 0, target.getWidth(), target.getHeight()), criteriaCard);
@@ -2992,10 +3390,10 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     }
     private void focusCandidateCard(){
         SwingUtilities.invokeLater(new Runnable(){@Override public void run(){
-            JPanel tujuan = modeIgd() ? kartuFaskesTujuanIgd : candidateCard;
+            JPanel tujuan = kartuFaskesTujuanIgd;
             if(tujuan==null)return;
             tujuan.scrollRectToVisible(new Rectangle(0,0,Math.max(1,tujuan.getWidth()),Math.min(110,Math.max(1,tujuan.getHeight()))));
-            if (modeIgd()) saringFaskesIgd();
+            saringFaskesIgd();
             focusCandidateSearch();
         }});
     }
@@ -3246,7 +3644,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         final String reg=visit.noRawat;final String encounter=visit.encounter;
         final String dx=value("diagnosis_code"),dxName=value("diagnosis_name");
         setBusy(true,existing.isEmpty()?"Mengirim Task pra-permintaan baru...":"Memuat ulang Task pra-permintaan...");
-        if (!modeIgd()) focusCriteriaCard();
+
         new SwingWorker<JsonNode,Void>(){
             @Override protected JsonNode doInBackground()throws Exception{
                 JsonNode r=existing.isEmpty()?apiClient.kirimPraPermintaan(jenis,reg,encounter,dx,dxName):apiClient.cekTaskPraPermintaan(existing);
@@ -3272,10 +3670,6 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
                 if (!modeIgd()) isiJawabanPendekatan(Pendekatan.PILIH);
                 if (!modeIgd()) selectedStage = 0;
                 setBusy(false,"Task pra-permintaan: "+id);
-                if (!modeIgd() && !lanjutJikaKriteriaSiap()) {
-                    showPage(0);
-                    focusCriteriaCard();
-                }
                 String diagnosisLabel=dx+(dxName.isEmpty()?"":" - "+dxName);
                 if(qs.isEmpty()){
                     String taskStatus=responseTaskStatus(r,"referral-pre-request");
@@ -3306,6 +3700,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
             } else {
                 toast(modeIgd()?"Centang kriteria yang sesuai sebelum Cari Faskes."
                         :"Lengkapi jawaban kriteria SATUSEHAT sebelum Cari Faskes.", true);
+                if (!modeIgd()) bukaTahapIgd(SatuSehatRujukanIgdLayout.KLINIS);
                 focusCriteriaCard();
             }
             return;
@@ -3373,6 +3768,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
                 if(id.isEmpty())throw new IllegalStateException("ID Task pencarian kandidat tidak ditemukan pada respons SATUSEHAT.");
                 draft.set("task_candidate_id",id);draft.set("candidate_query_signature",signature);
                 List<SatuSehatRujukanIGDRanapApi.Candidate> cs=apiClient.parseCandidates(r);populateCandidates(cs);
+                if (!modeIgd()) langkahFaskesRanap = LangkahFaskes.HASIL;
                 selectedStage=1;setBusy(false,"Task kandidat: "+id);showPage(0);focusCandidateCard();
                 String taskStatus=apiClient.candidateTaskStatus(r);
                 if(cs.isEmpty()){
@@ -3425,7 +3821,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
                 toast("Kode Clinical Speciality "+clinicalCode+" adalah kode lama dan ditolak SATUSEHAT STG. Kode sudah dikosongkan. Isi kode clinical-speciality aktif yang tervalidasi (format pada collection terbaru menggunakan LYxxx), lalu Kirim Tugas kembali.",true);return;
             }
             if(value("clinical_speciality_code").isEmpty()||value("clinical_speciality_display").isEmpty()){
-                toast("Pilih kode dan nama Clinical Speciality melalui ikon pencarian di bagian klinis sebelum Kirim Tugas.",true);return;
+                toast("Pilih Clinical Speciality di Referensi SATUSEHAT pada tahap Pasien sebelum Kirim Tugas.",true);return;
             }
             final List<SatuSehatRujukanIGDRanapApi.Candidate> allCandidates=collectCandidates();
             final List<SatuSehatRujukanIGDRanapApi.Candidate> selected=new ArrayList<SatuSehatRujukanIGDRanapApi.Candidate>();
@@ -3559,9 +3955,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     // Form ini khusus rujukan KELUAR; halaman masuk dipindahkan ke SatuSehatRujukanMasukPanel.
     private void showPage(int page){
         selectedPage=0;
-        if(!modeIgd())((CardLayout)pages.getLayout()).show(pages,"stage"+selectedStage);
         refresh();
-        if(!modeIgd()&&selectedStage==0)focusClinicalSummary();
     }
     private void focusClinicalSummary() {
         SwingUtilities.invokeLater(() -> {

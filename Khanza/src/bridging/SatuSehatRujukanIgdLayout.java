@@ -31,7 +31,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.plaf.basic.BasicButtonUI;
 import javax.swing.plaf.basic.BasicToggleButtonUI;
 
-/** Susunan form IGD. Tahap yang terlihat tidak dipakai sebagai pengganti status transaksi FHIR. */
+/** Susunan form IGD dan rawat inap. Tahap yang terlihat tidak dipakai sebagai pengganti status transaksi FHIR. */
 final class SatuSehatRujukanIgdLayout extends JPanel {
     static final int PASIEN = 0, KLINIS = 1, RUJUKAN = 2, REVIEW = 3;
     static final Color BIRU = new Color(18, 92, 177);
@@ -47,6 +47,7 @@ final class SatuSehatRujukanIgdLayout extends JPanel {
     private final JPanel atas = new JPanel(new BorderLayout(0, 10));
     private final Kanvas kanvas = new Kanvas();
     private final JScrollPane scroll = new JScrollPane(kanvas);
+    private final JPanel mode = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 3));
     private final JToggleButton tabs = new JToggleButton("Tabs", true), gulir = new JToggleButton("Scroll");
     private final IntConsumer ketikaDipilih, ketikaTergulir;
     private int tahap;
@@ -62,7 +63,7 @@ final class SatuSehatRujukanIgdLayout extends JPanel {
         kepala.setOpaque(false);
         JPanel langkah = new JPanel(new GridLayout(1, tombol.length * 2 - 1, 4, 0));
         langkah.setOpaque(false);
-        langkah.setPreferredSize(new Dimension(615, 73));
+        langkah.setPreferredSize(new Dimension(665, 82));
         for (int i = 0; i < tombol.length; i++) {
             final int indeks = i;
             JButton t = new JButton(i == KLINIS ? "Data Klinis" : judul[i]);
@@ -120,7 +121,6 @@ final class SatuSehatRujukanIgdLayout extends JPanel {
         jalur.setBorder(BorderFactory.createEmptyBorder(5, 0, 5, 0));
         jalur.add(langkah);
         kepala.add(jalur, BorderLayout.CENTER);
-        JPanel mode = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         mode.setOpaque(false);
         ButtonGroup group = new ButtonGroup();
         group.add(tabs);
@@ -151,7 +151,6 @@ final class SatuSehatRujukanIgdLayout extends JPanel {
             });
             mode.add(toggle);
         }
-        kepala.add(mode, BorderLayout.NORTH);
         atas.setOpaque(false);
         atas.add(kepala, BorderLayout.NORTH);
         add(atas, BorderLayout.NORTH);
@@ -172,6 +171,7 @@ final class SatuSehatRujukanIgdLayout extends JPanel {
         return panel;
     }
 
+    JPanel kontrolMode() { return mode; }
     JPanel bagian(int indeks) { return bagian[indeks]; }
     int tahap() { return tahap; }
     boolean modeGulir() { return modeGulir; }

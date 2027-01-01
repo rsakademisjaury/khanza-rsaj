@@ -42,7 +42,7 @@ final class SatuSehatRujukanIgdVital extends JPanel {
         baris.add(kolom("GCS Motor (1–6)", "motor"));
         total.setOpaque(true);
         total.setBackground(new Color(233, 243, 255));
-        total.setBorder(BorderFactory.createLineBorder(GARIS));
+        total.setBorder(BorderFactory.createLineBorder(GARIS, 1, true));
         total.setFont(new Font("Segoe UI", Font.BOLD, 15));
         total.setName("vital_igd_total");
         baris.add(bingkai("GCS Total", total));
@@ -61,7 +61,7 @@ final class SatuSehatRujukanIgdVital extends JPanel {
         alergi.setName("vital_igd_alergi");
         alergi.setBackground(Color.WHITE);
         alergi.setSelectedIndex(-1);
-        BPJSRujukanInput.dropdown(alergi, 12, GARIS, SatuSehatRujukanIgdLayout.BIRU, new Color(247,249,251));
+        BPJSRujukanInput.dropdown(alergi, 16, GARIS, SatuSehatRujukanIgdLayout.BIRU, new Color(247,249,251));
         baris.add(bingkai("Alergi", alergi));
         add(baris);
         detailAlergi = kolom("Keterangan alergi", "alergi_detail");
@@ -74,8 +74,26 @@ final class SatuSehatRujukanIgdVital extends JPanel {
     private JPanel kolom(String caption, String key) {
         JTextField field = new JTextField();
         field.setName("vital_igd_"+key);
-        field.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(GARIS),
-                BorderFactory.createEmptyBorder(5,10,5,10)));
+        field.setOpaque(false);
+        field.setBorder(new javax.swing.border.AbstractBorder() {
+            @Override public void paintBorder(java.awt.Component component, java.awt.Graphics graphics,
+                    int x, int y, int width, int height) {
+                java.awt.Graphics2D rounded = (java.awt.Graphics2D) graphics.create();
+                rounded.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                rounded.setColor(component.hasFocus() ? SatuSehatRujukanIgdLayout.BIRU : GARIS);
+                rounded.drawRoundRect(x, y, width - 1, height - 1, 16, 16);
+                rounded.dispose();
+            }
+
+            @Override public java.awt.Insets getBorderInsets(java.awt.Component c, java.awt.Insets insets) {
+                insets.set(5, 10, 5, 10);
+                return insets;
+            }
+        });
+        field.addFocusListener(new java.awt.event.FocusAdapter() {
+            @Override public void focusGained(java.awt.event.FocusEvent e) { field.repaint(); }
+            @Override public void focusLost(java.awt.event.FocusEvent e) { field.repaint(); }
+        });
         input.put(key, field);
         field.getDocument().addDocumentListener(new DocumentListener() {
             @Override public void insertUpdate(DocumentEvent e) { ubah(); }
@@ -188,7 +206,7 @@ final class SatuSehatRujukanIgdVital extends JPanel {
         return true;
     }
 
-    String ringkasan() {
+    Map<String,String> nilaiRingkas() {
         Map<String,String> info = new LinkedHashMap<>();
         info.put("Kesadaran", baca("kesadaran"));
         if (!"—".equals(total.getText())) {
@@ -204,8 +222,12 @@ final class SatuSehatRujukanIgdVital extends JPanel {
         if (!baca("nyeri").isEmpty()) info.put("Skala nyeri",baca("nyeri")+"/10");
         if (alergi.getSelectedIndex() == 0) info.put("Alergi","Tidak ada");
         if (alergi.getSelectedIndex() == 1) info.put("Alergi",baca("alergi_detail").isEmpty()?"Ada":baca("alergi_detail"));
+        return info;
+    }
+
+    String ringkasan() {
         java.util.StringJoiner daftar = new java.util.StringJoiner(" · ");
-        info.forEach((k,val) -> { if (!val.isEmpty()) daftar.add(k+" "+val); });
+        nilaiRingkas().forEach((k,val) -> { if (!val.isEmpty()) daftar.add(k+" "+val); });
         return daftar.toString();
     }
 
