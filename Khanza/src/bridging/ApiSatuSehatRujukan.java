@@ -30,7 +30,7 @@ final class ApiSatuSehatRujukan {
             for (JsonNode issue : root.path("issue")) {
                 String severity = issue.path("severity").asText();
                 if ("error".equals(severity) || "fatal".equals(severity)) {
-                    pesan += issue.path("details").path("text").asText(issue.path("diagnostics").asText()) + " ";
+                    pesan += pesanIssue(issue, severity) + " ";
                 }
             }
             berhasil = status >= 200 && status < 300 && pesan.trim().isEmpty();
@@ -46,5 +46,16 @@ final class ApiSatuSehatRujukan {
             }
         }
         return null;
+    }
+
+    private static String pesanIssue(JsonNode issue, String severity) {
+        String rincian = issue.path("details").path("text").textValue();
+        if (rincian == null || rincian.trim().isEmpty()) {
+            rincian = issue.path("diagnostics").textValue();
+        }
+        if (rincian == null || rincian.trim().isEmpty()) {
+            return "SATUSEHAT mengembalikan OperationOutcome dengan tingkat " + severity + ".";
+        }
+        return rincian.trim();
     }
 }

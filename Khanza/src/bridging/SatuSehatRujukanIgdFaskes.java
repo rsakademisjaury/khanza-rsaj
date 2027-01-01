@@ -42,13 +42,13 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
     private final JScrollPane scroll = new JScrollPane(daftar);
     private final List<Kartu> kartu = new ArrayList<>();
     private final Set<String> rincianTerbuka = new LinkedHashSet<>();
-    private final Consumer<String> pemilih, pemuatAlamat;
+    private final Consumer<String> pemilih;
     private List<String> signature = List.of();
 
-    SatuSehatRujukanIgdFaskes(Consumer<String> pemilih, Consumer<String> pemuatAlamat) {
+    SatuSehatRujukanIgdFaskes(Consumer<String> pemilih, Runnable saatGulir) {
         super(new BorderLayout(0, 8));
         this.pemilih = pemilih;
-        this.pemuatAlamat = pemuatAlamat;
+        scroll.getViewport().addChangeListener(e -> saatGulir.run());
         setOpaque(false);
         setPreferredSize(new Dimension(650, 465));
         setMaximumSize(new Dimension(Integer.MAX_VALUE, 465));
@@ -64,7 +64,7 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
         add(scroll, BorderLayout.CENTER);
     }
 
-    void isi(List<Candidate> rows, String pencarian, boolean ranap, boolean dapatPilih, boolean dapatMuatAlamat) {
+    void isi(List<Candidate> rows, String pencarian, boolean ranap, boolean dapatPilih) {
         String[] kata = pencarian.trim().toLowerCase(Locale.ROOT).split("\\s+");
         List<Candidate> hasil = new ArrayList<>();
         List<String> kunci = new ArrayList<>();
@@ -83,7 +83,7 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
             }
             if (!cocok) continue;
             hasil.add(c);
-            kunci.add(String.join("\u001f", c.orgId, indeks, String.join("\u001e", rincian(c))));
+            kunci.add(String.join("\u001f", Boolean.toString(ranap), c.orgId, indeks, rincian(c).toString()));
         }
         String kategori = ranap ? "Faskes Mampu" : "Faskes Kandidat";
         jumlah.setText(kategori + " (" + hasil.size() + (hasil.size() == rows.size() ? "" : " dari " + rows.size()) + ")");
@@ -94,7 +94,7 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
             daftar.removeAll();
             kartu.clear();
             for (Candidate c : hasil) {
-                Kartu item = new Kartu(c);
+                Kartu item = new Kartu(c, ranap);
                 kartu.add(item);
                 daftar.add(item);
                 daftar.add(Box.createVerticalStrut(8));
@@ -108,7 +108,19 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
             daftar.revalidate();
             daftar.repaint();
         }
-        for (int i = 0; i < hasil.size(); i++) kartu.get(i).status(hasil.get(i), dapatPilih, dapatMuatAlamat);
+        for (int i = 0; i < hasil.size(); i++) kartu.get(i).status(hasil.get(i), dapatPilih);
+    }
+
+    List<String> kandidatDalamLayar() {
+        List<String> hasil = new ArrayList<>();
+        Rectangle area = scroll.getViewport().getViewRect();
+        for (Kartu item : kartu) {
+            if (area.intersects(item.getBounds())) hasil.add(item.id);
+        }
+        if (hasil.isEmpty() && !kartu.isEmpty() && kartu.get(0).getHeight() == 0) {
+            for (Kartu item : kartu.subList(0, Math.min(4, kartu.size()))) hasil.add(item.id);
+        }
+        return hasil;
     }
 
     void kosongkanRincian() {
@@ -123,11 +135,12 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
 
     private final class Kartu extends JPanel {
         private final JButton pilih = new JButton();
-        private final JButton alamat = new JButton("Muat alamat");
+        private final String id;
         private boolean terpilih;
 
-        Kartu(Candidate c) {
+        Kartu(Candidate c, boolean ranap) {
             super();
+            id = c.orgId;
             setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
             setOpaque(false);
             setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -140,7 +153,7 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
             JPanel atas = panel(new BorderLayout(8, 0));
             atas.add(judul, BorderLayout.CENTER);
             JPanel kanan = baris(FlowLayout.RIGHT);
-            if (!c.distance.isEmpty()) kanan.add(badge(c.distance, BIRU, BIRU_MUDA));
+            if (!c.distance.isEmpty()) kanan.add(badge(c.distance, HIJAU, HIJAU_MUDA));
             pilih.setName("pilih_faskes_" + c.orgId);
             pilih.getAccessibleContext().setAccessibleDescription(nama);
             gayaPilihan(pilih);
@@ -150,31 +163,23 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
             add(atas);
             add(Box.createVerticalStrut(5));
 
-            if (c.address.isEmpty() && !c.orgId.isEmpty()) {
-                gayaAksi(alamat);
-                alamat.setName("muat_alamat_" + c.orgId);
-                alamat.getAccessibleContext().setAccessibleDescription(nama);
-                alamat.addActionListener(e -> pemuatAlamat.accept(c.orgId));
-                JPanel aksiAlamat = panel(new BorderLayout());
-                aksiAlamat.add(alamat, BorderLayout.WEST);
-                add(aksiAlamat);
-            } else if (!c.address.isEmpty()) {
-                JLabel info = label(c.address, Font.PLAIN, PUDAR);
-                info.setToolTipText(c.address);
-                JPanel alamatBaris = panel(new BorderLayout());
-                alamatBaris.add(info);
-                add(alamatBaris);
-            }
+            String alamat = c.address.isEmpty() ? "Alamat belum tersedia" : c.address;
+            JLabel info = label(alamat, Font.PLAIN, PUDAR);
+            info.setName("alamat_faskes_" + id);
+            info.setToolTipText(alamat);
+            JPanel alamatBaris = panel(new BorderLayout());
+            alamatBaris.add(info);
+            add(alamatBaris);
 
             JPanel metadata = baris(FlowLayout.LEFT);
             if (!c.strata.isEmpty()) metadata.add(badge(c.strata, new Color(74, 57, 136), new Color(236, 230, 252)));
             if (!c.orgId.isEmpty()) {
-                JLabel sumber = badge("SATUSEHAT", BIRU, BIRU_MUDA);
+                JLabel sumber = badge("SATUSEHAT", new Color(13, 91, 117), new Color(221, 244, 250));
                 sumber.setToolTipText("Referensi Organization/" + c.orgId);
                 metadata.add(sumber);
             }
-            if (!c.bpjsCode.isEmpty()) metadata.add(badge("BPJS " + c.bpjsCode, PUDAR, LATAR));
-            if (!c.kemkesCode.isEmpty()) metadata.add(badge("Kemkes " + c.kemkesCode, PUDAR, LATAR));
+            if (!c.bpjsCode.isEmpty()) metadata.add(badge("BPJS " + c.bpjsCode, new Color(135, 67, 38), new Color(255, 237, 222)));
+            if (!c.kemkesCode.isEmpty()) metadata.add(badge("Kemkes " + c.kemkesCode, new Color(133, 53, 79), new Color(252, 231, 242)));
             if (metadata.getComponentCount() > 0) add(metadata);
 
             JPanel layanan = baris(FlowLayout.LEFT);
@@ -182,7 +187,7 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
                 boolean tanpaBed = c.bed.startsWith("Tersedia 0 /");
                 layanan.add(badge(ringkasanBed(c.bed), tanpaBed ? JINGGA : HIJAU, tanpaBed ? JINGGA_MUDA : HIJAU_MUDA));
             }
-            if (!c.eta.isEmpty()) layanan.add(badge("Estimasi " + c.eta, BIRU, BIRU_MUDA));
+            if (!c.eta.isEmpty()) layanan.add(badge("Estimasi " + c.eta, new Color(85, 72, 120), new Color(239, 235, 249)));
             if (!c.schedule.isEmpty()) {
                 JLabel jadwal = label("Jadwal  " + c.schedule, Font.PLAIN, PUDAR);
                 jadwal.setToolTipText(c.schedule);
@@ -190,48 +195,54 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
             }
             if (layanan.getComponentCount() > 0) add(layanan);
 
-            List<String> isiRincian = rincian(c);
-            if (!isiRincian.isEmpty()) {
-                JPanel detail = new JPanel();
-                detail.setLayout(new BoxLayout(detail, BoxLayout.Y_AXIS));
-                detail.setBackground(LATAR);
-                detail.setAlignmentX(Component.LEFT_ALIGNMENT);
-                detail.setBorder(BorderFactory.createEmptyBorder(7, 10, 7, 10));
-                for (String ruang : isiRincian) {
-                    JLabel baris = label(ruang, Font.PLAIN, TEKS);
-                    baris.setToolTipText(ruang);
-                    baris.setBorder(BorderFactory.createEmptyBorder(3, 0, 3, 0));
-                    detail.add(baris);
+            if (ranap) {
+                List<List<String>> data = rincian(c);
+                if (data.isEmpty()) {
+                    JLabel kosong = label("Rincian tempat tidur belum tersedia.", Font.PLAIN, PUDAR);
+                    kosong.setAlignmentX(Component.LEFT_ALIGNMENT);
+                    add(kosong);
+                } else {
+                    addRincian(id, data);
                 }
-                JButton buka = new JButton();
-                gayaAksi(buka);
-                buka.setName("rincian_bed_" + c.orgId);
-                detail.setName("panel_bed_" + c.orgId);
-                detail.setVisible(rincianTerbuka.contains(c.orgId));
-                judulRincian(buka, c, isiRincian, detail.isVisible());
-                buka.addActionListener(e -> {
-                    boolean tampil = !detail.isVisible();
-                    if (tampil) rincianTerbuka.add(c.orgId);
-                    else rincianTerbuka.remove(c.orgId);
-                    detail.setVisible(tampil);
-                    judulRincian(buka, c, isiRincian, tampil);
-                    revalidate();
-                    repaint();
-                });
-                JPanel aksi = panel(new BorderLayout());
-                aksi.add(buka, BorderLayout.WEST);
-                add(aksi);
-                add(detail);
             }
         }
 
-        void status(Candidate c, boolean dapatPilih, boolean dapatMuatAlamat) {
+        private void addRincian(String id, List<List<String>> data) {
+            JPanel tabel = panel(new BorderLayout());
+            tabel.setName("panel_bed_" + id);
+            tabel.setBorder(BorderFactory.createLineBorder(GARIS));
+            tabel.add(barisBed("Kategori", "", "Tersedia", "Total", true), BorderLayout.NORTH);
+            JPanel baris = panel(new java.awt.GridLayout(0, 1));
+            for (List<String> ruang : data) {
+                baris.add(barisBed(ruang.get(0), ruang.get(1), ruang.get(2), ruang.get(3), false));
+            }
+            tabel.add(baris, BorderLayout.CENTER);
+            JButton buka = new JButton();
+            gayaAksi(buka);
+            buka.setName("rincian_bed_" + id);
+            tabel.setVisible(rincianTerbuka.contains(id));
+            judulRincian(buka, data.size(), tabel.isVisible());
+            buka.addActionListener(e -> {
+                boolean tampil = !tabel.isVisible();
+                if (tampil) rincianTerbuka.add(id);
+                else rincianTerbuka.remove(id);
+                tabel.setVisible(tampil);
+                judulRincian(buka, data.size(), tampil);
+                revalidate();
+                repaint();
+            });
+            JPanel aksi = panel(new BorderLayout());
+            aksi.add(buka, BorderLayout.WEST);
+            add(aksi);
+            add(tabel);
+        }
+
+        void status(Candidate c, boolean dapatPilih) {
             terpilih = c.selected;
             pilih.setText(terpilih ? "✓ Dipilih" : "Pilih faskes");
             pilih.setEnabled(dapatPilih && !c.orgId.isEmpty());
             pilih.setForeground(terpilih ? BIRU : TEKS);
             pilih.setBackground(terpilih ? BIRU_MUDA : Color.WHITE);
-            alamat.setEnabled(dapatMuatAlamat);
             repaint();
         }
 
@@ -251,23 +262,53 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
         }
     }
 
-    private static List<String> rincian(Candidate c) {
+    private static List<List<String>> rincian(Candidate c) {
+        List<List<String>> rows = new ArrayList<>();
         if (c.bedDetails.isEmpty()) {
-            return c.roomNames.isBlank() ? List.of() : List.of(c.roomNames.split(" · "));
-        }
-        List<String> rows = new ArrayList<>();
-        for (BedDetail ruang : c.bedDetails) {
-            String nama = ruang.name.isEmpty() ? ruang.category : ruang.name;
-            if (nama.isEmpty()) nama = "Tempat tidur";
-            else if (!ruang.name.isEmpty() && !ruang.category.isEmpty() && !ruang.category.equalsIgnoreCase(ruang.name))
-                nama += " (" + ruang.category + ")";
-            List<String> angka = new ArrayList<>();
-            if (ruang.available != null) angka.add(ruang.available + " kosong");
-            if (ruang.occupied != null) angka.add(ruang.occupied + " terpakai");
-            if (ruang.total != null) angka.add(ruang.total + " total");
-            rows.add(angka.isEmpty() ? nama : nama + "  •  " + String.join("  ·  ", angka));
+            for (String label : c.roomNames.split(" · ")) {
+                if (label.isBlank() || "—".equals(label)) continue;
+                java.util.regex.Matcher angka = java.util.regex.Pattern.compile("^(.*?) \\(([0-9]+|—)/([0-9]+|—)\\)$").matcher(label);
+                rows.add(angka.matches() ? List.of(angka.group(1), "", angka.group(2), angka.group(3))
+                        : List.of(label, "", "—", "—"));
+            }
+        } else {
+            for (BedDetail ruang : c.bedDetails) {
+                String nama = ruang.name.isEmpty() ? ruang.category : ruang.name;
+                String jenis = ruang.category.equalsIgnoreCase(nama) ? "" : ruang.category;
+                rows.add(List.of(nama.isEmpty() ? "Tempat tidur" : nama, jenis,
+                        ruang.available == null ? "—" : ruang.available.toString(),
+                        ruang.total == null ? "—" : ruang.total.toString()));
+            }
         }
         return rows;
+    }
+
+    private static JPanel barisBed(String nama, String jenis, String tersedia, String total, boolean kepala) {
+        JPanel baris = new JPanel(new java.awt.GridBagLayout());
+        baris.setBackground(kepala ? new Color(234, 241, 250) : Color.WHITE);
+        baris.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(232, 238, 245)));
+        java.awt.GridBagConstraints kolom = new java.awt.GridBagConstraints();
+        kolom.fill = java.awt.GridBagConstraints.BOTH;
+        kolom.insets = new java.awt.Insets(6, 12, 6, 12);
+        kolom.weightx = 1;
+        kolom.gridx = 0;
+        String kategori = jenis.isEmpty() ? nama : nama + "  ·  " + jenis;
+        JLabel judul = label(kategori, kepala ? Font.BOLD : Font.PLAIN, kepala ? PUDAR : TEKS);
+        judul.setToolTipText(kategori);
+        JLabel sisa = label(tersedia, Font.BOLD, kepala ? PUDAR : HIJAU);
+        JLabel semua = label(total, kepala ? Font.BOLD : Font.PLAIN, kepala ? PUDAR : TEKS);
+        sisa.setHorizontalAlignment(JLabel.RIGHT);
+        semua.setHorizontalAlignment(JLabel.RIGHT);
+        baris.add(judul, kolom);
+        int tinggi = sisa.getPreferredSize().height;
+        sisa.setPreferredSize(new Dimension(82, tinggi));
+        semua.setPreferredSize(new Dimension(82, tinggi));
+        kolom.weightx = 0;
+        kolom.gridx = 1;
+        baris.add(sisa, kolom);
+        kolom.gridx = 2;
+        baris.add(semua, kolom);
+        return baris;
     }
 
     private static String ringkasanBed(String nilai) {
@@ -282,11 +323,8 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
         return "TT " + nilai;
     }
 
-    private static void judulRincian(JButton tombol, Candidate c, List<String> detail, boolean tampil) {
-        Set<String> kategori = new LinkedHashSet<>();
-        for (BedDetail ruang : c.bedDetails) if (!ruang.category.isEmpty()) kategori.add(ruang.category);
-        String jumlah = kategori.isEmpty() ? detail.size() + " rincian" : kategori.size() + " kategori";
-        tombol.setText((tampil ? "▴  Tutup" : "▾  Lihat") + " rincian tempat tidur (" + jumlah + ")");
+    private static void judulRincian(JButton tombol, int jumlah, boolean tampil) {
+        tombol.setText((tampil ? "▴  Tutup" : "▾  Lihat") + " rincian tempat tidur (" + jumlah + " kategori tersedia)");
     }
 
     private static void gayaPilihan(JButton tombol) {

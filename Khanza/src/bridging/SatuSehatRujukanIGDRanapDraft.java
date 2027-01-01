@@ -22,7 +22,7 @@ public final class SatuSehatRujukanIGDRanapDraft {
         "respiratory_rate", "spo2", "temperature", "consciousness", "measured_at",
         "region", "transport", "escort", "planned_departure", "notes",
         "bpjs_card_number", "ambulance_registration",
-        "supporting_documents", "emergency_confirmed",
+        "supporting_documents", "emergency_confirmed", "hasil_lab", "hasil_radiologi",
         "igd_anamnesis", "igd_tindakan_ringkas", "igd_telepon_petugas", "igd_nik_petugas", "igd_laporan", "igd_jaminan",
         "igd_vital_tersimpan", "igd_vital_kesadaran", "igd_vital_eye", "igd_vital_verbal", "igd_vital_motor",
         "igd_vital_sistolik", "igd_vital_diastolik", "igd_vital_nadi", "igd_vital_suhu", "igd_vital_napas",
