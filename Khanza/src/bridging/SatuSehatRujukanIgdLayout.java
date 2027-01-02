@@ -38,7 +38,7 @@ final class SatuSehatRujukanIgdLayout extends JPanel {
     private static final Color BIRU_MUDA = new Color(231, 241, 250), PAPER = new Color(243, 246, 249);
     private static final Color MUTED = new Color(78, 97, 115), BORDER = new Color(226, 233, 240);
     private static final Font KECIL = new Font(SatuSehatRujukanIGDRanapPanel.UI_FONT, Font.PLAIN, 13);
-    private static final Font TEBAL = new Font(SatuSehatRujukanIGDRanapPanel.UI_FONT, Font.BOLD, 15);
+    private static final Font TEBAL = SatuSehatRujukanIGDRanapPanel.fontSemibold(15f);
     private final String[] judul = {"Pasien", "Klinis", "Rujukan", "Review"};
     private final String[] ikon = {"user", "stetho", "truck", "clipboard"};
     private final JButton[] tombol = new JButton[judul.length];

@@ -157,7 +157,7 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
 
             String nama = c.name.isEmpty() ? c.orgId : c.name;
             JLabel judul = label(nama, Font.BOLD, TEKS);
-            judul.setFont(ISI.deriveFont(Font.BOLD, 15f));
+            judul.setFont(SatuSehatRujukanIGDRanapPanel.fontSemibold(15f));
             judul.setToolTipText(nama);
             JPanel atas = panel(new BorderLayout(8, 0));
             atas.add(judul, BorderLayout.CENTER);
@@ -361,7 +361,7 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
     }
 
     private static void gayaPilihan(JButton tombol) {
-        tombol.setFont(ISI.deriveFont(Font.BOLD, 12f));
+        tombol.setFont(SatuSehatRujukanIGDRanapPanel.fontSemibold(12f));
         tombol.setOpaque(false);
         tombol.setContentAreaFilled(false);
         tombol.setBorder(BorderFactory.createEmptyBorder(6, 12, 6, 12));
@@ -405,7 +405,7 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
         JLabel l = new JLabel();
         l.putClientProperty("html.disable", Boolean.TRUE);
         l.setText(teks);
-        l.setFont(ISI.deriveFont(gaya));
+        l.setFont(gaya == Font.BOLD ? SatuSehatRujukanIGDRanapPanel.fontSemibold(ISI.getSize2D()) : ISI);
         l.setForeground(warna);
         return l;
     }
@@ -423,7 +423,7 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
         };
         l.putClientProperty("html.disable", Boolean.TRUE);
         l.setText(teks);
-        l.setFont(ISI.deriveFont(Font.BOLD, 12f));
+        l.setFont(SatuSehatRujukanIGDRanapPanel.fontSemibold(12f));
         l.setForeground(warna);
         l.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
         return l;

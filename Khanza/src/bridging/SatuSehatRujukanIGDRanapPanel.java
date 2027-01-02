@@ -47,16 +47,21 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private static final int INPUT_ARC = 20;
     static final int TINGGI_INPUT = 42;
     static final Color FIELD = new Color(248,250,252), FIELD_LINE = new Color(216,226,235);
-    static final String UI_FONT = keluargaFontRujukan();
-
-    private static String keluargaFontRujukan() {
-        for (String nama : new String[]{"Inter", "Segoe UI"}) {
-            if (nama.equalsIgnoreCase(new Font(nama, Font.PLAIN, 13).getFamily(Locale.ROOT))) return nama;
-        }
-        return Font.SANS_SERIF;
-    }
+    static final String UI_FONT = "Segoe UI";
+    private static final String UI_FONT_SEMIBOLD = "Segoe UI Semibold";
+    private static final Font SEGOE_SEMIBOLD = new Font(UI_FONT_SEMIBOLD, Font.PLAIN, 15);
+    private static final boolean SEMIBOLD_TERSEDIA =
+            UI_FONT_SEMIBOLD.equalsIgnoreCase(SEGOE_SEMIBOLD.getFontName(Locale.ROOT))
+            || UI_FONT_SEMIBOLD.equalsIgnoreCase(SEGOE_SEMIBOLD.getFamily(Locale.ROOT))
+            || "SegoeUI-Semibold".equalsIgnoreCase(SEGOE_SEMIBOLD.getPSName());
     private static final Font BODY = new Font(UI_FONT,Font.PLAIN,14), SMALL = new Font(UI_FONT,Font.PLAIN,13);
-    private static final Font STRONG = new Font(UI_FONT,Font.BOLD,15);
+    private static final Font STRONG = fontSemibold(15f);
+
+    static Font fontSemibold(float ukuran) {
+        if (SEMIBOLD_TERSEDIA) return SEGOE_SEMIBOLD.deriveFont(ukuran);
+        return new Font(UI_FONT, Font.BOLD, 15).deriveFont(ukuran);
+    }
+
     private static final String DEFAULT_PROVINCE_CODE = "73";
     private static final String DEFAULT_PROVINCE_DISPLAY = "Sulawesi Selatan";
     private static final String DEFAULT_CITY_CODE = "7371";
@@ -79,7 +84,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private final JLabel name = label("Pilih kunjungan pasien",STRONG,INK);
     private final JLabel rm = label("No. RM  -",BODY,MUTED), rawat = label("No. Rawat  -",BODY,MUTED);
     private final JLabel sep = label("No. SEP  -",SMALL,MUTED);
-    private final JLabel title = label("Rujukan Keluar",new Font(UI_FONT,Font.BOLD,32),INK);
+    private final JLabel title = label("Rujukan Keluar",fontSemibold(32f),INK);
     private final JLabel badge = pill("IGD",LIGHT,BLUE);
     private final JButton saveStatus = tombolStatusDraf();
     private final Timer simpanDrafJeda = new Timer(1100, e -> simpanDrafOtomatis());
@@ -270,7 +275,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private JScrollPane criteriaScrollPane, candidateScrollPane;
     private final JLabel finalStatusLabel = label("Belum difinalisasi.", SMALL, MUTED);
     private final JLabel finalResultTitle = label("Rujukan belum difinalisasi", STRONG, MUTED);
-    private final JLabel finalNationalNumber = label("—", new Font("Segoe UI Semibold",Font.BOLD,22), INK);
+    private final JLabel finalNationalNumber = label("—", fontSemibold(22f), INK);
     private final JLabel finalTargetLabel = label("RS tujuan: —", SMALL, MUTED);
     private final JLabel finalServiceRequestLabel = label("ServiceRequest: —", SMALL, MUTED);
     private final JButton copyNationalReferral = button("Salin Nomor",Color.WHITE,BLUE);
@@ -624,6 +629,9 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         kartu.add(keluhanIgd);
         kartu.add(Box.createVerticalStrut(7));
         kartu.add(label("Draf merangkum data klinis yang sudah diisi. Tinjau hasilnya sebelum mengirim.", SMALL, MUTED));
+        kartu.add(Box.createVerticalStrut(12));
+        kartu.add(alasanIgd);
+        kartu.add(kartuKebutuhan);
         return kartu;
     }
 
@@ -1112,11 +1120,6 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         asal.add(new JLabel());
         detail.add(asal);
 
-        detail.add(Box.createVerticalStrut(12));
-        JPanel kebutuhan = gridIgd(2);
-        kebutuhan.add(alasanIgd);
-        kebutuhan.add(kartuKebutuhan);
-        detail.add(kebutuhan);
         kartuFaskesTujuanIgd = kartuFaskesIgd();
         igdLayout.isi(SatuSehatRujukanIgdLayout.PASIEN, biodataIgd(domisili), pencarianIgd(), referensiIgd());
         igdLayout.isi(SatuSehatRujukanIgdLayout.KLINIS, kartuJenisIgd(), kartuAnamnesisIgd(), kartuVitalIgd(),
@@ -2644,7 +2647,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private static JButton tombolStatusDraf() {
         JButton tombol = new JButton("Belum ada draf");
         tombol.setName("status_simpan_draf");
-        tombol.setFont(SMALL.deriveFont(Font.BOLD));
+        tombol.setFont(fontSemibold(13f));
         tombol.setOpaque(false);
         tombol.setContentAreaFilled(false);
         tombol.setBorder(BorderFactory.createEmptyBorder(7, 13, 7, 13));
@@ -4285,7 +4288,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         final JDialog d=new JDialog(SwingUtilities.getWindowAncestor(this),"Respon API",Dialog.ModalityType.APPLICATION_MODAL);
         JPanel p=new JPanel(new BorderLayout(0,12));p.setBackground(Color.WHITE);p.setBorder(BorderFactory.createEmptyBorder(16,16,16,16));
         JPanel header=new JPanel(new BorderLayout(10,0));header.setOpaque(false);
-        JPanel titleBox=vertical();titleBox.add(label("Respon API",new Font("Segoe UI Semibold",Font.BOLD,20),INK));
+        JPanel titleBox=vertical();titleBox.add(label("Respon API",fontSemibold(20f),INK));
         final List<SatuSehatRujukanIGDRanapApi.ApiTrace> traces=apiClient==null?new ArrayList<SatuSehatRujukanIGDRanapApi.ApiTrace>():apiClient.getTraceHistory();
         JLabel actionInfo=label(apiTraceGroups.isEmpty()?"Aksi terakhir: "+or(lastApiAction,"belum ada"):"Dikelompokkan per proses agar error mudah dilacak.",SMALL,MUTED);titleBox.add(Box.createVerticalStrut(3));titleBox.add(actionInfo);header.add(titleBox,BorderLayout.WEST);
         JLabel safeInfo=pill("Authorization tidak disimpan",new Color(236,248,242),GREEN);header.add(safeInfo,BorderLayout.EAST);p.add(header,BorderLayout.NORTH);
@@ -4344,7 +4347,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         final DefaultTableModel model=new DefaultTableModel(new String[]{"#","JSON / API"},0){@Override public boolean isCellEditable(int r,int c){return false;}};
         for(int i=0;i<lines.length;i++)model.addRow(new Object[]{Integer.valueOf(i+1),lines[i]});
         final JTable table=new JTable(model);table.setFont(new Font("Consolas",Font.PLAIN,12));table.setRowHeight(25);table.setGridColor(new Color(238,242,246));table.setShowVerticalLines(false);table.setSelectionBackground(error?new Color(254,226,226):new Color(219,234,254));table.setSelectionForeground(INK);table.setAutoResizeMode(JTable.AUTO_RESIZE_LAST_COLUMN);
-        table.getTableHeader().setFont(new Font("Segoe UI Semibold",Font.PLAIN,11));table.getTableHeader().setReorderingAllowed(false);
+        table.getTableHeader().setFont(fontSemibold(11f));table.getTableHeader().setReorderingAllowed(false);
         table.getColumnModel().getColumn(0).setMinWidth(44);table.getColumnModel().getColumn(0).setMaxWidth(54);table.getColumnModel().getColumn(0).setPreferredWidth(48);
         table.getColumnModel().getColumn(1).setCellRenderer(new ApiJsonLineRenderer());
         JScrollPane sp=scroll(table);sp.getViewport().setBackground(Color.WHITE);panel.add(sp,BorderLayout.CENTER);return panel;
@@ -4516,7 +4519,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private static JTextArea readOnly(int rows){JTextArea t=new JTextArea(rows,1){@Override public Dimension getMaximumSize(){return new Dimension(Integer.MAX_VALUE,getPreferredSize().height);}};t.setEditable(false);t.setFont(SMALL);t.setForeground(MUTED);t.setOpaque(false);t.setLineWrap(true);t.setWrapStyleWord(true);t.setAlignmentX(0);return t;}
     private static JPanel note(String s,Color bg,Color fg){RoundPanel p=new RoundPanel(bg,bg,12);p.setLayout(new BorderLayout());p.setBorder(BorderFactory.createEmptyBorder(11,12,11,12));JTextArea t=readOnly(3);t.setText(s);t.setForeground(fg);p.add(t);p.setAlignmentX(0);return p;}
     private static JPanel empty(String icon,String title,String message){JPanel p=vertical();p.setBorder(BorderFactory.createEmptyBorder(28,20,28,20));JLabel i=new JLabel(new LineIcon(icon,BLUE,36));i.setAlignmentX(.5f);p.add(i);p.add(Box.createVerticalStrut(14));JLabel l=label(title,STRONG,INK);l.setAlignmentX(.5f);p.add(l);p.add(Box.createVerticalStrut(12));JTextArea t=readOnly(3);t.setText(message);p.add(t);return p;}
-    private static JButton button(String text,final Color bg,Color fg){JButton b=new JButton(text);b.setFont(SMALL.deriveFont(Font.BOLD));b.setForeground(fg);b.setBackground(bg);b.setOpaque(false);b.setContentAreaFilled(false);b.setAlignmentX(0);
+    private static JButton button(String text,final Color bg,Color fg){JButton b=new JButton(text);b.setFont(fontSemibold(13f));b.setForeground(fg);b.setBackground(bg);b.setOpaque(false);b.setContentAreaFilled(false);b.setAlignmentX(0);
         b.setBorder(BorderFactory.createEmptyBorder(10,14,10,14));b.setUI(new BasicButtonUI(){@Override public void paint(Graphics g,JComponent c){Graphics2D p=(Graphics2D)g.create();p.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);Color fill = c.isEnabled() ? bg : new Color(237,242,247);
             AbstractButton control=(AbstractButton)c;
             if (control.isEnabled() && control.getModel().isRollover()) fill = Color.WHITE.equals(bg) ? LIGHT : bg.darker();

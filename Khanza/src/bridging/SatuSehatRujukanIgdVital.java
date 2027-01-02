@@ -47,7 +47,7 @@ final class SatuSehatRujukanIgdVital extends JPanel {
         baris.add(kolom("GCS Motor (1–6)", "motor"));
         total.setOpaque(false);
         total.setForeground(new Color(23, 91, 153));
-        total.setFont(new Font(SatuSehatRujukanIGDRanapPanel.UI_FONT, Font.BOLD, 15));
+        total.setFont(SatuSehatRujukanIGDRanapPanel.fontSemibold(15f));
         total.setName("vital_igd_total");
         baris.add(bingkai("GCS Total", total));
         add(baris);
