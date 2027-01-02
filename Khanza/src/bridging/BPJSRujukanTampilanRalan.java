@@ -1,44 +1,42 @@
 package bridging;
 
 import java.awt.*;
-import java.awt.geom.Path2D;
+import java.awt.geom.RoundRectangle2D;
 import java.util.Arrays;
 import javax.swing.*;
 import javax.swing.plaf.basic.BasicButtonUI;
 import javax.swing.plaf.basic.BasicGraphicsUtils;
-import javax.swing.plaf.basic.BasicScrollBarUI;
+import javax.swing.text.JTextComponent;
 
 /** Local Swing styling for the RSAJJP outpatient referral form. */
 final class BPJSRujukanTampilanRalan {
-    static final Color PAGE = Color.decode("#f2f6fa");
-    static final Color FIELD = Color.decode("#f5f8fb");
-    static final Color LINE = Color.decode("#d9e4ef");
-    static final Color INK = Color.decode("#16273b");
-    static final Color MUTED = Color.decode("#526780");
-    static final Color BLUE = Color.decode("#165d95");
-    static final Color DEEP = Color.decode("#114a79");
-    static final Color PALE = Color.decode("#e8f2fb");
-    static final Color GREEN = Color.decode("#0b6654");
-    static final Color GREEN_PALE = Color.decode("#e5f6ef");
+    static final Color PAGE = new Color(242,246,250);
+    static final Color FIELD = SatuSehatRujukanIGDRanapPanel.FIELD;
+    static final Color LINE = new Color(224,232,241);
+    static final Color INK = new Color(26,43,59);
+    static final Color MUTED = new Color(78,97,115);
+    static final Color BLUE = SatuSehatRujukanIgdLayout.BIRU;
+    static final Color DEEP = BLUE;
+    static final Color PALE = new Color(234,242,251);
+    static final Color GREEN = new Color(26,111,79);
+    static final Color GREEN_PALE = new Color(236,248,242);
 
     enum Ikon {
-        PASIEN, KLINIS, RUJUKAN, REVIEW, LINK, RS, DOKUMEN, TABS, TABEL, DAFTAR,
-        CEK, KIRI, KANAN, CARI, KODE, RIWAYAT, TUTUP, FILTER, TURUN, KIRIM, SALIN
-    }
+        PASIEN("user"), KLINIS("stetho"), RUJUKAN("truck"), REVIEW("clipboard"),
+        LINK("hospital"), RS("hospital"), DOKUMEN("scroll"), TABS("tabs"),
+        TABEL("tabs"), DAFTAR("inbox"), CEK("check"), KIRI("left"), KANAN("right"),
+        CARI("search"), KODE("code"), RIWAYAT("history"), TUTUP("left"),
+        FILTER("tabs"), TURUN("chevron-down"), KIRIM("send"), SALIN("copy"), DOMISILI("pin");
 
-    private static final String FONT = pilihFont();
+        final String key;
+        Ikon(String key) { this.key = key; }
+    }
 
     private BPJSRujukanTampilanRalan() { }
 
-    private static String pilihFont() {
-        java.util.List<String> available = Arrays.asList(
-                GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames());
-        if (available.contains("Segoe UI")) return "Segoe UI";
-        return available.contains("Inter") ? "Inter" : Font.SANS_SERIF;
-    }
-
     static Font font(int size, boolean bold) {
-        return new Font(FONT, bold ? Font.BOLD : Font.PLAIN, size);
+        return bold ? SatuSehatRujukanIGDRanapPanel.fontSemibold(size)
+                : new Font(SatuSehatRujukanIGDRanapPanel.UI_FONT, Font.PLAIN, size);
     }
 
     static JLabel label(String text, int size, boolean bold, Color color) {
@@ -82,34 +80,74 @@ final class BPJSRujukanTampilanRalan {
     }
 
     static JPanel bidang(String title, JComponent input) {
-        JLabel heading = label(title, 12, true, MUTED);
+        JLabel heading = label(title, 13, false, MUTED);
         heading.setLabelFor(input);
-        JPanel row = bening(new BorderLayout(0, 6));
+        input.getAccessibleContext().setAccessibleName(title);
+        JPanel row = bening(new BorderLayout(0, 5));
         row.add(heading, BorderLayout.NORTH);
-        row.add(input, BorderLayout.CENTER);
+        row.add(input instanceof JTextComponent ? bingkaiIsian(input) : input, BorderLayout.CENTER);
         return row;
     }
 
     static void inputRalan(JComponent input, int height) {
-        input.setFont(font(13, false));
+        input.setFont(font(14, false));
         input.setForeground(INK);
         input.setPreferredSize(new Dimension(112, height));
         input.setMinimumSize(new Dimension(40, height));
+        if (input instanceof JTextComponent) {
+            JTextComponent editor = (JTextComponent) input;
+            editor.setOpaque(false);
+            editor.setCaretColor(BLUE);
+            editor.setDisabledTextColor(MUTED);
+            editor.setBorder(BorderFactory.createEmptyBorder(7, 10, 7, 10));
+        }
     }
 
     static JTextField tampilanBaca(String value) {
         JTextField field = new JTextField(value);
         field.setEditable(false);
-        field.setOpaque(false);
-        inputRalan(field, 40);
-        field.setBorder(BorderFactory.createEmptyBorder(0, 11, 0, 11));
+        inputRalan(field, SatuSehatRujukanIGDRanapPanel.TINGGI_INPUT);
         return field;
     }
 
     static JPanel kotakBaca(JTextField field) {
-        JPanel wrap = kotak(FIELD, LINE, 10, 0);
-        wrap.add(field, BorderLayout.CENTER);
-        return wrap;
+        return bingkaiIsian(field);
+    }
+
+    static JPanel bingkaiIsian(JComponent value) {
+        Component editor = value instanceof JLayer ? ((JLayer<?>) value).getView() : value;
+        JPanel panel = new JPanel(new BorderLayout()) {
+            @Override protected void paintComponent(Graphics g) {
+                boolean editable = !(editor instanceof JTextComponent) || ((JTextComponent) editor).isEditable();
+                Graphics2D pen = halus(g);
+                try {
+                    bundar(pen, 0, 0, getWidth(), getHeight(), 20,
+                            editor.isEnabled() && editable ? FIELD : new Color(241,245,249),
+                            editor.isFocusOwner() ? BLUE : SatuSehatRujukanIGDRanapPanel.FIELD_LINE);
+                } finally {
+                    pen.dispose();
+                }
+            }
+            @Override protected void paintChildren(Graphics g) {
+                Graphics2D pen = halus(g);
+                try {
+                    pen.clip(new RoundRectangle2D.Double(2, 2, getWidth()-4, getHeight()-4, 16, 16));
+                    super.paintChildren(pen);
+                } finally {
+                    pen.dispose();
+                }
+            }
+        };
+        panel.setOpaque(false);
+        panel.setBorder(BorderFactory.createEmptyBorder(1, 1, 1, 1));
+        panel.setPreferredSize(new Dimension(120, SatuSehatRujukanIGDRanapPanel.TINGGI_INPUT));
+        editor.addFocusListener(new java.awt.event.FocusAdapter() {
+            @Override public void focusGained(java.awt.event.FocusEvent e) { panel.repaint(); }
+            @Override public void focusLost(java.awt.event.FocusEvent e) { panel.repaint(); }
+        });
+        editor.addPropertyChangeListener("enabled", e -> panel.repaint());
+        panel.add(value, BorderLayout.CENTER);
+        return panel;
     }
 
     static JPanel kotak(Color fill, Color border, int radius, int pad) {
@@ -129,38 +167,30 @@ final class BPJSRujukanTampilanRalan {
     }
 
     static JPanel kartu(String title, String subtitle, Ikon icon, Component action, JComponent body) {
-        JPanel panel = kotak(Color.WHITE, LINE, 17, 0);
-        panel.setBorder(BorderFactory.createEmptyBorder(20, 23, 23, 23));
+        JPanel panel = kotak(Color.WHITE, LINE, 28, 0);
+        panel.setBorder(BorderFactory.createEmptyBorder(20, 22, 20, 22));
         panel.add(kepala(title, subtitle, icon, action), BorderLayout.NORTH);
         JPanel content = bening(new BorderLayout());
-        content.setBorder(BorderFactory.createEmptyBorder(16, 0, 0, 0));
+        content.setBorder(BorderFactory.createEmptyBorder(15, 0, 0, 0));
         content.add(body, BorderLayout.CENTER);
         panel.add(content, BorderLayout.CENTER);
         return panel;
     }
 
     static JPanel kepala(String title, String subtitle, Ikon icon, Component action) {
-        JPanel head = bening(new BorderLayout(11, 0));
-        JLabel tile = new JLabel(lencanaIkon(icon, 37, PALE, BLUE));
-        head.add(tile, BorderLayout.WEST);
-        JLabel heading = label(title, 16, true, INK);
-        JPanel left = bening(new GridBagLayout());
-        GridBagConstraints c = new GridBagConstraints();
-        c.gridx = 0;
-        c.weightx = 1;
-        c.anchor = GridBagConstraints.WEST;
-        c.fill = GridBagConstraints.HORIZONTAL;
-        left.add(subtitle.isEmpty() ? heading : susun(3, heading, label(subtitle, 12, false, MUTED)), c);
-        head.add(left, BorderLayout.CENTER);
+        JPanel head = bening(new BorderLayout(10, 0));
+        JLabel heading = SatuSehatRujukanIgdLayout.judul(icon.key, title);
+        head.add(subtitle.isEmpty() ? heading : susun(2, heading, label(subtitle, 13, false, MUTED)),
+                BorderLayout.CENTER);
         if (action != null) head.add(alur(FlowLayout.RIGHT, 0, action), BorderLayout.EAST);
         return head;
     }
 
     static JPanel panelDalam(String title, Component action, Component body) {
         JPanel head = bening(new BorderLayout(8,0));
-        head.add(label(title, 13, true, DEEP), BorderLayout.CENTER);
+        head.add(label(title, 15, true, DEEP), BorderLayout.CENTER);
         if (action != null) head.add(action, BorderLayout.EAST);
-        JPanel panel = kotak(FIELD, LINE, 13, 15);
+        JPanel panel = kotak(new Color(247, 250, 254), LINE, 15, 15);
         panel.add(susun(8, head, body), BorderLayout.NORTH);
         return panel;
     }
@@ -242,18 +272,56 @@ final class BPJSRujukanTampilanRalan {
                 c.insets = new Insets(3, 0, 3, 10);
                 c.gridx = 0;
                 c.weightx = 0;
-                JLabel key = label(nilai[i], 12, false, MUTED);
+                JLabel key = label(nilai[i], 13, false, MUTED);
                 add(key, c);
                 c.gridx = 1;
                 c.weightx = 1;
                 c.insets = new Insets(2, 0, 2, 0);
                 String value = nilai[i + 1];
-                JLabel data = label(value == null || value.isEmpty() ? "—" : value, 13, true, INK);
+                JLabel data = label(value == null || value.isEmpty() ? "—" : value, 14, false, INK);
                 data.setHorizontalAlignment(SwingConstants.RIGHT);
                 data.setMinimumSize(new Dimension(45, 18));
                 data.setToolTipText(value);
                 add(data, c);
             }
+            revalidate();
+            repaint();
+        }
+    }
+
+    static final class Narasi extends JPanel {
+        private String[][] nilai;
+
+        Narasi() {
+            super(new BorderLayout());
+            setOpaque(false);
+        }
+
+        void isi(String[]... baris) {
+            if (Arrays.deepEquals(nilai, baris)) return;
+            nilai = baris;
+            removeAll();
+            java.util.List<JComponent> rows = new java.util.ArrayList<>();
+            for (String[] pairs : baris) {
+                if (pairs.length == 0) continue;
+                JComponent[] fields = new JComponent[pairs.length / 2];
+                for (int i = 0; i < pairs.length; i += 2) {
+                    String value = pairs[i + 1];
+                    JTextArea teks = new JTextArea(value == null || value.isEmpty() ? "—" : value, 1, 1);
+                    teks.setEditable(false);
+                    teks.setOpaque(false);
+                    teks.setLineWrap(true);
+                    teks.setWrapStyleWord(true);
+                    teks.setRows(Math.min(4, Math.max(1, teks.getLineCount())));
+                    teks.setBorder(BorderFactory.createEmptyBorder());
+                    teks.setFont(font(14, false));
+                    teks.setForeground(INK);
+                    teks.setToolTipText(value);
+                    fields[i / 2] = susun(4, label(pairs[i], 12, true, MUTED), teks);
+                }
+                rows.add(kisi(fields.length, fields));
+            }
+            add(susun(9, rows.toArray(new JComponent[0])), BorderLayout.CENTER);
             revalidate();
             repaint();
         }
@@ -267,7 +335,7 @@ final class BPJSRujukanTampilanRalan {
 
     static void gayaTombol(AbstractButton button, Ikon icon, boolean primary, boolean ghost, int h) {
         button.setUI(new TombolUI(primary, ghost));
-        button.setFont(font(12, true));
+        button.setFont(font(13, true));
         button.setForeground(primary ? Color.WHITE : DEEP);
         button.setBackground(new Color(0, 0, 0, 0));
         button.setContentAreaFilled(false);
@@ -278,7 +346,7 @@ final class BPJSRujukanTampilanRalan {
         button.setIcon(icon == null ? null : ikon(icon, primary ? Color.WHITE : DEEP, 16));
         button.setIconTextGap(7);
         button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        button.setBorder(BorderFactory.createEmptyBorder(2, 10, 2, 10));
+        button.setBorder(BorderFactory.createEmptyBorder(2, 12, 2, 12));
         button.setPreferredSize(null);
         button.setMinimumSize(null);
         button.setMaximumSize(null);
@@ -295,69 +363,12 @@ final class BPJSRujukanTampilanRalan {
     }
 
     static void scrollRalan(JScrollPane scroll) {
-        JScrollBar bar = scroll.getVerticalScrollBar();
-        bar.setUI(new BasicScrollBarUI() {
-            @Override protected JButton createIncreaseButton(int orientation) { return panahKosong(); }
-            @Override protected JButton createDecreaseButton(int orientation) { return panahKosong(); }
-            private JButton panahKosong() {
-                JButton button = new JButton();
-                button.setPreferredSize(new Dimension());
-                button.setMinimumSize(new Dimension());
-                button.setMaximumSize(new Dimension());
-                return button;
-            }
-            @Override protected void paintTrack(Graphics g, JComponent c, Rectangle bounds) { }
-            @Override protected void paintThumb(Graphics g, JComponent c, Rectangle bounds) {
-                if (bounds.isEmpty() || !scrollbar.isEnabled()) return;
-                Graphics2D pen = halus(g);
-                try {
-                    pen.setColor(isThumbRollover() ? Color.decode("#91aac0") : Color.decode("#b1c4d6"));
-                    pen.fillRoundRect(bounds.x + 2, bounds.y + 1, bounds.width - 4, bounds.height - 2, 7, 7);
-                } finally {
-                    pen.dispose();
-                }
-            }
-        });
-        bar.setOpaque(false);
-        bar.setPreferredSize(new Dimension(9, 0));
-        bar.setUnitIncrement(18);
+        SatuSehatRujukanIGDRanapPanel.gayaGulir(scroll);
+        scroll.getVerticalScrollBar().setUnitIncrement(20);
     }
 
     static Icon ikon(Ikon icon, Color ink, int size) {
-        return new Icon() {
-            @Override public int getIconWidth() { return size; }
-            @Override public int getIconHeight() { return size; }
-            @Override public void paintIcon(Component c, Graphics g, int x, int y) {
-                Graphics2D pen = halus(g);
-                try {
-                    pen.translate(x, y);
-                    pen.scale(size / 24.0, size / 24.0);
-                    pen.setColor(ink);
-                    pen.setStroke(new BasicStroke(1.65f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                    glyph(pen, icon);
-                } finally {
-                    pen.dispose();
-                }
-            }
-        };
-    }
-
-    static Icon lencanaIkon(Ikon icon, int size, Color fill, Color ink) {
-        Icon line = ikon(icon, ink, size < 33 ? 15 : 19);
-        return new Icon() {
-            @Override public int getIconWidth() { return size; }
-            @Override public int getIconHeight() { return size; }
-            @Override public void paintIcon(Component c, Graphics g, int x, int y) {
-                Graphics2D pen = halus(g);
-                try {
-                    bundar(pen, x, y, size, size, 12, fill, null);
-                    int offset = (size - line.getIconWidth()) / 2;
-                    line.paintIcon(c, pen, x + offset, y + offset);
-                } finally {
-                    pen.dispose();
-                }
-            }
-        };
+        return new SatuSehatRujukanIGDRanapPanel.LineIcon(icon.key, ink, size);
     }
 
     static Graphics2D halus(Graphics g) {
@@ -370,11 +381,11 @@ final class BPJSRujukanTampilanRalan {
     private static void bundar(Graphics2D pen, int x, int y, int w, int h, int r, Color fill, Color border) {
         if (fill != null) {
             pen.setColor(fill);
-            pen.fillRoundRect(x, y, w, h, 2 * r, 2 * r);
+            pen.fillRoundRect(x, y, w, h, r, r);
         }
         if (border != null) {
             pen.setColor(border);
-            pen.drawRoundRect(x, y, w - 1, h - 1, 2 * r, 2 * r);
+            pen.drawRoundRect(x, y, w - 1, h - 1, r, r);
         }
     }
 
@@ -400,7 +411,7 @@ final class BPJSRujukanTampilanRalan {
                 Color fill = null;
                 Color border = ghost ? null : LINE;
                 if (primary) {
-                    fill = !m.isEnabled() ? Color.decode("#9ab5cb") : m.isRollover() ? DEEP : BLUE;
+                    fill = !m.isEnabled() ? new Color(237,242,247) : m.isRollover() ? DEEP : BLUE;
                     border = fill;
                 } else if (m.isRollover() || (m.isSelected() && !Boolean.TRUE.equals(b.getClientProperty("ralan.step")))) {
                     fill = PALE;
@@ -408,7 +419,7 @@ final class BPJSRujukanTampilanRalan {
                     fill = Color.WHITE;
                 }
                 if (b.isFocusOwner()) border = Color.decode("#72a9d3");
-                bundar(pen, 0, 0, c.getWidth(), c.getHeight(), 10, fill, border);
+                bundar(pen, 0, 0, c.getWidth(), c.getHeight(), 15, fill, border);
                 super.paint(pen, c);
             } finally {
                 pen.dispose();
@@ -416,68 +427,10 @@ final class BPJSRujukanTampilanRalan {
         }
         @Override protected void paintFocus(Graphics g, AbstractButton b, Rectangle view, Rectangle text, Rectangle icon) { }
         @Override protected void paintText(Graphics g, AbstractButton b, Rectangle bounds, String text) {
-            g.setColor(b.isEnabled() || primary ? b.getForeground() : MUTED);
+            g.setColor(b.isEnabled() ? b.getForeground() : MUTED);
             BasicGraphicsUtils.drawStringUnderlineCharAt(g, text, b.getDisplayedMnemonicIndex(),
                     bounds.x, bounds.y + g.getFontMetrics().getAscent());
         }
     }
 
-    private static void garis(Graphics2D p, double... xy) {
-        Path2D path = new Path2D.Double();
-        path.moveTo(xy[0], xy[1]);
-        for (int i = 2; i < xy.length; i += 2) path.lineTo(xy[i], xy[i+1]);
-        p.draw(path);
-    }
-
-    private static void glyph(Graphics2D p, Ikon i) {
-        switch (i) {
-            case PASIEN:
-                p.drawOval(9, 4, 6, 6);
-                p.drawArc(5, 13, 14, 11, 0, 180);
-                break;
-            case KLINIS:
-                garis(p, 4, 4, 4, 10); garis(p, 13, 4, 13, 10);
-                p.drawArc(4, 5, 9, 10, 180, 180); p.drawArc(8, 12, 10, 8, 180, 180);
-                p.drawOval(16, 10, 5, 5);
-                break;
-            case RUJUKAN:
-                garis(p, 5, 7, 19, 7); garis(p, 15, 3, 19, 7, 15, 11);
-                garis(p, 19, 17, 5, 17); garis(p, 9, 13, 5, 17, 9, 21); break;
-            case REVIEW:
-                p.drawRoundRect(5, 5, 14, 16, 4, 4); p.drawRoundRect(9, 3, 6, 4, 2, 2);
-                garis(p, 8, 14, 11, 17, 16, 11); break;
-            case LINK:
-                p.rotate(-Math.PI / 4, 12, 12);
-                p.drawRoundRect(2, 8, 11, 8, 7, 7); p.drawRoundRect(11, 8, 11, 8, 7, 7); break;
-            case RS:
-                p.drawRoundRect(6, 3, 12, 18, 3, 3); garis(p, 3, 21, 21, 21);
-                garis(p, 10, 9, 14, 9); garis(p, 12, 7, 12, 11); garis(p, 10, 21, 10, 16, 14, 16, 14, 21); break;
-            case DOKUMEN:
-                p.drawRoundRect(5, 3, 14, 18, 4, 4);
-                garis(p, 9, 8, 15, 8); garis(p, 9, 12, 15, 12); garis(p, 9, 16, 13, 16); break;
-            case TABS:
-            case TABEL:
-                p.drawRoundRect(3, 5, 18, 14, 4, 4);
-                garis(p, 3, 10, 21, 10); garis(p, 9, 5, 9, i == Ikon.TABEL ? 19 : 10); break;
-            case DAFTAR:
-                for (int y = 6; y <= 18; y += 6) { garis(p, 4, y, 4.1, y); garis(p, 8, y, 20, y); }
-                break;
-            case CEK: garis(p, 5, 12, 9, 16, 19, 6); break;
-            case KIRI: garis(p, 20, 12, 4, 12); garis(p, 10, 6, 4, 12, 10, 18); break;
-            case KANAN: garis(p, 4, 12, 20, 12); garis(p, 14, 6, 20, 12, 14, 18); break;
-            case CARI: p.drawOval(4, 4, 12, 12); garis(p, 14, 14, 20, 20); break;
-            case KODE: garis(p, 8, 7, 3, 12, 8, 17); garis(p, 16, 7, 21, 12, 16, 17); garis(p, 14, 4, 10, 20); break;
-            case RIWAYAT:
-                p.drawArc(3, 3, 18, 18, -140, 310);
-                garis(p, 3, 7, 3, 12, 8, 12); garis(p, 12, 7, 12, 12, 16, 14); break;
-            case TUTUP: garis(p, 6, 6, 18, 18); garis(p, 18, 6, 6, 18); break;
-            case FILTER:
-                garis(p, 4, 7, 10, 7); p.drawOval(10, 5, 4, 4); garis(p, 14, 7, 20, 7);
-                garis(p, 4, 17, 14, 17); p.drawOval(14, 15, 4, 4); garis(p, 18, 17, 20, 17); break;
-            case TURUN: garis(p, 6, 9, 12, 15, 18, 9); break;
-            case KIRIM: garis(p, 21, 3, 16, 21, 11, 13, 3, 9, 21, 3, 11, 13); break;
-            case SALIN:
-                p.drawRoundRect(8, 8, 12, 12, 4, 4); garis(p, 16, 8, 16, 4, 4, 4, 4, 16, 8, 16); break;
-        }
-    }
 }

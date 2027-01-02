@@ -33,10 +33,10 @@ import javax.swing.event.TableColumnModelEvent;
 import javax.swing.event.TableColumnModelListener;
 
 final class BPJSRujukanFaskesRalan {
-    private static final Color SELECTED = Color.decode("#f5faff");
-    private static final Color SELECTED_LINE = Color.decode("#9cbfe0");
-    private static final Color VIOLET = Color.decode("#594495");
-    private static final Color VIOLET_PALE = Color.decode("#f0ecfc");
+    private static final Color SELECTED = new Color(246, 248, 251);
+    private static final Color SELECTED_LINE = BLUE;
+    private static final Color VIOLET = new Color(74,57,136);
+    private static final Color VIOLET_PALE = new Color(236,230,252);
     private static final Color GOLD = Color.decode("#835218");
     private static final Color GOLD_PALE = Color.decode("#fcf2df");
     private final JTable tabel;
@@ -56,7 +56,7 @@ final class BPJSRujukanFaskesRalan {
         this.dapatMemilih = dapatMemilih;
         this.alamat = alamat;
         daftar.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        daftar.setFixedCellHeight(111);
+        daftar.setFixedCellHeight(119);
         daftar.setBackground(Color.WHITE);
         daftar.setCellRenderer(this::buatKartu);
         daftar.getAccessibleContext().setAccessibleName("Daftar kartu faskes tujuan");
@@ -189,9 +189,9 @@ final class BPJSRujukanFaskesRalan {
         boolean terpilih = dipilih(row);
         JPanel kartu = kotak(terpilih ? SELECTED : Color.WHITE,
                 terpilih || (fokus && keyboard) ? SELECTED_LINE : LINE, 12, 0);
-        kartu.setBorder(BorderFactory.createEmptyBorder(8, 13, 8, 13));
+        kartu.setBorder(BorderFactory.createEmptyBorder(9, 16, 9, 16));
         JPanel utama = bening(new BorderLayout(8, 0));
-        JLabel nama = label(teks(row, 3), 14, true, INK);
+        JLabel nama = label(teks(row, 3), 15, true, INK);
         utama.add(nama, BorderLayout.CENTER);
         JPanel aksi = alur(FlowLayout.RIGHT, 7);
         if (kolom.contains(7)) tambahBadge(aksi, teks(row, 7), GREEN_PALE, GREEN);
@@ -203,9 +203,9 @@ final class BPJSRujukanFaskesRalan {
         lokasi.setIcon(ikon(Ikon.RS, MUTED, 13));
         lokasi.setIconTextGap(5);
         if (kolom.contains(4)) tambahBadge(metadata, berlabel("Kelas ", teks(row, 4)), FIELD, MUTED);
-        if (kolom.contains(5)) tambahBadge(metadata, teks(row, 5), VIOLET_PALE, VIOLET);
-        if (!teks(row, 1).isEmpty()) tambahBadge(metadata, "SATUSEHAT ✓", PALE, DEEP);
-        if (kolom.contains(2)) tambahBadge(metadata, berlabel("BPJS ", teks(row, 2)), FIELD, MUTED);
+        if (kolom.contains(5)) tambahBadge(metadata, berlabel("Strata ", teks(row, 5)), VIOLET_PALE, VIOLET);
+        if (!teks(row, 1).isEmpty()) tambahBadge(metadata, "SATUSEHAT", new Color(221,244,250), new Color(13,91,117));
+        if (kolom.contains(2)) tambahBadge(metadata, berlabel("BPJS ", teks(row, 2)), new Color(255,237,222), new Color(135,67,38));
         if (kolom.contains(8)) tambahBadge(metadata, berlabel("Kapasitas ", teks(row, 8)), GREEN_PALE, GREEN);
         if (kolom.contains(9)) tambahBadge(metadata, berlabel("Beban ", persen(teks(row, 9))), GOLD_PALE, GOLD);
         JLabel jadwal = label(kolom.contains(10) ? berlabel("Jadwal  ", teks(row, 10)) : "", 12, false, MUTED);

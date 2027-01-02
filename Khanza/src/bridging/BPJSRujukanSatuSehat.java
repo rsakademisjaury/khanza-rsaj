@@ -197,6 +197,12 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
     private final JComboBox<BPJSRujukanJejaringRalan.Wilayah> cbKabupatenUi = new JComboBox<>();
     private boolean memasangWilayah;
     private BPJSRujukanTahapRalan tahapRalan;
+    private final BPJSRujukanJendelaRalan jendelaRalan = new BPJSRujukanJendelaRalan(this);
+    private JPanel kartuPasienRalan;
+    private final JLabel namaPasienRalan = label("", 15, true, INK);
+    private final JLabel penjaminRalan = badge("", FIELD, MUTED);
+    private List<String> kunciPenjaminRalan = Collections.emptyList();
+    private int versiPenjaminRalan;
     private final JTextField ringkasLayanan = tampilanBaca("");
     private final JTextField ringkasTipe = tampilanBaca("");
     private final JTextField ringkasProvinsi = tampilanBaca("");
@@ -205,13 +211,14 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
     private final JTextField ringkasRencana = tampilanBaca("");
     private final Ringkasan reviewPasien = new Ringkasan();
     private final Ringkasan reviewRujukan = new Ringkasan();
-    private final Ringkasan reviewKlinis = new Ringkasan();
-    private final Ringkasan reviewCatatan = new Ringkasan();
+    private final Narasi reviewKlinis = new Narasi();
+    private final Narasi reviewCatatan = new Narasi();
     private JLabel lblIdentitasRalan;
     private final JLabel statusProsesRalan = label("", 11, false, MUTED);
     private final JLabel statusResume = badge("Belum diperiksa", FIELD, MUTED);
     private final JLabel statusLampiran = badge("Belum diperiksa", FIELD, MUTED);
     private final JButton periksaResume = new JButton("Periksa Status Resume");
+    private final JButton pilihTindakanRalan = tombol("Pilih Tindakan", Ikon.CARI, false, false, 40);
     private final JButton lihatNomorRalan = tombol("Lihat Nomor Rujukan", Ikon.DOKUMEN, true, false, 38);
     private JPanel nomorRujukanRalan;
     private List<String> konteksResume = Collections.emptyList();
@@ -342,6 +349,10 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
     
     public BPJSRujukanSatuSehat(java.awt.Frame parent, boolean modal) {
         super(parent, modal);
+        // Sama dengan dialog rujukan IGD/Ranap. Konfigurasi sebelum pack().
+        setUndecorated(true);
+        setResizable(false);
+        getRootPane().setWindowDecorationStyle(JRootPane.NONE);
 
         // Init table models
         modelKriteria = new DefaultTableModel(null, new Object[]{
@@ -373,8 +384,13 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
         setupKomponenTambahan();
        
      
-        setSize(1100, 720);
-        setLocationRelativeTo(parent);
+        if (parent != null && parent.isShowing()) jendelaRalan.ikuti(parent);
+        else jendelaRalan.pasangUkuran();
+        getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(KeyStroke.getKeyStroke("ESCAPE"), "tutupRujukanRalan");
+        getRootPane().getActionMap().put("tutupRujukanRalan", new AbstractAction() {
+            @Override public void actionPerformed(ActionEvent e) { dispose(); }
+        });
 
         // Ambil user yang login
         try {
@@ -396,28 +412,35 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
 
     @Override public void setVisible(boolean visible) {
         if (visible && !isVisible()) {
-            isiAreaMonitor();
+            jendelaRalan.pasangUkuran();
             SwingUtilities.invokeLater(() -> {
                 jadwalkanCekStrata();
                 jadwalkanKriteria();
                 siapkanIdentitasRujukan(false);
+                muatPenjaminRalan();
                 if (tahapRalan.aktif() == BPJSRujukanTahapRalan.PASIEN) {
-                    tPasien.requestFocusInWindow();
+                    kartuPasienRalan.requestFocusInWindow();
                 }
             });
         }
         super.setVisible(visible);
     }
 
-    private void isiAreaMonitor() {
-        Window asal = getOwner();
-        if (asal == null || !asal.isShowing()) {
-            asal = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
+    /**
+     * Both existing entry points pass their Khanza internal frame here.
+     * Keep its content area as the anchor after the window opens.
+     */
+    @Override public void setLocationRelativeTo(Component caller) {
+        if (jendelaRalan != null && caller != null && caller.isShowing()) {
+            jendelaRalan.ikuti(caller);
+        } else {
+            super.setLocationRelativeTo(caller);
         }
-        GraphicsConfiguration monitor = asal == null
-                ? getGraphicsConfiguration() : asal.getGraphicsConfiguration();
-        if (monitor == null) return;
-        setBounds(areaKerjaMonitor(monitor.getBounds(), Toolkit.getDefaultToolkit().getScreenInsets(monitor)));
+    }
+
+    @Override public void dispose() {
+        if (jendelaRalan != null) jendelaRalan.lepas();
+        super.dispose();
     }
 
     private static Rectangle areaKerjaMonitor(Rectangle bounds, Insets insets) {
@@ -1650,23 +1673,13 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
                 tNoRujukanSatuSehat, false);
 
         styleRalanFields();
-        JPanel pasien = kotak(FIELD, LINE, 11, 11);
-        tPasien.setFont(font(17, true));
-        inputRalan(tNoRawat, 34);
-        JPanel barisPasien = bening(new BorderLayout(12, 0));
-        barisPasien.add(bidang("Pasien yang dirujuk", tPasien), BorderLayout.CENTER);
-        JPanel noRawat = bidang("No. Rawat", tNoRawat);
-        noRawat.setPreferredSize(new Dimension(190, 61));
-        barisPasien.add(noRawat, BorderLayout.EAST);
-        pasien.add(barisPasien, BorderLayout.CENTER);
-        JPanel identityBody = susun(14, pasien, kisi(2,
-                bidang("No. SEP", tNoSep),
-                bidang("Faskes Perujuk", kotakBaca(tampilanBaca(akses.getnamars())))));
         JPanel identitySatuSehat = susun(14, kisi(2,
                 bidang("IHS Pasien", tIdPasienIhs), bidang("IHS Dokter", tIdDokterIhs)),
                 bidang("Encounter", pasanganInput(null, tEncounter, btnBuatEncounter)));
-        JLabel identitasSiap = badge("Menyiapkan referensi", FIELD, MUTED);
-        lblIdentitasRalan = identitasSiap;
+        lblIdentitasRalan = badge("", PALE, BLUE);
+        kartuPasienRalan = buatKartuPasienRalan();
+        kartuPasienRalan.setFocusable(true);
+        kartuPasienRalan.getAccessibleContext().setAccessibleName("Identitas Pasien");
 
         pendekatanRujukan.setModel(new DefaultComboBoxModel<>(PendekatanRujukan.values()));
         pendekatanRujukan.setToolTipText("Pilih alasan rujukan sebelum mengambil referensi BPJS.");
@@ -1679,11 +1692,10 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
             jadwalkanCekStrata();
         }, "Kode ICD-9", "Nama Tindakan", "tindakan ICD-9", 240,
                 kata -> cariSaranTindakan(prosedurKompetensi, kata), true);
-        kosongkanTindakanRujuk.setText("Kosongkan");
-        gayaTombol(kosongkanTindakanRujuk, Ikon.TUTUP, false, false, 40);
+        pilihTindakanRalan.addActionListener(e -> pilihProsedurRalan());
         barisTindakanRujuk = bidang("Prosedur untuk Kriteria Rujukan (ICD-9-CM)",
-                pasanganInput(null, denganPlaceholder(kodeTindakanRujuk, "Ketik kode atau nama tindakan"),
-                        kosongkanTindakanRujuk));
+                pasanganInput(null, denganPlaceholder(kodeTindakanRujuk, "Pilih kode atau nama tindakan"),
+                        pilihTindakanRalan));
         barisTindakanRujuk.setVisible(false);
         strataLayanan.setEditable(false);
         JPanel jenisBody = kisi(3,
@@ -1703,7 +1715,8 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
                 bidang("Diagnosis Rujuk", pasanganInput(tKdDiagnosaRujuk,
                         denganPlaceholder(tNmDiagnosaRujuk, "Ketik kode ICD-10 atau nama diagnosis"),
                         btnPilihDiagnosa)),
-                bidang("Kelompok Layanan", denganPlaceholder(kelompokLayanan, "Pilih kelompok layanan BPJS")),
+                susun(4, bidang("Kelompok Layanan", denganPlaceholder(kelompokLayanan, "Pilih kelompok layanan BPJS")),
+                        label("Pilihan sesuai diagnosis dan dipakai saat Cari Faskes.", 12, false, MUTED)),
                 bidang("Kriteria Rujukan", pendekatanRujukan),
                 barisTindakanRujuk,
                 bidang("Poli Rujuk", pasanganInput(tKdPoliRujuk,
@@ -1727,20 +1740,18 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
             if (!toggle.isSelected()) toggle.doClick();
             SwingUtilities.invokeLater(() -> tahapRalan.sorot(nomorRujukanRalan));
         });
-        JButton responReview = tombol("Respon API", Ikon.KODE, false, false, 33);
-        responReview.addActionListener(e -> showApiResponseDialog());
-        JPanel[] bagian = {
-            susun(23, kartu("Identitas Pasien", "", Ikon.PASIEN, null, identityBody),
-                    kartu("Referensi SATUSEHAT", "", Ikon.LINK, identitasSiap, identitySatuSehat)),
-            susun(23, kartu("Jenis Rujukan", "", Ikon.RUJUKAN, null, jenisBody),
-                    kartu("Diagnosis & Kriteria Rujukan",
-                            "Pilih diagnosis, lalu kelompok layanan dan kriteria rujukan.",
+        JButton contohPayload = tombol("Contoh Payload", Ikon.KODE, false, false, 33);
+        contohPayload.addActionListener(e -> bukaPratinjauPayloadRalan());
+
+        JComponent[][] bagian = {
+            {kartuPasienRalan, kartu("Referensi SATUSEHAT", "", Ikon.LINK, lblIdentitasRalan, identitySatuSehat)},
+            {kartu("Jenis Rujukan", "", Ikon.RUJUKAN, null, jenisBody),
+                    kartu("Diagnosis & Kriteria Rujukan", "Pilih diagnosis, lalu kelompok layanan dan kriteria rujukan.",
                             Ikon.KLINIS, null, diagnosisBody),
-                    kartu("Catatan & Keterangan Rujukan", "", Ikon.DOKUMEN, null, createNotesBody())),
-            susun(23, kartu("Detail Rujukan", "", Ikon.RUJUKAN, ubahDetail, detail),
-                    frameFaskes),
-            kartu("Review Rujukan", "Periksa referensi pasien, tujuan, dan isian yang akan dikirim.",
-                    Ikon.REVIEW, responReview, susun(13,
+                    kartu("Catatan & Keterangan Rujukan", "", Ikon.DOKUMEN, null, createNotesBody())},
+            {kartu("Detail Rujukan", "", Ikon.RUJUKAN, ubahDetail, detail), frameFaskes},
+            {kartu("Review Rujukan", "Periksa referensi pasien, tujuan, dan isian yang akan dikirim.",
+                    Ikon.REVIEW, contohPayload, susun(12,
                     statusResume(statusResume, statusLampiran, periksaResume),
                     kisi(2, panelDalam("Pasien", lompatRalan("Lihat Pasien", BPJSRujukanTahapRalan.PASIEN), reviewPasien),
                             panelDalam("Rujukan", lompatRalan("Lihat Rujukan", BPJSRujukanTahapRalan.RUJUKAN), reviewRujukan)),
@@ -1748,18 +1759,115 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
                             lompatRalan("Lihat Data Klinis", BPJSRujukanTahapRalan.KLINIS), reviewKlinis),
                     panelDalam("Catatan & Keterangan",
                             lompatRalan("Ubah Catatan", BPJSRujukanTahapRalan.KLINIS), reviewCatatan),
-                    nomorRujukanRalan))
+                    nomorRujukanRalan))}
         };
         tahapRalan = new BPJSRujukanTahapRalan(bagian, this::ubahTahapRalan);
+
         frameMain.remove(panelData);
         frameMain.remove(panelTengah);
         frameMain.remove(panelTombol);
         panelData.removeAll();
-        frameMain.add(tahapRalan.bilahAtas(), BorderLayout.NORTH);
-        frameMain.add(tahapRalan.viewport, BorderLayout.CENTER);
-        pasangKakiRalan();
+        JPanel dialogIsi = new JPanel(new BorderLayout(0, 12)) {
+            @Override public void paint(Graphics g) {
+                Graphics2D pen = halus(g);
+                try {
+                    pen.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS,
+                            RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+                    super.paint(pen);
+                } finally {
+                    pen.dispose();
+                }
+            }
+        };
+        dialogIsi.setBackground(PAGE);
+        dialogIsi.setBorder(BorderFactory.createEmptyBorder(20, 28, 16, 28));
+        dialogIsi.add(tahapRalan.kepala(), BorderLayout.NORTH);
+        dialogIsi.add(tahapRalan.layout, BorderLayout.CENTER);
+        pasangKakiRalan(dialogIsi);
+        frameMain.setLayout(new BorderLayout());
+        frameMain.setBorder(BorderFactory.createEmptyBorder());
+        frameMain.setOpaque(false);
+        frameMain.add(dialogIsi, BorderLayout.CENTER);
         updateStatusProcessStyle(tStatus.getText(), false);
         updateReferralActionState();
+    }
+
+    private JPanel buatKartuPasienRalan() {
+        JPanel pasien = kotak(FIELD, LINE, 12, 12);
+        pasien.add(susun(4, label("Pasien yang dirujuk", 12, true, MUTED), namaPasienRalan),
+                BorderLayout.CENTER);
+        pasien.add(alur(FlowLayout.RIGHT, 0, penjaminRalan), BorderLayout.EAST);
+        namaPasienRalan.setText(namaPasien);
+        penjaminRalan.setVisible(false);
+        return kartu("Identitas Pasien", "", Ikon.PASIEN, null, susun(14, pasien,
+                kisi(2, bidang("No. SEP", tNoSep),
+                        bidang("Faskes Perujuk", tampilanBaca(akses.getnamars())))));
+    }
+
+    private void muatPenjaminRalan() {
+        namaPasienRalan.setText(namaPasien.isEmpty() ? "—" : namaPasien);
+        String rawat = noRawat;
+        String rm = noRm;
+        List<String> dataPasien = java.util.Arrays.asList(rawat, rm);
+        if (dataPasien.equals(kunciPenjaminRalan)) return;
+        kunciPenjaminRalan = dataPasien;
+        int versi = ++versiPenjaminRalan;
+        penjaminRalan.setText("");
+        penjaminRalan.setVisible(false);
+        if (rawat.isEmpty() || rm.isEmpty()) return;
+        new SwingWorker<String, Void>() {
+            @Override protected String doInBackground() throws SQLException {
+                return BPJSRujukanBiodataRalan.ambilPenjamin(rawat, rm);
+            }
+
+            @Override protected void done() {
+                if (versi != versiPenjaminRalan || !rawat.equals(noRawat) || !rm.equals(noRm) || !isDisplayable()) return;
+                try {
+                    String penjamin = safe(get());
+                    penjaminRalan.setText(penjamin);
+                    penjaminRalan.setVisible(!penjamin.isEmpty());
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                } catch (java.util.concurrent.ExecutionException ex) {
+                    kunciPenjaminRalan = Collections.emptyList();
+                }
+            }
+        }.execute();
+    }
+
+    private void pilihProsedurRalan() {
+        if (!pilihTindakanRalan.isEnabled() || prosedurKompetensi.isEmpty()) return;
+        List<BPJSReferensiRujukanKompetensi.Referensi> referensi = new ArrayList<>(prosedurKompetensi.values());
+        DefaultListModel<BPJSReferensiRujukanKompetensi.Referensi> model = new DefaultListModel<>();
+        referensi.forEach(model::addElement);
+        JList<BPJSReferensiRujukanKompetensi.Referensi> daftar = new JList<>(model);
+        daftar.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
+        daftar.setCellRenderer(new DefaultListCellRenderer() {
+            @Override public Component getListCellRendererComponent(JList<?> list, Object value,
+                    int index, boolean selected, boolean focus) {
+                super.getListCellRendererComponent(list, value, index, selected, focus);
+                BPJSReferensiRujukanKompetensi.Referensi item =
+                        (BPJSReferensiRujukanKompetensi.Referensi) value;
+                if (item != null) setText(item.kode + " · " + item.nama);
+                return this;
+            }
+        });
+        List<String> terpilih = kodeTindakanTerpilih();
+        for (int i = 0; i < referensi.size(); i++) {
+            if (terpilih.contains(referensi.get(i).kode)) daftar.addSelectionInterval(i, i);
+        }
+        JScrollPane scroll = new JScrollPane(daftar);
+        scroll.setPreferredSize(new Dimension(550, 300));
+        Object[] pilihan = {"Gunakan Pilihan", "Kosongkan", "Batal"};
+        int hasil = JOptionPane.showOptionDialog(this, scroll, "Pilih Tindakan Medis", JOptionPane.DEFAULT_OPTION,
+                JOptionPane.PLAIN_MESSAGE, null, pilihan, pilihan[0]);
+        if (hasil == 1) {
+            kosongkanTindakanRujuk.doClick();
+        } else if (hasil == 0 && !daftar.isSelectionEmpty()) {
+            List<String> kode = new ArrayList<>();
+            daftar.getSelectedValuesList().forEach(tindakan -> kode.add(tindakan.kode));
+            isiKodeTindakanRujuk(String.join(", ", kode));
+        }
     }
 
     private JPanel pasanganInput(JComponent kode, JComponent field, JComponent action) {
@@ -1767,22 +1875,22 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
         if (kode != null) {
             JPanel fixed = bening(new BorderLayout());
             fixed.setPreferredSize(new Dimension(75, 40));
-            fixed.add(kode, BorderLayout.CENTER);
+            fixed.add(bingkaiIsian(kode), BorderLayout.CENTER);
             p.add(fixed, BorderLayout.WEST);
         }
-        p.add(field, BorderLayout.CENTER);
+        p.add(bingkaiIsian(field), BorderLayout.CENTER);
         if (action != null) p.add(action, BorderLayout.EAST);
         return p;
     }
 
     private JButton lompatRalan(String label, int tahap) {
         JButton button = tombol(label, null, false, true, 32);
-        button.addActionListener(e -> tahapRalan.tampil(tahap, true));
+        button.addActionListener(e -> tahapRalan.tampil(tahap));
         return button;
     }
 
-    private void pasangKakiRalan() {
-        gayaTombol(btnTutup, Ikon.TUTUP, false, true, 38);
+    private void pasangKakiRalan(JPanel dialogIsi) {
+        gayaTombol(btnTutup, Ikon.TUTUP, false, false, 40);
         gayaTombol(BtnPrint, Ikon.DAFTAR, false, true, 38);
         btnPulihkanRujukanUi.setText("Pulihkan");
         btnPulihkanRujukanUi.setToolTipText("Tarik kembali rujukan lama dari BPJS/SATUSEHAT");
@@ -1797,14 +1905,15 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
         JPanel kiri = susun(2, alur(FlowLayout.LEFT, 4, btnTutup, BtnPrint,
                 btnPulihkanRujukanUi, btnResponApi),
                 alur(FlowLayout.LEFT, 4, btnCetakSepRujukanUi, btnCetakSuratRujukanUi, btnHapus));
-        JPanel kanan = alur(FlowLayout.RIGHT, 6, tahapRalan.kembali, tahapRalan.lanjut, btnKirim, lihatNomorRalan);
+        JPanel kanan = alur(FlowLayout.RIGHT, 6, tahapRalan.kembali,
+                tahapRalan.lanjut, btnKirim, lihatNomorRalan);
         statusProsesRalan.setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 0));
         tStatus.getDocument().addDocumentListener(BPJSRujukanInput.onChange(() -> {
             statusProsesRalan.setText(tStatus.getText());
             statusProsesRalan.setToolTipText(tStatus.getText());
         }));
         statusProsesRalan.setText(tStatus.getText());
-        frameMain.add(tahapRalan.kaki(statusProsesRalan, kiri, kanan), BorderLayout.SOUTH);
+        dialogIsi.add(tahapRalan.kaki(statusProsesRalan, kiri, kanan), BorderLayout.SOUTH);
     }
 
     private void ubahTahapRalan(int tahap) {
@@ -1841,14 +1950,18 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
                 "Jenis Pelayanan", layanan, "Tipe Rujukan", tipe,
                 "Provinsi Tujuan", provinsi, "Kabupaten / Kota Jejaring", kabupaten,
                 "Tanggal Rujukan", tanggal, "Tanggal Rencana Kunjungan", rencana);
-        reviewKlinis.isi("Diagnosis Rujuk", (kdPenyakitRujuk + " " + nmPenyakitRujuk).trim(),
-                "Kelompok Layanan", selectedComboText(kelompokLayanan),
-                "Kriteria Rujukan", selectedComboText(pendekatanRujukan),
-                "Prosedur (ICD-9-CM)", pendekatanTerpilih() == PendekatanRujukan.TINDAKAN
-                        ? kodeTindakanTerkonfirmasi : "", "Strata Layanan", strataLayanan.getText());
-        reviewCatatan.isi("Catatan BPJS", taCatatan.getText(),
-                "Keterangan SATUSEHAT", firstRecoveryValue(taKeterangan.getText(),
-                        selectedNmppkTujuan.isEmpty() ? "" : "Rujukan ke " + selectedNmppkTujuan));
+        boolean tindakan = pendekatanTerpilih() == PendekatanRujukan.TINDAKAN;
+        String diagnosis = safe(kdPenyakitRujuk);
+        if (!safe(nmPenyakitRujuk).isEmpty()) diagnosis += (diagnosis.isEmpty() ? "" : " · ") + nmPenyakitRujuk;
+        reviewKlinis.isi(new String[]{"Diagnosis Rujuk", diagnosis},
+                new String[]{"Kelompok Layanan · pencarian", selectedComboText(kelompokLayanan),
+                    "Kriteria Rujukan", selectedComboText(pendekatanRujukan)},
+                tindakan ? new String[]{"Prosedur untuk Kriteria Rujukan",
+                    formatTindakanRujuk(prosedurKompetensi, kodeTindakanTerkonfirmasi)} : new String[0]);
+        String instruksi = selectedNmppkTujuan.isEmpty() ? "" : "Rujukan ke " + selectedNmppkTujuan;
+        reviewCatatan.isi(new String[]{"Catatan BPJS", taCatatan.getText(),
+                    "Keterangan Rujukan", firstRecoveryValue(taKeterangan.getText(), instruksi)},
+                new String[]{"Instruksi Pasien · otomatis", instruksi});
     }
 
     private String tanggalTampilRalan(widget.Tanggal field) {
@@ -4701,6 +4814,7 @@ private String escapeHtml(String s) {
         isiKelompokLayanan(0);
         kosongkanIdentitasRujukan();
         pulihkanDanSiapkanIdentitas();
+        if (isShowing()) muatPenjaminRalan();
     }
 
     public void setNoRawat(String NoRawat){
@@ -6007,7 +6121,7 @@ private String escapeHtml(String s) {
         BPJSRujukanJejaringRalan.Wilayah provinsi = wilayahTerpilih();
         if (provinsi.kode.isEmpty()) {
             setStatus("Pilih provinsi tujuan dari jejaring BPJS di Data Klinis.", true);
-            tahapRalan.tampil(BPJSRujukanTahapRalan.KLINIS, true);
+            tahapRalan.tampil(BPJSRujukanTahapRalan.KLINIS);
             return;
         }
         String kdProv = provinsi.kode;
@@ -6114,6 +6228,10 @@ private String escapeHtml(String s) {
             return null;
         }
 
+        return susunKriteriaJsonItem(true);
+    }
+
+    private String susunKriteriaJsonItem(boolean tampilkanPesan) {
         StringBuilder sb = new StringBuilder("[");
         for (int i = 0; i < modelKriteria.getRowCount(); i++) {
             String linkId = String.valueOf(modelKriteria.getValueAt(i, 0));
@@ -6124,8 +6242,10 @@ private String escapeHtml(String s) {
             if (isKriteriaTindakanMedis(text) && !jwb.isEmpty()) {
                 for (String kode : jwb.split("[,;]", -1)) {
                     if (!prosedurKompetensi.containsKey(BPJSReferensiRujukanKompetensi.normalisasiProsedur(kode))) {
-                        setStatus("Tindakan ICD-9 " + kode.trim()
-                                + " belum terverifikasi untuk kelompok yang dipilih di BPJS.", true);
+                        if (tampilkanPesan) {
+                            setStatus("Tindakan ICD-9 " + kode.trim()
+                                    + " belum terverifikasi untuk kelompok yang dipilih di BPJS.", true);
+                        }
                         return null;
                     }
                 }
@@ -6140,10 +6260,12 @@ private String escapeHtml(String s) {
             if ("boolean".equalsIgnoreCase(type)) {
                 String bool = normalisasiBooleanKriteria(jwb);
                 if (bool == null) {
-                    showModernToast(this,
-                            "Baris " + (i + 1)
-                                    + ": jawaban tipe boolean harus dipilih YA atau TIDAK.",
-                            ToastMessage.WARNING, 0);
+                    if (tampilkanPesan) {
+                        showModernToast(this,
+                                "Baris " + (i + 1)
+                                        + ": jawaban tipe boolean harus dipilih YA atau TIDAK.",
+                                ToastMessage.WARNING, 0);
+                    }
                     return null;
                 }
                 sb.append("\"valueBoolean\":").append(bool);
@@ -6185,6 +6307,129 @@ private String escapeHtml(String s) {
         dialog.setLocationRelativeTo(this);
         showModalDialogWithBlur(dialog);
         return dikonfirmasi[0];
+    }
+
+    private void bukaPratinjauPayloadRalan() {
+        JDialog dialog = new JDialog(this, "Contoh Payload BPJS", true);
+        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        JPanel isi = new JPanel(new BorderLayout(0, 12));
+        isi.setBackground(Color.WHITE);
+        isi.setBorder(BorderFactory.createEmptyBorder(16, 18, 16, 18));
+        JLabel route = badge("", FIELD, MUTED);
+        JTextArea json = new JTextArea(22, 68);
+        json.setEditable(false);
+        json.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
+        json.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
+        JScrollPane scroll = new JScrollPane(json);
+        scrollRalan(scroll);
+        String[] nama = {"Ambil Kriteria", "Cari Faskes", "Kirim Rujukan"};
+        String[] routes = {"POST /Rujukan/GetKriteriaRujukan", "POST /Rujukan/GetFaskesRujukan",
+            nomorRujukanDiubah.isEmpty() ? "POST /Rujukan/Insert" : "PUT /Rujukan/Update"};
+        JPanel tombol = alur(FlowLayout.LEFT, 5);
+        ButtonGroup pilihan = new ButtonGroup();
+        for (int i = 0; i < nama.length; i++) {
+            final int tahap = i;
+            JToggleButton tab = new JToggleButton(nama[i]);
+            gayaTombol(tab, null, false, true, 34);
+            pilihan.add(tab);
+            tombol.add(tab);
+            tab.addActionListener(e -> {
+                route.setText(routes[tahap]);
+                json.setText(contohPayloadRalan(tahap));
+                json.setCaretPosition(0);
+            });
+        }
+        JPanel baris = bening(new BorderLayout(8, 0));
+        baris.add(tombol, BorderLayout.WEST);
+        baris.add(alur(FlowLayout.RIGHT, 0, route), BorderLayout.EAST);
+        isi.add(susun(4, label("Contoh Payload BPJS", 18, true, INK),
+                label("Pratinjau dari isian form tanpa mengirim permintaan.", 13, false, MUTED), baris),
+                BorderLayout.NORTH);
+        isi.add(scroll, BorderLayout.CENTER);
+        JButton tutup = tombol("Tutup", null, false, false, 34);
+        tutup.addActionListener(e -> dialog.dispose());
+        isi.add(alur(FlowLayout.RIGHT, 0, tutup), BorderLayout.SOUTH);
+        dialog.setContentPane(isi);
+        ((JToggleButton) tombol.getComponent(0)).doClick();
+        dialog.pack();
+        dialog.setLocationRelativeTo(this);
+        dialog.setVisible(true);
+    }
+
+    private String contohPayloadRalan(int tahap) {
+        try {
+            String kriteria = tahap > 0 && isCriteriaReadyForFaskes() ? susunKriteriaJsonItem(false) : null;
+            if (tahap == 2) {
+                String faskes = idFaskesTerpilih();
+                if (kriteria == null || idKriteriaRujukan.isEmpty() || faskes.isEmpty()) {
+                    return "Lengkapi kriteria dan pilih faskes tujuan untuk melihat payload kirim.";
+                }
+                String payload = sisrute.payloadSimpan(nomorRujukanDiubah, buatPermintaanRalan(kriteria, faskes));
+                return mapper.writerWithDefaultPrettyPrinter().writeValueAsString(mapper.readTree(payload));
+            }
+            com.fasterxml.jackson.databind.node.ObjectNode contoh = mapper.createObjectNode();
+            contoh.put("kodeFaskesSatuSehat", safe(kodeFaskesSatuSehat));
+            contoh.put("kodeDiagnosa", safe(kdPenyakitRujuk));
+            String referensi = safe(encounterRef);
+            if (!referensi.isEmpty() && !referensi.regionMatches(true, 0, "Encounter/", 0, 10)) {
+                referensi = "Encounter/" + referensi;
+            }
+            contoh.putObject("encounter").put("reference", referensi);
+            if (tahap == 1) {
+                if (idKelompokLayanan <= 0 || kriteria == null) {
+                    return "Lengkapi diagnosis, kelompok layanan, dan kriteria untuk melihat payload cari faskes.";
+                }
+                contoh.put("IdKelompokLayanan", idKelompokLayanan);
+                contoh.put("kodeSpesialis", safe(kdPoliRujuk));
+                contoh.put("tglRencanaKunjungan", tanggalIso(dtTglRencana));
+                contoh.putObject("kriteriaRujukan").set("item", mapper.readTree(kriteria));
+                BPJSRujukanJejaringRalan.Wilayah provinsi = wilayahTerpilih();
+                com.fasterxml.jackson.databind.node.ObjectNode wilayah = contoh.putObject("codeJejaringWilayah");
+                wilayah.put("kodePropinsi", provinsi.kode);
+                wilayah.put("namaPropinsi", provinsi.nama);
+                wilayah.put("kodeKabupaten", kodeKabupatenRujukan());
+                wilayah.put("namaKabupaten", namaKabupatenRujukan());
+            }
+            return mapper.writerWithDefaultPrettyPrinter().writeValueAsString(contoh);
+        } catch (Exception ex) {
+            return "Contoh payload belum dapat ditampilkan. Periksa kembali isian rujukan.";
+        }
+    }
+
+    private SisruteService.InsertRujukanRequest buatPermintaanRalan(String kriteriaJson, String idFaskes) {
+        SisruteService.InsertRujukanRequest req = new SisruteService.InsertRujukanRequest();
+        req.noSep = noSep;
+        req.tglRujukan = tanggalIso(dtTglRujukan);
+        req.tglRencanaKunjungan = tanggalIso(dtTglRencana);
+        req.ppkDirujuk = selectedKdppkTujuan;  // pakai kode dari hasil GetFaskesRujukan
+        req.jnsPelayanan = cbJnsPelayanan.getSelectedItem().toString().substring(0, 1);
+        req.catatan = taCatatan.getText();
+        req.diagRujukan = kdPenyakitRujuk;
+        req.tipeRujukan = cbTipeRujukan.getSelectedItem().toString().substring(0, 1);
+        req.poliRujukan = kdPoliRujuk;
+        req.user = user;
+
+        req.kodeFaskesSatuSehat = kodeFaskesSatuSehat;
+        req.idPasienSatuSehat = idPasienSatuSehat;
+        req.kdppkSatuSehatTujuanRujukan = selectedKdppkSatuSehatTujuan;
+        req.kdDokterSatuSehat = kdDokterSatuSehat;
+        req.encounterReference = encounterRef;
+        req.patientInstruction = "Rujukan ke " + selectedNmppkTujuan;
+        req.kriteriaJsonItem = kriteriaJson;
+        req.keteranganRujukan = taKeterangan.getText().isEmpty()
+                ? "Rujukan ke " + selectedNmppkTujuan
+                : taKeterangan.getText();
+
+        BPJSRujukanJejaringRalan.Wilayah provinsi = wilayahTerpilih();
+        req.kodePropinsi = provinsi.kode;
+        req.namaPropinsi = provinsi.nama;
+        req.kodeKabupaten = kodeKabupatenRujukan();
+        req.namaKabupaten = namaKabupatenRujukan();
+        req.idKelompokLayanan = idKelompokLayanan;
+        req.idKriteriaRujukan = idKriteriaRujukan;
+        req.idFaskesRujukan = idFaskes;
+        req.kodeFaskesPerujukBPJS = akses.getkodeppkbpjs();
+        return req;
     }
 
     private void doKirimRujukan() {
@@ -6239,38 +6484,7 @@ private String escapeHtml(String s) {
 
         if (!konfirmasiKirimRujukan(nomorUbah)) return;
 
-        SisruteService.InsertRujukanRequest req = new SisruteService.InsertRujukanRequest();
-        req.noSep = noSep;
-        req.tglRujukan = tanggalIso(dtTglRujukan);
-        req.tglRencanaKunjungan = tanggalIso(dtTglRencana);
-        req.ppkDirujuk = selectedKdppkTujuan;  // pakai kode dari hasil GetFaskesRujukan
-        req.jnsPelayanan = cbJnsPelayanan.getSelectedItem().toString().substring(0, 1);
-        req.catatan = taCatatan.getText();
-        req.diagRujukan = kdPenyakitRujuk;
-        req.tipeRujukan = cbTipeRujukan.getSelectedItem().toString().substring(0, 1);
-        req.poliRujukan = kdPoliRujuk;
-        req.user = user;
-
-        req.kodeFaskesSatuSehat = kodeFaskesSatuSehat;
-        req.idPasienSatuSehat = idPasienSatuSehat;
-        req.kdppkSatuSehatTujuanRujukan = selectedKdppkSatuSehatTujuan;
-        req.kdDokterSatuSehat = kdDokterSatuSehat;
-        req.encounterReference = encounterRef;
-        req.patientInstruction = "Rujukan ke " + selectedNmppkTujuan;
-        req.kriteriaJsonItem = kriteriaJson;
-        req.keteranganRujukan = taKeterangan.getText().isEmpty()
-                ? "Rujukan ke " + selectedNmppkTujuan
-                : taKeterangan.getText();
-
-        BPJSRujukanJejaringRalan.Wilayah provinsi = wilayahTerpilih();
-        req.kodePropinsi = provinsi.kode;
-        req.namaPropinsi = provinsi.nama;
-        req.kodeKabupaten = kodeKabupatenRujukan();
-        req.namaKabupaten = namaKabupatenRujukan();
-        req.idKelompokLayanan = idKelompokLayanan;
-        req.idKriteriaRujukan = idKriteriaRujukan;
-        req.idFaskesRujukan = idFaskes;
-        req.kodeFaskesPerujukBPJS = akses.getkodeppkbpjs();
+        SisruteService.InsertRujukanRequest req = buatPermintaanRalan(kriteriaJson, idFaskes);
 
         setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
         setStatus(ubah ? "Mengubah rujukan..." : "Mengirim rujukan...", false);
@@ -7101,7 +7315,7 @@ private String escapeHtml(String s) {
         nomorRujukanDiubah = nomor.trim();
         kosongkanKriteriaRujukan();
         isiKelompokLayanan(nomorKelompokLayanan());
-        tahapRalan.tampil(BPJSRujukanTahapRalan.KLINIS, true);
+        tahapRalan.tampil(BPJSRujukanTahapRalan.KLINIS);
         setTitle("Ubah Rujukan " + nomorRujukanDiubah);
         setStatus("Perbarui data, tunggu kriteria otomatis, lalu jalankan Cari Faskes sebelum menyimpan.", false);
         updateReferralActionState();
@@ -7703,14 +7917,16 @@ private String escapeHtml(String s) {
         boolean tindakanBisaDiisi = bisaProses && adaKelompok && tindakan && prosedurDariBpjs
                 && !prosedurKompetensi.isEmpty();
         kodeTindakanRujuk.setEditable(tindakanBisaDiisi);
+        pilihTindakanRalan.setEnabled(tindakanBisaDiisi);
         kosongkanTindakanRujuk.setEnabled(tindakanBisaDiisi && !kodeTindakanRujuk.getText().isEmpty());
         if (tNmDiagnosaRujuk != null) tNmDiagnosaRujuk.setEditable(bisaEdit);
         if (tNmPoliRujuk != null) tNmPoliRujuk.setEditable(bisaEdit);
         if (btnPilihPoli != null) btnPilihPoli.setEnabled(bisaEdit);
         boolean siapIdentitas = identitasRujukanLengkap();
         if (btnBuatEncounter != null) {
+            btnBuatEncounter.setVisible(!siapIdentitas);
             btnBuatEncounter.setEnabled(!active && !menyiapkanIdentitas && !siapIdentitas);
-            btnBuatEncounter.setText(menyiapkanIdentitas ? "Menyiapkan..." : siapIdentitas ? "Sudah Siap" : "Coba Lagi");
+            btnBuatEncounter.setText(menyiapkanIdentitas ? "Menyiapkan..." : "Coba Lagi");
             btnBuatEncounter.setToolTipText(lastProcessStatusError
                     ? lastProcessStatusMessage : "Siapkan Encounter dan IHS SATUSEHAT.");
         }
@@ -7730,7 +7946,11 @@ private String escapeHtml(String s) {
             lblIdentitasRalan.setBackground(siapIdentitas ? GREEN_PALE : FIELD);
             lblIdentitasRalan.setForeground(siapIdentitas ? GREEN : MUTED);
         }
-        if (tahapRalan != null) perbaruiAksiReviewRalan(tahapRalan.aktif());
+        if (tahapRalan != null) {
+            perbaruiAksiReviewRalan(tahapRalan.aktif());
+            tahapRalan.tahapSelesai(siapIdentitas, (siapPoli && idKelompokLayanan > 0) || active,
+                    facilitySelected, active && !ubah);
+        }
         if (tahapRalan != null && tahapRalan.aktif() >= BPJSRujukanTahapRalan.RUJUKAN) {
             isiRingkasanRalan();
             if (tahapRalan.aktif() == BPJSRujukanTahapRalan.REVIEW && !restoringReferralSnapshot) {
