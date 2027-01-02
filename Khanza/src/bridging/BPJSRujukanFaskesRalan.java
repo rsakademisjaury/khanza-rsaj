@@ -1,11 +1,13 @@
 package bridging;
 
+import static bridging.BPJSRujukanTampilanRalan.*;
+
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.Font;
+import java.awt.CardLayout;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.Collections;
@@ -14,6 +16,9 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntFunction;
 import javax.swing.AbstractAction;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JToggleButton;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListModel;
 import javax.swing.JLabel;
@@ -28,17 +33,22 @@ import javax.swing.event.TableColumnModelEvent;
 import javax.swing.event.TableColumnModelListener;
 
 final class BPJSRujukanFaskesRalan {
-    private static final Color TEXT = new Color(30, 41, 59);
-    private static final Color MUTED = new Color(71, 85, 105);
-    private static final Color BORDER = new Color(226, 232, 240);
-    private static final Color SELECTED = new Color(235, 250, 245);
+    private static final Color SELECTED = Color.decode("#f5faff");
+    private static final Color SELECTED_LINE = Color.decode("#9cbfe0");
+    private static final Color VIOLET = Color.decode("#594495");
+    private static final Color VIOLET_PALE = Color.decode("#f0ecfc");
+    private static final Color GOLD = Color.decode("#835218");
+    private static final Color GOLD_PALE = Color.decode("#fcf2df");
     private final JTable tabel;
     private final BooleanSupplier dapatMemilih;
     private final IntFunction<String> alamat;
     private final DefaultListModel<Integer> baris = new DefaultListModel<>();
     private final JList<Integer> daftar = new JList<>(baris);
     private final Set<Integer> kolom = new HashSet<>();
-    private final JLabel pilihan = new JLabel();
+    private final JLabel pilihan = label("", 14, true, INK);
+    private final JPanel panelPilihan = kotak(Color.decode("#f0f7fd"), LINE, 10, 8);
+    private final JLabel kosong = label("", 13, false, MUTED);
+    private final JPanel hasil = bening(new CardLayout());
     final JScrollPane scroller = new JScrollPane(daftar);
 
     BPJSRujukanFaskesRalan(JTable tabel, BooleanSupplier dapatMemilih, IntFunction<String> alamat) {
@@ -46,8 +56,8 @@ final class BPJSRujukanFaskesRalan {
         this.dapatMemilih = dapatMemilih;
         this.alamat = alamat;
         daftar.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        daftar.setFixedCellHeight(109);
-        daftar.setBackground(new Color(248, 250, 252));
+        daftar.setFixedCellHeight(111);
+        daftar.setBackground(Color.WHITE);
         daftar.setCellRenderer(this::buatKartu);
         daftar.getAccessibleContext().setAccessibleName("Daftar kartu faskes tujuan");
         daftar.setToolTipText("Klik kartu atau tekan Enter untuk memilih faskes tujuan.");
@@ -64,7 +74,10 @@ final class BPJSRujukanFaskesRalan {
                 pilih(daftar.getSelectedIndex());
             }
         });
-        scroller.setPreferredSize(new Dimension(500, 385));
+        scroller.setPreferredSize(new Dimension(500, 400));
+        scroller.setBorder(null);
+        scroller.getViewport().setBackground(Color.WHITE);
+        scrollRalan(scroller);
         tabel.getModel().addTableModelListener(e -> SwingUtilities.invokeLater(this::perbarui));
         tabel.getRowSorter().addRowSorterListener(e -> SwingUtilities.invokeLater(this::perbarui));
         tabel.getColumnModel().addColumnModelListener(new TableColumnModelListener() {
@@ -98,19 +111,51 @@ final class BPJSRujukanFaskesRalan {
             scroller.getVerticalScrollBar().setValue(posisi);
         }
         daftar.repaint();
-        pilihan.setText("Belum ada faskes dipilih");
+        pilihan.setText("");
+        panelPilihan.setVisible(false);
+        kosong.setText(tabel.getModel().getRowCount() > 0
+                ? "Tidak ada faskes yang cocok dengan pencarian."
+                : "Klik Cari Faskes untuk memuat kandidat dari BPJS.");
+        kosong.setVisible(baris.isEmpty());
+        hasil.setVisible(!baris.isEmpty());
         for (int i = 0; i < tabel.getModel().getRowCount(); i++) {
             if (dipilih(i)) {
-                pilihan.setText("Faskes dipilih   " + teks(i, 3));
+                pilihan.setText(teks(i, 3));
+                panelPilihan.setVisible(true);
                 break;
             }
         }
     }
 
+    JPanel panel(JComponent search, JComponent aturKolom, JLabel jumlah,
+            JButton cari, JScrollPane table) {
+        JToggleButton card = new JToggleButton("Kartu", true);
+        JToggleButton rows = new JToggleButton("Tabel");
+        gayaTombol(card, Ikon.DAFTAR, false, true, 31);
+        gayaTombol(rows, Ikon.TABEL, false, true, 31);
+        if (aturKolom instanceof javax.swing.AbstractButton) {
+            javax.swing.AbstractButton b = (javax.swing.AbstractButton) aturKolom;
+            gayaTombol(b, Ikon.FILTER, false, false, 40);
+            b.setText("");
+            b.getAccessibleContext().setAccessibleName("Atur kolom faskes");
+        }
+        JPanel tools = bening(new BorderLayout(8, 0));
+        tools.add(search, BorderLayout.CENTER);
+        tools.add(alur(FlowLayout.RIGHT, 6, segmen(card, rows), aturKolom), BorderLayout.EAST);
+        CardLayout mode = (CardLayout) hasil.getLayout();
+        hasil.add(scroller, "kartu");
+        hasil.add(table, "tabel");
+        card.addActionListener(e -> mode.show(hasil, "kartu"));
+        rows.addActionListener(e -> mode.show(hasil, "tabel"));
+        kosong.setBorder(BorderFactory.createEmptyBorder(12, 10, 12, 10));
+        kosong.setHorizontalAlignment(JLabel.CENTER);
+        gayaTombol(cari, Ikon.CARI, true, false, 38);
+        return kartu("Faskes Tujuan", "Pilih satu fasilitas kesehatan tujuan.", Ikon.RS,
+                alur(FlowLayout.RIGHT, 8, jumlah, cari), susun(10, ringkasan(), tools, kosong, hasil));
+    }
+
     JPanel ringkasan() {
-        JPanel panel = new JPanel(new BorderLayout(8, 0));
-        pilihan.setForeground(new Color(5, 119, 91));
-        javax.swing.JButton lepas = new javax.swing.JButton("Lepas pilihan");
+        JButton lepas = tombol("Lepas pilihan", Ikon.TUTUP, false, false, 32);
         lepas.addActionListener(e -> {
             if (!dapatMemilih.getAsBoolean()) return;
             tabel.clearSelection();
@@ -118,10 +163,11 @@ final class BPJSRujukanFaskesRalan {
                 if (dipilih(row)) tabel.getModel().setValueAt(Boolean.FALSE, row, 0);
             }
         });
-        panel.setOpaque(false);
-        panel.add(pilihan, BorderLayout.CENTER);
-        panel.add(lepas, BorderLayout.EAST);
-        return panel;
+        JPanel content = bening(new BorderLayout(8, 0));
+        content.add(alur(FlowLayout.LEFT, 8, badge("Faskes dipilih", PALE, DEEP), pilihan), BorderLayout.CENTER);
+        content.add(lepas, BorderLayout.EAST);
+        panelPilihan.add(content, BorderLayout.CENTER);
+        return panelPilihan;
     }
 
     private void pilih(int index) {
@@ -141,53 +187,30 @@ final class BPJSRujukanFaskesRalan {
         if (row == null || row >= tabel.getModel().getRowCount()) return luar;
 
         boolean terpilih = dipilih(row);
-        JPanel kartu = new JPanel(new BorderLayout());
-        kartu.setBackground(terpilih ? SELECTED : Color.WHITE);
-        kartu.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(terpilih || (fokus && keyboard) ? new Color(52, 152, 125) : BORDER),
-                BorderFactory.createEmptyBorder(5, 11, 5, 11)));
-        JPanel utama = new JPanel(new BorderLayout(8, 0));
-        utama.setOpaque(false);
-        JLabel nama = new JLabel();
-        nama.putClientProperty("html.disable", Boolean.TRUE);
-        nama.setText(teks(row, 3));
-        nama.setFont(new Font("Segoe UI", Font.BOLD, 13));
-        nama.setForeground(TEXT);
+        JPanel kartu = kotak(terpilih ? SELECTED : Color.WHITE,
+                terpilih || (fokus && keyboard) ? SELECTED_LINE : LINE, 12, 0);
+        kartu.setBorder(BorderFactory.createEmptyBorder(8, 13, 8, 13));
+        JPanel utama = bening(new BorderLayout(8, 0));
+        JLabel nama = label(teks(row, 3), 14, true, INK);
         utama.add(nama, BorderLayout.CENTER);
-        JPanel aksi = new JPanel(new FlowLayout(FlowLayout.RIGHT, 5, 0));
-        aksi.setOpaque(false);
-        if (kolom.contains(7)) tambahBadge(aksi, teks(row, 7), SELECTED, new Color(5, 105, 80));
-        tambahBadge(aksi, terpilih ? "Dipilih" : "Pilih faskes", new Color(241, 245, 249), TEXT);
+        JPanel aksi = alur(FlowLayout.RIGHT, 7);
+        if (kolom.contains(7)) tambahBadge(aksi, teks(row, 7), GREEN_PALE, GREEN);
+        tambahBadge(aksi, terpilih ? "Dipilih" : "Pilih faskes", terpilih ? PALE : FIELD, DEEP);
         utama.add(aksi, BorderLayout.EAST);
+        JPanel metadata = alur(FlowLayout.LEFT, 5);
         String alamatFaskes = alamat.apply(row);
-        JLabel lokasi = new JLabel();
-        lokasi.putClientProperty("html.disable", Boolean.TRUE);
-        lokasi.setText(alamatFaskes.isEmpty() ? teks(row, 6) : alamatFaskes);
-        lokasi.setToolTipText(lokasi.getText());
-        lokasi.setForeground(MUTED);
-        lokasi.setFont(new Font("Segoe UI", Font.PLAIN, 11));
-        JPanel judul = new JPanel(new BorderLayout(0, 3));
-        judul.setOpaque(false);
-        judul.add(utama, BorderLayout.NORTH);
-        judul.add(lokasi, BorderLayout.CENTER);
-        kartu.add(judul, BorderLayout.NORTH);
-
-        JPanel detail = new JPanel(new FlowLayout(FlowLayout.LEFT, 7, 4));
-        detail.setOpaque(false);
-        if (kolom.contains(6)) tambahBadge(detail, teks(row, 6), new Color(241, 245, 249), MUTED);
-        if (kolom.contains(4)) tambahBadge(detail, berlabel("Kelas ", teks(row, 4)), new Color(245, 239, 254), new Color(99, 54, 161));
-        if (kolom.contains(5)) tambahBadge(detail, teks(row, 5), new Color(235, 231, 255), new Color(69, 52, 172));
-        if (!teks(row, 1).isEmpty()) tambahBadge(detail, "SATUSEHAT", new Color(225, 242, 250), new Color(7, 100, 132));
-        if (kolom.contains(2)) tambahBadge(detail, berlabel("BPJS ", teks(row, 2)), new Color(254, 240, 221), new Color(143, 81, 18));
-        if (kolom.contains(8)) tambahBadge(detail, berlabel("Kapasitas ", teks(row, 8)), SELECTED, new Color(5, 105, 80));
-        if (kolom.contains(9)) tambahBadge(detail, berlabel("Beban ", persen(teks(row, 9))), new Color(255, 238, 234), new Color(168, 57, 43));
-        kartu.add(detail, BorderLayout.CENTER);
-        if (kolom.contains(10)) {
-            JLabel jadwal = new JLabel(berlabel("Jadwal  ", teks(row, 10)));
-            jadwal.setFont(new Font("Segoe UI", Font.PLAIN, 11));
-            jadwal.setForeground(MUTED);
-            kartu.add(jadwal, BorderLayout.SOUTH);
-        }
+        JLabel lokasi = label(alamatFaskes.isEmpty() ? teks(row, 6) : alamatFaskes, 12, false, MUTED);
+        lokasi.setIcon(ikon(Ikon.RS, MUTED, 13));
+        lokasi.setIconTextGap(5);
+        if (kolom.contains(4)) tambahBadge(metadata, berlabel("Kelas ", teks(row, 4)), FIELD, MUTED);
+        if (kolom.contains(5)) tambahBadge(metadata, teks(row, 5), VIOLET_PALE, VIOLET);
+        if (!teks(row, 1).isEmpty()) tambahBadge(metadata, "SATUSEHAT ✓", PALE, DEEP);
+        if (kolom.contains(2)) tambahBadge(metadata, berlabel("BPJS ", teks(row, 2)), FIELD, MUTED);
+        if (kolom.contains(8)) tambahBadge(metadata, berlabel("Kapasitas ", teks(row, 8)), GREEN_PALE, GREEN);
+        if (kolom.contains(9)) tambahBadge(metadata, berlabel("Beban ", persen(teks(row, 9))), GOLD_PALE, GOLD);
+        JLabel jadwal = label(kolom.contains(10) ? berlabel("Jadwal  ", teks(row, 10)) : "", 12, false, MUTED);
+        if (!jadwal.getText().isEmpty()) jadwal.setIcon(ikon(Ikon.DOKUMEN, BLUE, 13));
+        kartu.add(susun(3, utama, lokasi, metadata, jadwal), BorderLayout.CENTER);
         luar.add(kartu, BorderLayout.CENTER);
         return luar;
     }
@@ -207,15 +230,6 @@ final class BPJSRujukanFaskesRalan {
     }
 
     private static void tambahBadge(JPanel panel, String text, Color background, Color foreground) {
-        if (text.isEmpty()) return;
-        JLabel badge = new JLabel();
-        badge.putClientProperty("html.disable", Boolean.TRUE);
-        badge.setText(text);
-        badge.setOpaque(true);
-        badge.setBackground(background);
-        badge.setForeground(foreground);
-        badge.setFont(new Font("Segoe UI", Font.BOLD, 11));
-        badge.setBorder(BorderFactory.createEmptyBorder(3, 7, 3, 7));
-        panel.add(badge);
+        if (!text.isEmpty()) panel.add(badge(text, background, foreground));
     }
 }

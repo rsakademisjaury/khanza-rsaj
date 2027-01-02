@@ -1,195 +1,212 @@
 package bridging;
 
-import java.awt.BorderLayout;
-import java.awt.Color;
-import java.awt.Component;
-import java.awt.Dimension;
-import java.awt.FlowLayout;
-import java.awt.Font;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.GridLayout;
-import java.awt.BasicStroke;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
-import java.awt.geom.Path2D;
-import java.awt.Insets;
-import java.awt.Rectangle;
+import static bridging.BPJSRujukanTampilanRalan.*;
+import java.awt.*;
 import java.util.function.IntConsumer;
-import javax.swing.BorderFactory;
-import javax.swing.ButtonGroup;
-import javax.swing.JButton;
-import javax.swing.Icon;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
-import javax.swing.JToggleButton;
-import javax.swing.SwingUtilities;
+import javax.swing.*;
 
-/** Displays the same bound inputs in either stage or scroll mode. */
 final class BPJSRujukanTahapRalan {
     static final int PASIEN = 0;
     static final int KLINIS = 1;
     static final int RUJUKAN = 2;
     static final int REVIEW = 3;
-    private static final String[] NAMA_TAHAP = {"Pasien", "Data Klinis", "Rujukan", "Review"};
-    private static final Color HIJAU = new Color(5, 119, 91);
-    private static final Color ABU = new Color(71, 85, 105);
-
-    final JPanel pembuka = new JPanel(new BorderLayout(12, 16));
-    final JButton kembali = new JButton("Kembali");
-    final JButton lanjut = new JButton();
-    private final JPanel[] isi;
-    private final JToggleButton[] langkah = new JToggleButton[NAMA_TAHAP.length];
+    private static final String[] NAMA = {"Pasien", "Data Klinis", "Rujukan", "Review"};
+    private static final Ikon[] IKON = {Ikon.PASIEN, Ikon.KLINIS, Ikon.RUJUKAN, Ikon.REVIEW};
+    final JButton kembali = tombol("Kembali", Ikon.KIRI, false, false, 38);
+    final JButton lanjut = tombol("", Ikon.KANAN, true, false, 38);
+    final JToggleButton tabs = new JToggleButton("Tabs", true);
+    final JToggleButton gulir = new JToggleButton("Scroll");
+    final JScrollPane viewport;
+    private final JToggleButton[] langkah = new JToggleButton[NAMA.length];
+    private final JComponent[] tahap;
+    private final JPanel alur;
     private final IntConsumer onChange;
-    private final IntConsumer scrollTo;
     private int aktif;
     private boolean scroll;
 
-    BPJSRujukanTahapRalan(JPanel[] isi, IntConsumer onChange, IntConsumer scrollTo) {
-        this.isi = isi;
+    BPJSRujukanTahapRalan(JComponent[] tahap, IntConsumer onChange) {
+        this.tahap = tahap;
         this.onChange = onChange;
-        this.scrollTo = scrollTo;
-        pembuka.setOpaque(false);
-        pembuka.add(header(), BorderLayout.NORTH);
-        pembuka.add(stepper(), BorderLayout.CENTER);
+        gayaTombol(tabs, Ikon.TABS, false, true, 31);
+        gayaTombol(gulir, Ikon.DOKUMEN, false, true, 31);
+        tabs.addActionListener(e -> { scroll = false; tampil(aktif, true); });
+        gulir.addActionListener(e -> { scroll = true; tampil(aktif, true); });
+        lanjut.setHorizontalTextPosition(SwingConstants.LEFT);
         kembali.addActionListener(e -> tampil(aktif - 1, true));
         lanjut.addActionListener(e -> tampil(aktif + 1, true));
+        alur = bening(new GridBagLayout());
+        GridBagConstraints p = new GridBagConstraints();
+        p.gridx = 0;
+        p.weightx = 1;
+        p.fill = GridBagConstraints.HORIZONTAL;
+        p.insets = new Insets(0, 0, 24, 0);
+        alur.add(kepala(), p);
+        p.gridy = 1;
+        alur.add(stepper(), p);
+        for (int i = 0; i < tahap.length; i++) {
+            p.gridy++;
+            alur.add(tahap[i], p);
+        }
+
+        Shell content = new Shell(alur, 25, 0);
+        content.setBackground(PAGE);
+        content.setOpaque(true);
+        viewport = new JScrollPane(content, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+                JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        viewport.setBorder(null);
+        viewport.getViewport().setBackground(PAGE);
+        scrollRalan(viewport);
         tampil(PASIEN, false);
+    }
+
+    JPanel bilahAtas() {
+        JLabel mark = label("SIMRS RSAJJP", 13, true, INK);
+        mark.setIcon(lencanaIkon(Ikon.RS, 30, PALE, BLUE));
+        mark.setIconTextGap(9);
+        JPanel brand = bening(new BorderLayout());
+        brand.add(mark, BorderLayout.WEST);
+        brand.add(alur(FlowLayout.RIGHT, 0, badge("BPJS VClaim  ·  SATUSEHAT", FIELD, MUTED)), BorderLayout.EAST);
+        JPanel bar = new JPanel(new BorderLayout());
+        bar.setBackground(Color.WHITE);
+        bar.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, LINE));
+        bar.add(new Shell(brand, 12, 12), BorderLayout.CENTER);
+        return bar;
+    }
+
+    JPanel kaki(JComponent monitoring, JPanel kiri, JPanel kanan) {
+        JPanel baris = bening(new BorderLayout(12, 0));
+        baris.add(kiri, BorderLayout.WEST);
+        baris.add(kanan, BorderLayout.EAST);
+        JPanel base = bening(new BorderLayout(0, 3));
+        base.add(monitoring, BorderLayout.NORTH);
+        base.add(baris, BorderLayout.CENTER);
+        JPanel bar = new JPanel(new BorderLayout());
+        bar.setBackground(Color.WHITE);
+        bar.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, LINE));
+        bar.add(new Shell(base, 7, 9), BorderLayout.CENTER);
+        return bar;
     }
 
     int aktif() { return aktif; }
 
-    void tampil(int index, boolean gulir) {
+    void tampil(int index, boolean pindah) {
         if (index < PASIEN || index > REVIEW) return;
         aktif = index;
         for (int i = PASIEN; i <= REVIEW; i++) {
-            isi[i].setVisible(scroll || i == aktif);
+            tahap[i].setVisible(scroll || i == aktif);
             langkah[i].setSelected(i == aktif);
-            langkah[i].setForeground(i <= aktif ? HIJAU : ABU);
+            langkah[i].setForeground(i <= aktif ? DEEP : MUTED);
+            langkah[i].setIcon(lencanaIkon(i < aktif ? Ikon.CEK : IKON[i], 39,
+                    i == aktif ? BLUE : i < aktif ? PALE : FIELD, i == aktif ? Color.WHITE : BLUE));
         }
-        kembali.setEnabled(aktif > PASIEN);
+        kembali.setVisible(aktif > PASIEN);
         lanjut.setVisible(aktif < REVIEW);
-        if (aktif < REVIEW) lanjut.setText("Lanjut ke " + NAMA_TAHAP[aktif + 1]);
+        if (aktif < REVIEW) lanjut.setText("Lanjut ke " + NAMA[aktif + 1]);
+        alur.revalidate();
+        alur.repaint();
         onChange.accept(aktif);
-        if (gulir) scrollTo.accept(scroll ? aktif : -1);
+        if (pindah) SwingUtilities.invokeLater(() -> {
+            if (!scroll) viewport.getVerticalScrollBar().setValue(0);
+            else sorot(tahap[aktif]);
+        });
     }
 
-    static JPanel stack(Component... cards) {
-        JPanel panel = new JPanel(new GridBagLayout());
-        panel.setOpaque(false);
-        GridBagConstraints posisi = new GridBagConstraints();
-        posisi.gridx = 0;
-        posisi.weightx = 1;
-        posisi.fill = GridBagConstraints.HORIZONTAL;
-        for (int i = 0; i < cards.length; i++) {
-            posisi.gridy = i;
-            posisi.insets = new Insets(0, 0, i == cards.length - 1 ? 0 : 10, 0);
-            panel.add(cards[i], posisi);
-        }
-        return panel;
+    void sorot(JComponent bagian) {
+        bagian.scrollRectToVisible(new Rectangle(0, 0, Math.max(1, bagian.getWidth()), 1));
     }
 
-    private JPanel header() {
-        JLabel judul = new JLabel("Buat Rujukan Rawat Jalan");
-        judul.setFont(new Font("Segoe UI", Font.BOLD, 24));
-        judul.setForeground(new Color(15, 23, 42));
-        JLabel subjudul = new JLabel("Integrasi BPJS VClaim dan SATUSEHAT");
-        subjudul.setForeground(ABU);
-        JPanel heading = stack(judul, subjudul);
-        JPanel mode = new JPanel(new FlowLayout(FlowLayout.RIGHT, 5, 4));
-        mode.setOpaque(false);
-        ButtonGroup group = new ButtonGroup();
-        JToggleButton tab = new JToggleButton("Tabs", true);
-        JToggleButton gulir = new JToggleButton("Scroll");
-        group.add(tab);
-        group.add(gulir);
-        tab.addActionListener(e -> { scroll = false; tampil(aktif, true); });
-        gulir.addActionListener(e -> { scroll = true; tampil(aktif, true); });
-        mode.add(tab);
-        mode.add(gulir);
-        JPanel header = new JPanel(new BorderLayout());
-        header.setOpaque(false);
-        header.add(heading, BorderLayout.CENTER);
-        header.add(mode, BorderLayout.EAST);
-        return header;
+    private JPanel kepala() {
+        JLabel title = label("Buat Rujukan Rawat Jalan", 34, true, INK);
+        JLabel sub = label("Integrasi BPJS VClaim dan SATUSEHAT", 13, false, MUTED);
+        JPanel heading = bening(new BorderLayout(12, 0));
+        heading.add(susun(5, title, sub), BorderLayout.CENTER);
+        JPanel mode = bening(new BorderLayout());
+        mode.add(segmen(tabs, gulir), BorderLayout.SOUTH);
+        heading.add(mode, BorderLayout.EAST);
+        return heading;
     }
 
     private JPanel stepper() {
-        JPanel baris = new JPanel(new GridLayout(1, 4, 12, 0));
-        baris.setBackground(Color.WHITE);
-        baris.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(226, 232, 240)),
-                BorderFactory.createEmptyBorder(13, 14, 13, 14)));
-        ButtonGroup group = new ButtonGroup();
-        for (int i = PASIEN; i <= REVIEW; i++) {
-            final int index = i;
-            JToggleButton step = new JToggleButton(NAMA_TAHAP[i]);
-            step.setFont(new Font("Segoe UI", Font.BOLD, 13));
-            step.setIcon(new IkonTahap(i));
-            step.setIconTextGap(7);
-            step.setFocusPainted(true);
-            step.setPreferredSize(new Dimension(90, 42));
-            step.addActionListener(e -> tampil(index, true));
-            langkah[i] = step;
-            group.add(step);
-            baris.add(step);
-        }
-        return baris;
-    }
-
-    void gulirKe(int index, JPanel[] panel) {
-        SwingUtilities.invokeLater(() -> {
-            if (index < 0) {
-                pembuka.scrollRectToVisible(new Rectangle(0, 0, 1, 1));
-            } else {
-                panel[index].scrollRectToVisible(new Rectangle(0, 0, 1, 1));
-            }
-        });
-    }
-    private static final class IkonTahap implements Icon {
-        private final int tahap;
-
-        IkonTahap(int tahap) { this.tahap = tahap; }
-
-        @Override public int getIconWidth() { return 24; }
-        @Override public int getIconHeight() { return 24; }
-
-        @Override public void paintIcon(Component c, Graphics g, int x, int y) {
-            Graphics2D garis = (Graphics2D) g.create();
-            try {
-                garis.translate(x, y);
-                garis.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                boolean dipilih = ((JToggleButton) c).isSelected();
-                garis.setColor(dipilih ? new Color(212, 247, 235) : new Color(241, 245, 249));
-                garis.fillRoundRect(0, 0, 24, 24, 9, 9);
-                garis.setColor(dipilih ? HIJAU : ABU);
-                garis.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                Path2D jalur = new Path2D.Double();
-                switch (tahap) {
-                    case PASIEN:
-                        garis.drawOval(10, 5, 5, 5);
-                        garis.drawArc(7, 12, 11, 8, 0, 180);
-                        break;
-                    case KLINIS:
-                        jalur.moveTo(12, 6); jalur.lineTo(12, 18);
-                        jalur.moveTo(6, 12); jalur.lineTo(18, 12);
-                        break;
-                    case RUJUKAN:
-                        jalur.moveTo(6, 7); jalur.lineTo(15, 7); jalur.lineTo(19, 12);
-                        jalur.lineTo(19, 16); jalur.lineTo(6, 16); jalur.closePath();
-                        garis.drawOval(7, 14, 4, 4);
-                        garis.drawOval(14, 14, 4, 4);
-                        break;
-                    default:
-                        jalur.moveTo(7, 12); jalur.lineTo(11, 16); jalur.lineTo(18, 8);
-                        break;
+        JPanel track = kotak(Color.WHITE, LINE, 17, 0);
+        JPanel steps = new JPanel(new GridBagLayout()) {
+            @Override protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D pen = halus(g);
+                try {
+                    for (int i = 0; i < langkah.length - 1; i++) {
+                        JToggleButton kiri = langkah[i];
+                        JToggleButton kanan = langkah[i + 1];
+                        int x0 = kiri.getX() + kiri.getWidth()/2 + 55;
+                        int x1 = kanan.getX() + kanan.getWidth()/2 - 55;
+                        int y = kiri.getY() + 25;
+                        if (x0 < x1) {
+                            pen.setColor(i < aktif ? Color.decode("#adcce5") : LINE);
+                            pen.drawLine(x0, y, x1, y);
+                        }
+                    }
+                } finally {
+                    pen.dispose();
                 }
-                garis.draw(jalur);
-            } finally {
-                garis.dispose();
             }
+        };
+        steps.setOpaque(false);
+        GridBagConstraints c = new GridBagConstraints();
+        c.gridy = 0;
+        c.weightx = 1;
+        ButtonGroup group = new ButtonGroup();
+        for (int i = 0; i < NAMA.length; i++) {
+            int index = i;
+            JToggleButton e = new JToggleButton(NAMA[i]);
+            gayaTombol(e, null, false, true, 66);
+            e.putClientProperty("ralan.step", Boolean.TRUE);
+            e.setVerticalTextPosition(SwingConstants.BOTTOM);
+            e.setHorizontalTextPosition(SwingConstants.CENTER);
+            e.setIconTextGap(5);
+            e.setPreferredSize(new Dimension(91, 66));
+            e.addActionListener(ev -> tampil(index, true));
+            langkah[i] = e;
+            group.add(e);
+            steps.add(e, c);
         }
+        JPanel center = new Shell(steps, 13, 13, 790);
+        track.add(center, BorderLayout.CENTER);
+        return track;
     }
 
+    private static final class Shell extends JPanel implements Scrollable {
+        private final JComponent content;
+        private final int top;
+        private final int bottom;
+        private final int maxWidth;
+
+        Shell(JComponent content, int top, int bottom) { this(content, top, bottom, 1160); }
+
+        Shell(JComponent content, int top, int bottom, int maxWidth) {
+            super(null);
+            this.content = content;
+            this.top = top;
+            this.bottom = bottom;
+            this.maxWidth = maxWidth;
+            setOpaque(false);
+            add(content);
+        }
+
+        @Override public Dimension getPreferredSize() {
+            Dimension requested = content.getPreferredSize();
+            return new Dimension(Math.min(maxWidth + 40, requested.width + 40), top + requested.height + bottom);
+        }
+
+        @Override public void doLayout() {
+            int width = Math.max(0, Math.min(maxWidth, getWidth() - (getWidth() < 760 ? 28 : 70)));
+            content.setBounds((getWidth() - width)/2, top, width, Math.max(0, getHeight() - top - bottom));
+        }
+
+        @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
+        @Override public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction) { return 18; }
+        @Override public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction) {
+            return Math.max(18, visible.height - 40);
+        }
+        @Override public boolean getScrollableTracksViewportWidth() { return true; }
+        @Override public boolean getScrollableTracksViewportHeight() { return false; }
+    }
 }
