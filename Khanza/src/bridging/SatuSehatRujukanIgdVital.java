@@ -22,10 +22,15 @@ import javax.swing.event.DocumentListener;
 /** Isian rujukan IGD. Perubahan disimpan pada draf, terpisah dari pemeriksaan sumber. */
 final class SatuSehatRujukanIgdVital extends JPanel {
     private static final String[] NILAI = {"kesadaran","eye","verbal","motor","sistolik","diastolik","nadi","suhu","napas","nyeri","alergi_detail"};
-    private static final Color TINTA = new Color(26, 55, 85), GARIS = new Color(212, 225, 241);
+    private static final Color TINTA = new Color(78, 97, 115), GARIS = SatuSehatRujukanIGDRanapPanel.FIELD_LINE;
     private final Map<String, JTextField> input = new LinkedHashMap<>();
     private final JComboBox<String> alergi = new JComboBox<>(new String[]{"Tidak Ada", "Ada"});
-    private final JLabel total = new JLabel("—", JLabel.CENTER);
+    private final JLabel total = new JLabel("—", JLabel.CENTER) {
+        @Override protected void paintComponent(java.awt.Graphics graphics) {
+            catLatar(graphics, getWidth(), getHeight(), new Color(232, 241, 251), GARIS);
+            super.paintComponent(graphics);
+        }
+    };
     private final Runnable perubahan;
     private JPanel detailAlergi;
     private String gcsTercatat = "";
@@ -40,10 +45,9 @@ final class SatuSehatRujukanIgdVital extends JPanel {
         baris.add(kolom("GCS Eye (1–4)", "eye"));
         baris.add(kolom("GCS Verbal (1–5)", "verbal"));
         baris.add(kolom("GCS Motor (1–6)", "motor"));
-        total.setOpaque(true);
-        total.setBackground(new Color(233, 243, 255));
-        total.setBorder(BorderFactory.createLineBorder(GARIS, 1, true));
-        total.setFont(new Font("Segoe UI", Font.BOLD, 15));
+        total.setOpaque(false);
+        total.setForeground(new Color(23, 91, 153));
+        total.setFont(new Font(SatuSehatRujukanIGDRanapPanel.UI_FONT, Font.BOLD, 15));
         total.setName("vital_igd_total");
         baris.add(bingkai("GCS Total", total));
         add(baris);
@@ -59,7 +63,8 @@ final class SatuSehatRujukanIgdVital extends JPanel {
         baris.add(kolom("Pernapasan (x/menit)", "napas"));
         baris.add(kolom("Skala nyeri (0–10)", "nyeri"));
         alergi.setName("vital_igd_alergi");
-        alergi.setBackground(Color.WHITE);
+        alergi.setBackground(SatuSehatRujukanIGDRanapPanel.FIELD);
+        alergi.setFont(new Font(SatuSehatRujukanIGDRanapPanel.UI_FONT, Font.PLAIN, 14));
         alergi.setSelectedIndex(-1);
         BPJSRujukanInput.dropdown(alergi, 16, GARIS, SatuSehatRujukanIgdLayout.BIRU, new Color(247,249,251));
         baris.add(bingkai("Alergi", alergi));
@@ -72,24 +77,17 @@ final class SatuSehatRujukanIgdVital extends JPanel {
     }
 
     private JPanel kolom(String caption, String key) {
-        JTextField field = new JTextField();
+        JTextField field = new JTextField() {
+            @Override protected void paintComponent(java.awt.Graphics graphics) {
+                catLatar(graphics, getWidth(), getHeight(), SatuSehatRujukanIGDRanapPanel.FIELD,
+                        hasFocus() ? SatuSehatRujukanIgdLayout.BIRU : GARIS);
+                super.paintComponent(graphics);
+            }
+        };
         field.setName("vital_igd_"+key);
+        field.setFont(new Font(SatuSehatRujukanIGDRanapPanel.UI_FONT, Font.PLAIN, 14));
         field.setOpaque(false);
-        field.setBorder(new javax.swing.border.AbstractBorder() {
-            @Override public void paintBorder(java.awt.Component component, java.awt.Graphics graphics,
-                    int x, int y, int width, int height) {
-                java.awt.Graphics2D rounded = (java.awt.Graphics2D) graphics.create();
-                rounded.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
-                rounded.setColor(component.hasFocus() ? SatuSehatRujukanIgdLayout.BIRU : GARIS);
-                rounded.drawRoundRect(x, y, width - 1, height - 1, 16, 16);
-                rounded.dispose();
-            }
-
-            @Override public java.awt.Insets getBorderInsets(java.awt.Component c, java.awt.Insets insets) {
-                insets.set(5, 10, 5, 10);
-                return insets;
-            }
-        });
+        field.setBorder(BorderFactory.createEmptyBorder(5,10,5,10));
         field.addFocusListener(new java.awt.event.FocusAdapter() {
             @Override public void focusGained(java.awt.event.FocusEvent e) { field.repaint(); }
             @Override public void focusLost(java.awt.event.FocusEvent e) { field.repaint(); }
@@ -101,6 +99,16 @@ final class SatuSehatRujukanIgdVital extends JPanel {
             @Override public void changedUpdate(DocumentEvent e) { ubah(); }
         });
         return bingkai(caption, field);
+    }
+
+    private static void catLatar(java.awt.Graphics graphics, int w, int h, Color latar, Color garis) {
+        java.awt.Graphics2D g = (java.awt.Graphics2D)graphics.create();
+        g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setColor(latar);
+        g.fillRoundRect(0,0,w-1,h-1,20,20);
+        g.setColor(garis);
+        g.drawRoundRect(0,0,w-1,h-1,20,20);
+        g.dispose();
     }
 
     private static JPanel baris(int n) {
@@ -117,12 +125,13 @@ final class SatuSehatRujukanIgdVital extends JPanel {
         item.setLayout(new BoxLayout(item,BoxLayout.Y_AXIS));
         JLabel judul = new JLabel(caption);
         judul.setForeground(TINTA);
+        judul.setFont(new Font(SatuSehatRujukanIGDRanapPanel.UI_FONT, Font.PLAIN, 13));
         judul.setLabelFor(field);
         judul.setAlignmentX(Component.LEFT_ALIGNMENT);
         field.setAlignmentX(Component.LEFT_ALIGNMENT);
-        field.setMinimumSize(new Dimension(0,36));
-        field.setPreferredSize(new Dimension(75,36));
-        field.setMaximumSize(new Dimension(Integer.MAX_VALUE,36));
+        field.setMinimumSize(new Dimension(0,SatuSehatRujukanIGDRanapPanel.TINGGI_INPUT));
+        field.setPreferredSize(new Dimension(75,SatuSehatRujukanIGDRanapPanel.TINGGI_INPUT));
+        field.setMaximumSize(new Dimension(Integer.MAX_VALUE,SatuSehatRujukanIGDRanapPanel.TINGGI_INPUT));
         item.add(judul);
         item.add(Box.createVerticalStrut(5));
         item.add(field);

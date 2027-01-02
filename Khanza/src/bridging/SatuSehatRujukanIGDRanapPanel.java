@@ -39,14 +39,24 @@ import net.sf.jasperreports.engine.JasperCompileManager;
  *  Pengiriman workflow melalui SatuSehatRujukanIGDRanapApi. */
 public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private static final long serialVersionUID = 1L;
-    private static final Color INK = new Color(25,49,69), MUTED = new Color(91,113,131);
-    private static final Color BLUE = new Color(10,112,182), BG = new Color(244,247,251);
-    private static final Color LINE = new Color(219,229,238), LIGHT = new Color(233,244,252);
+    private static final Color INK = new Color(26,43,59), MUTED = new Color(78,97,115);
+    private static final Color BLUE = new Color(23,91,153), BG = new Color(242,246,250);
+    private static final Color LINE = new Color(224,232,241), LIGHT = new Color(234,242,251);
     private static final Color GREEN = new Color(26,111,79), AMBER = new Color(142,86,16);
-    private static final Color INPUT_DISABLED = new Color(247,249,251);
-    private static final int INPUT_ARC = 16;
-    private static final Font BODY = new Font("Segoe UI",Font.PLAIN,13), SMALL = new Font("Segoe UI",Font.PLAIN,12);
-    private static final Font STRONG = new Font("Segoe UI Semibold",Font.BOLD,14);
+    private static final Color INPUT_DISABLED = new Color(241,245,249);
+    private static final int INPUT_ARC = 20;
+    static final int TINGGI_INPUT = 42;
+    static final Color FIELD = new Color(248,250,252), FIELD_LINE = new Color(216,226,235);
+    static final String UI_FONT = keluargaFontRujukan();
+
+    private static String keluargaFontRujukan() {
+        for (String nama : new String[]{"Inter", "Segoe UI"}) {
+            if (nama.equalsIgnoreCase(new Font(nama, Font.PLAIN, 13).getFamily(Locale.ROOT))) return nama;
+        }
+        return Font.SANS_SERIF;
+    }
+    private static final Font BODY = new Font(UI_FONT,Font.PLAIN,14), SMALL = new Font(UI_FONT,Font.PLAIN,13);
+    private static final Font STRONG = new Font(UI_FONT,Font.BOLD,15);
     private static final String DEFAULT_PROVINCE_CODE = "73";
     private static final String DEFAULT_PROVINCE_DISPLAY = "Sulawesi Selatan";
     private static final String DEFAULT_CITY_CODE = "7371";
@@ -69,7 +79,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private final JLabel name = label("Pilih kunjungan pasien",STRONG,INK);
     private final JLabel rm = label("No. RM  -",BODY,MUTED), rawat = label("No. Rawat  -",BODY,MUTED);
     private final JLabel sep = label("No. SEP  -",SMALL,MUTED);
-    private final JLabel title = label("Rujukan Keluar",new Font("Segoe UI Semibold",Font.BOLD,26),INK);
+    private final JLabel title = label("Rujukan Keluar",new Font(UI_FONT,Font.BOLD,32),INK);
     private final JLabel badge = pill("IGD",LIGHT,BLUE);
     private final JButton saveStatus = tombolStatusDraf();
     private final Timer simpanDrafJeda = new Timer(1100, e -> simpanDrafOtomatis());
@@ -293,7 +303,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         this.apiClient = preview ? null : new SatuSehatRujukanIGDRanapApi();
         setLayout(new BorderLayout()); setBackground(BG); setFont(BODY);
         JPanel main = new JPanel(new BorderLayout(0,12)); main.setBackground(BG);
-        main.setBorder(BorderFactory.createEmptyBorder(16,22,14,22));
+        main.setBorder(BorderFactory.createEmptyBorder(20,28,16,28));
         JPanel overview = new JPanel(new BorderLayout(0,10)); overview.setOpaque(false);
         buildNotice(); overview.add(toastPanel,BorderLayout.SOUTH);
         main.add(overview,BorderLayout.NORTH);
@@ -351,7 +361,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         JPanel heading = new JPanel(new GridLayout(2, 1, 0, 2));
         heading.setOpaque(false);
         heading.setName("judul_rujukan");
-        heading.setPreferredSize(new Dimension(335, 61));
+        heading.setPreferredSize(new Dimension(390, 64));
         title.setName("judul_halaman");
         heading.add(title);
         JLabel subjudul = label("Data pasien, klinis, dan tujuan rujukan", BODY, MUTED);
@@ -426,7 +436,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private JPanel kartuIgd(String ikon,String judul,JComponent isi) {
         JPanel kartu=card(null,null);
         kartu.add(SatuSehatRujukanIgdLayout.judul(ikon,judul));
-        kartu.add(Box.createVerticalStrut(10));
+        kartu.add(Box.createVerticalStrut(15));
         isi.setAlignmentX(Component.LEFT_ALIGNMENT);
         kartu.add(isi);
         return kartu;
@@ -445,7 +455,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         pencarianPasienIgd.getAccessibleContext().setAccessibleName("Nomor RM atau NIK");
         InputFrame frame = new InputFrame(pencarianPasienIgd);
         frame.add(pencarianPasienIgd, BorderLayout.CENTER);
-        frame.setPreferredSize(new Dimension(240, 38));
+        frame.setPreferredSize(new Dimension(240, TINGGI_INPUT));
         JPanel baris = new JPanel(new BorderLayout(10, 0));
         baris.setOpaque(false);
         baris.add(frame, BorderLayout.CENTER);
@@ -455,7 +465,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     }
 
     private JPanel gridIgd(int kolom) {
-        JPanel isi = new JPanel(new GridLayout(0, kolom, 14, 12));
+        JPanel isi = new JPanel(new GridLayout(0, kolom, 16, 14));
         isi.setOpaque(false);
         isi.setAlignmentX(Component.LEFT_ALIGNMENT);
         return isi;
@@ -488,15 +498,17 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
                 "lahir", "Tanggal lahir", "tempat", "Tempat lahir", "hp", "No. kontak"));
         isi.add(Box.createVerticalStrut(12));
         isi.add(label("Alamat",SMALL,MUTED));
-        alamatPasienIgd.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(LINE),
-                BorderFactory.createEmptyBorder(8,10,8,10)));
-        alamatPasienIgd.setOpaque(true);
+        alamatPasienIgd.setBorder(BorderFactory.createEmptyBorder(8,10,8,10));
         if (alamatPasienIgd.getCaret() instanceof javax.swing.text.DefaultCaret) {
             ((javax.swing.text.DefaultCaret) alamatPasienIgd.getCaret()).setUpdatePolicy(javax.swing.text.DefaultCaret.NEVER_UPDATE);
         }
         alamatPasienIgd.setBackground(Color.WHITE);
         alamatPasienIgd.setForeground(INK);
-        isi.add(alamatPasienIgd);
+        InputFrame bingkaiAlamat = new InputFrame(alamatPasienIgd);
+        bingkaiAlamat.setAlignmentX(Component.LEFT_ALIGNMENT);
+        bingkaiAlamat.add(alamatPasienIgd);
+        bingkaiAlamat.setMaximumSize(new Dimension(Integer.MAX_VALUE, bingkaiAlamat.getPreferredSize().height));
+        isi.add(bingkaiAlamat);
         isi.add(Box.createVerticalStrut(14));
         isi.add(kartuIgd("pin", "Wilayah Domisili SATUSEHAT", wilayah));
         kartuIdentitasPasien = kartuIgd("user", "Identitas Pasien", isi);
@@ -553,8 +565,8 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
             input.getAccessibleContext().setAccessibleName(title);
             InputFrame frame = new InputFrame(input);
             frame.setAlignmentX(Component.LEFT_ALIGNMENT);
-            frame.setMaximumSize(new Dimension(Integer.MAX_VALUE, panjang ? Integer.MAX_VALUE : 36));
-            frame.setPreferredSize(new Dimension(150, panjang ? 66 : 36));
+            frame.setMaximumSize(new Dimension(Integer.MAX_VALUE, panjang ? Integer.MAX_VALUE : TINGGI_INPUT));
+            frame.setPreferredSize(new Dimension(150, panjang ? 78 : TINGGI_INPUT));
             if (panjang) {
                 JScrollPane scroller = scroll(input);
                 scroller.setOpaque(false);
@@ -608,6 +620,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         buatDrafKondisi.addActionListener(e -> isiDrafKondisiIgd());
         kepala.add(buatDrafKondisi, BorderLayout.EAST);
         kartu.add(kepala);
+        kartu.add(Box.createVerticalStrut(8));
         kartu.add(keluhanIgd);
         kartu.add(Box.createVerticalStrut(7));
         kartu.add(label("Draf merangkum data klinis yang sudah diisi. Tinjau hasilnya sebelum mengirim.", SMALL, MUTED));
@@ -704,7 +717,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         cari.setAlignmentX(Component.LEFT_ALIGNMENT);
         styleInput(pencarianFaskesIgd);
         InputFrame bingkai = new InputFrame(pencarianFaskesIgd);
-        bingkai.setPreferredSize(new Dimension(250, 36));
+        bingkai.setPreferredSize(new Dimension(250, TINGGI_INPUT));
         bingkai.add(pencarianFaskesIgd, BorderLayout.CENTER);
         cari.add(bingkai, BorderLayout.CENTER);
         JPanel aksiDaftar = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
@@ -824,7 +837,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         JPanel isi = grid();
         wilayahRanap.setName("wilayah_faskes_ranap");
         wilayahRanap.setMaximumRowCount(12);
-        BPJSRujukanInput.dropdown(wilayahRanap, INPUT_ARC, LINE, BLUE, INPUT_DISABLED);
+        BPJSRujukanInput.dropdown(wilayahRanap, INPUT_ARC, FIELD_LINE, BLUE, INPUT_DISABLED);
         comboField(isi, "Kabupaten / Kota Tujuan", wilayahRanap, 0, 0, 1);
         wilayahRanap.addActionListener(e -> ubahWilayahRanap());
         return kartuIgd("pin", "Wilayah Pencarian Kompetensi", isi);
@@ -951,7 +964,10 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         JTextField teks=new JTextField("—");styleInput(teks);teks.setEditable(false);
         teks.setName("baca_igd_" + key);
         label.setLabelFor(teks);kolom.add(label);kolom.add(Box.createVerticalStrut(5));
-        InputFrame frame=new InputFrame(teks);frame.setAlignmentX(0);frame.add(teks,BorderLayout.CENTER);kolom.add(frame);
+        InputFrame frame=new InputFrame(teks);frame.setAlignmentX(0);frame.add(teks,BorderLayout.CENTER);
+        frame.setPreferredSize(new Dimension(120,TINGGI_INPUT));
+        frame.setMaximumSize(new Dimension(Integer.MAX_VALUE,TINGGI_INPUT));
+        kolom.add(frame);
         nilai.put(key,teks);return kolom;
     }
 
@@ -1080,8 +1096,8 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         kolomAsalKlinis.setVisible(false);
         keluhanIgd.remove(1);
         keluhanIgd.remove(0);
-        keluhanIgd.setPreferredSize(new Dimension(320, 90));
-        keluhanIgd.setMinimumSize(new Dimension(160, 90));
+        keluhanIgd.setPreferredSize(new Dimension(320, 101));
+        keluhanIgd.setMinimumSize(new Dimension(160, 101));
         kolomKodeKelompok.setVisible(false);
         kelompokPilihan.setVisible(false);
         kelompokManual.setVisible(false);
@@ -1273,7 +1289,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         for (JComboBox<String> pilihan : java.util.Arrays.asList(jaminanIgd,modaIgd)) {
             pilihan.setBackground(Color.WHITE);
             pilihan.setFont(BODY);
-            BPJSRujukanInput.dropdown(pilihan, INPUT_ARC, LINE, BLUE, INPUT_DISABLED);
+            BPJSRujukanInput.dropdown(pilihan, INPUT_ARC, FIELD_LINE, BLUE, INPUT_DISABLED);
         }
         jaminanIgd.addActionListener(e -> perubahanIsianIgd());
         modaIgd.addActionListener(e -> {
@@ -1305,9 +1321,9 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         jenisRujukanIgd.setFont(BODY);
         jenisRujukanIgd.setBackground(Color.WHITE);
         jenisRujukanIgd.setAlignmentX(Component.LEFT_ALIGNMENT);
-        jenisRujukanIgd.setPreferredSize(new Dimension(220, 36));
-        jenisRujukanIgd.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
-        BPJSRujukanInput.dropdown(jenisRujukanIgd, INPUT_ARC, LINE, BLUE, INPUT_DISABLED);
+        jenisRujukanIgd.setPreferredSize(new Dimension(220, TINGGI_INPUT));
+        jenisRujukanIgd.setMaximumSize(new Dimension(Integer.MAX_VALUE, TINGGI_INPUT));
+        BPJSRujukanInput.dropdown(jenisRujukanIgd, INPUT_ARC, FIELD_LINE, BLUE, INPUT_DISABLED);
         jenisRujukanIgd.addActionListener(e -> {
             if (sinkronJenisIgd || busy || visit == null || tugasRujukanDikirim()) return;
             SatuSehatRujukanIGDRanapDraft.Jenis tujuan = jenisRujukanIgd.getSelectedIndex() == 1
@@ -1635,7 +1651,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         for(int i=0;i<TRANSPORT_OPTIONS.length;i++)items[i]=i == 0 ? "Pilih transportasi" : TRANSPORT_OPTIONS[i][1];
         transportCombo.setModel(new DefaultComboBoxModel<String>(items));transportCombo.setFont(BODY);transportCombo.setForeground(INK);transportCombo.setBackground(Color.WHITE);
         transportCombo.setMaximumRowCount(10);transportCombo.setName("transport");
-        BPJSRujukanInput.dropdown(transportCombo, INPUT_ARC, LINE, BLUE, INPUT_DISABLED);
+        BPJSRujukanInput.dropdown(transportCombo, INPUT_ARC, FIELD_LINE, BLUE, INPUT_DISABLED);
         transportCombo.addActionListener(e->{if(!restoring&&!busy&&draft!=null&&!preview){tandaiDrafBerubah();refreshStatus();}});
     }
     private String selectedTransportValue(){
@@ -1937,7 +1953,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         mdcRanap = layanan;
         kolomKodeKelompok = fieldFixed(layanan,"Kode Kelompok Layanan","service_group_code",0,1,160,9);
         fields.get("service_group_code").setEditable(false);
-        BPJSRujukanInput.dropdown(kelompokLayanan, INPUT_ARC, LINE, BLUE, INPUT_DISABLED);
+        BPJSRujukanInput.dropdown(kelompokLayanan, INPUT_ARC, FIELD_LINE, BLUE, INPUT_DISABLED);
         kelompokLayanan.setBackground(Color.WHITE);
         kelompokLayanan.setForeground(INK);
         kelompokLayanan.setFont(BODY);
@@ -2035,8 +2051,8 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         JPanel box=vertical();JLabel l=label(text,SMALL,MUTED);box.add(l);box.add(Box.createVerticalStrut(6));
         styleInput(value);value.setEditable(false);value.setFocusable(true);value.setName("ref_"+text.toLowerCase().replace(' ','_'));
         InputFrame frame=new InputFrame(value);frame.setAlignmentX(0);frame.add(value,BorderLayout.CENTER);
-        if(action!=null){JPanel east=new JPanel(new BorderLayout());east.setOpaque(false);action.setPreferredSize(new Dimension(action.getText()==null||action.getText().trim().isEmpty()?36:Math.max(118,action.getPreferredSize().width),34));east.add(action,BorderLayout.CENTER);frame.add(east,BorderLayout.EAST);}
-        frame.setPreferredSize(new Dimension(100,36));frame.setMaximumSize(new Dimension(Integer.MAX_VALUE,36));box.add(frame);
+        if(action!=null){JPanel east=new JPanel(new BorderLayout());east.setOpaque(false);action.setPreferredSize(new Dimension(action.getText()==null||action.getText().trim().isEmpty()?36:Math.max(118,action.getPreferredSize().width),TINGGI_INPUT-2));east.add(action,BorderLayout.CENTER);frame.add(east,BorderLayout.EAST);}
+        frame.setPreferredSize(new Dimension(100,TINGGI_INPUT));frame.setMaximumSize(new Dimension(Integer.MAX_VALUE,TINGGI_INPUT));box.add(frame);
         int h=box.getPreferredSize().height;box.setPreferredSize(new Dimension(100*span,h));box.setMinimumSize(new Dimension(70*span,h));
         GridBagConstraints c=new GridBagConstraints();c.gridx=x;c.gridy=y;c.gridwidth=span;c.weightx=span;c.fill=GridBagConstraints.HORIZONTAL;c.anchor=GridBagConstraints.NORTHWEST;c.insets=new Insets(9,0,4,10);grid.add(box,c);
     }
@@ -2490,7 +2506,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         JPanel criteria = vertical();
         criteria.setName("kartu_kriteria_ranap");
         JPanel pilihan = grid();
-        BPJSRujukanInput.dropdown(pendekatanRujukan, INPUT_ARC, LINE, BLUE, INPUT_DISABLED);
+        BPJSRujukanInput.dropdown(pendekatanRujukan, INPUT_ARC, FIELD_LINE, BLUE, INPUT_DISABLED);
         pendekatanRujukan.setFont(BODY);
         pendekatanRujukan.setForeground(INK);
         pendekatanRujukan.setBackground(Color.WHITE);
@@ -2506,8 +2522,8 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         tindakanRanap.setName("tindakan_kriteria_ranap");
         InputFrame frame = new InputFrame(tindakanRanap);
         frame.setAlignmentX(0);
-        frame.setPreferredSize(new Dimension(100, 36));
-        frame.setMaximumSize(new Dimension(Integer.MAX_VALUE, 36));
+        frame.setPreferredSize(new Dimension(100, TINGGI_INPUT));
+        frame.setMaximumSize(new Dimension(Integer.MAX_VALUE, TINGGI_INPUT));
         frame.add(tindakanRanap, BorderLayout.CENTER);
         barisTindakanRanap.add(labelTindakan);
         barisTindakanRanap.add(Box.createVerticalStrut(6));
@@ -2617,7 +2633,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         p.add(akhir,BorderLayout.EAST);return p;
     }
     private static JButton footerAction(JButton b){
-        Dimension size=new Dimension(b.getPreferredSize().width,36);b.setPreferredSize(size);b.setMinimumSize(size);b.setMaximumSize(size);return b;
+        Dimension size=new Dimension(b.getPreferredSize().width,40);b.setPreferredSize(size);b.setMinimumSize(size);b.setMaximumSize(size);return b;
     }
     private boolean matchesLoaded() { return draft!=null && visit!=null && draft.noRawat.equals(visit.noRawat) && draft.noRm.equals(visit.noRm) && draft.jenis==jenis; }
     private void refreshStatus() {
@@ -2655,6 +2671,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private void perbaruiStatusDraf() {
         String teks, petunjuk = "";
         Color warna = BLUE, latar = LIGHT;
+        Icon tanda = new LineIcon("clipboard", BLUE, 13);
         if (menyimpanDraf) {
             teks = "Menyimpan draf…";
         } else if (preview) {
@@ -2672,7 +2689,8 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
                     : "Penyimpanan database memerlukan tabel draf dan sesi operator.";
         } else if (draft.version > 0) {
             String jam = jamDrafWita(draft.updatedAt);
-            teks = "✓  Draf tersimpan" + (jam.isEmpty() ? "" : " · " + jam);
+            teks = "Draf tersimpan" + (jam.isEmpty() ? "" : " · " + jam);
+            tanda = new LineIcon("check", GREEN, 13);
             petunjuk = jam.isEmpty() ? "Draf tersimpan di database" : "Terakhir disimpan pukul " + jam + " WITA";
             warna = GREEN;
             latar = new Color(232, 248, 241);
@@ -2680,6 +2698,8 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
             teks = "Draf baru";
         }
         saveStatus.setText(teks);
+        saveStatus.setIcon(tanda);
+        saveStatus.setIconTextGap(6);
         saveStatus.setForeground(warna);
         saveStatus.setBackground(latar);
         saveStatus.setToolTipText(petunjuk.isEmpty() ? teks : petunjuk);
@@ -3646,7 +3666,8 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         String status=!nr.isEmpty()?"No. Rujukan Nasional: "+nr:!sr.isEmpty()?"ServiceRequest: "+sr+" / nomor nasional belum dikembalikan":"Belum difinalisasi.";
         finalStatusLabel.setText(status);finalStatusLabel.setToolTipText(status);
         boolean completed=!nr.isEmpty();
-        finalResultTitle.setText(completed?"✓ RUJUKAN BERHASIL":"Menunggu Nomor Rujukan Nasional");
+        finalResultTitle.setText(completed?"RUJUKAN BERHASIL":"Menunggu Nomor Rujukan Nasional");
+        finalResultTitle.setIcon(completed ? new LineIcon("check", GREEN, 16) : null);
         finalResultTitle.setForeground(completed?GREEN:AMBER);
         finalNationalNumber.setText(completed?nr:"—");finalNationalNumber.setToolTipText(completed?nr:null);
         finalTargetLabel.setText("RS tujuan: "+or(draft.get("selected_org_name"),"—")+(draft.get("selected_org_id").isEmpty()?"":"  •  Org ID "+draft.get("selected_org_id")));
@@ -4490,13 +4511,17 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private static JPanel vertical(){JPanel p=new JPanel();p.setLayout(new BoxLayout(p,BoxLayout.Y_AXIS));p.setOpaque(false);p.setAlignmentX(0);return p;}
     private static JPanel flow(){JPanel p=new JPanel(new FlowLayout(FlowLayout.LEFT,0,0));p.setOpaque(false);p.setAlignmentX(0);return p;}
     private static JPanel grid(){JPanel p=new JPanel(new GridBagLayout());p.setOpaque(false);p.setAlignmentX(0);return p;}
-    private static JPanel card(String title,String sub){RoundPanel p=new RoundPanel(Color.WHITE,LINE,18);p.setLayout(new BoxLayout(p,BoxLayout.Y_AXIS));p.setAlignmentX(0);p.setBorder(BorderFactory.createEmptyBorder(18,18,18,18));
+    private static JPanel card(String title,String sub){RoundPanel p=new RoundPanel(Color.WHITE,LINE,28);p.setLayout(new BoxLayout(p,BoxLayout.Y_AXIS));p.setAlignmentX(0);p.setBorder(BorderFactory.createEmptyBorder(20,22,20,22));
         if(title!=null){p.add(label(title,STRONG,INK));p.add(Box.createVerticalStrut(7));}if(sub!=null){JTextArea t=readOnly(1);t.setText(sub);p.add(t);p.add(Box.createVerticalStrut(7));}return p;}
     private static JTextArea readOnly(int rows){JTextArea t=new JTextArea(rows,1){@Override public Dimension getMaximumSize(){return new Dimension(Integer.MAX_VALUE,getPreferredSize().height);}};t.setEditable(false);t.setFont(SMALL);t.setForeground(MUTED);t.setOpaque(false);t.setLineWrap(true);t.setWrapStyleWord(true);t.setAlignmentX(0);return t;}
     private static JPanel note(String s,Color bg,Color fg){RoundPanel p=new RoundPanel(bg,bg,12);p.setLayout(new BorderLayout());p.setBorder(BorderFactory.createEmptyBorder(11,12,11,12));JTextArea t=readOnly(3);t.setText(s);t.setForeground(fg);p.add(t);p.setAlignmentX(0);return p;}
     private static JPanel empty(String icon,String title,String message){JPanel p=vertical();p.setBorder(BorderFactory.createEmptyBorder(28,20,28,20));JLabel i=new JLabel(new LineIcon(icon,BLUE,36));i.setAlignmentX(.5f);p.add(i);p.add(Box.createVerticalStrut(14));JLabel l=label(title,STRONG,INK);l.setAlignmentX(.5f);p.add(l);p.add(Box.createVerticalStrut(12));JTextArea t=readOnly(3);t.setText(message);p.add(t);return p;}
-    private static JButton button(String text,final Color bg,Color fg){JButton b=new JButton(text);b.setFont(BODY);b.setForeground(fg);b.setBackground(bg);b.setOpaque(false);b.setContentAreaFilled(false);b.setAlignmentX(0);
-        b.setBorder(BorderFactory.createEmptyBorder(9,13,9,13));b.setUI(new BasicButtonUI(){@Override public void paint(Graphics g,JComponent c){Graphics2D p=(Graphics2D)g.create();p.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);p.setColor(c.isEnabled()?bg:new Color(232,238,243));p.fillRoundRect(0,0,c.getWidth()-1,c.getHeight()-1,12,12);p.setColor(LINE);p.drawRoundRect(0,0,c.getWidth()-1,c.getHeight()-1,12,12);p.dispose();super.paint(g,c);}
+    private static JButton button(String text,final Color bg,Color fg){JButton b=new JButton(text);b.setFont(SMALL.deriveFont(Font.BOLD));b.setForeground(fg);b.setBackground(bg);b.setOpaque(false);b.setContentAreaFilled(false);b.setAlignmentX(0);
+        b.setBorder(BorderFactory.createEmptyBorder(10,14,10,14));b.setUI(new BasicButtonUI(){@Override public void paint(Graphics g,JComponent c){Graphics2D p=(Graphics2D)g.create();p.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);Color fill = c.isEnabled() ? bg : new Color(237,242,247);
+            AbstractButton control=(AbstractButton)c;
+            if (control.isEnabled() && control.getModel().isRollover()) fill = Color.WHITE.equals(bg) ? LIGHT : bg.darker();
+            p.setColor(fill);p.fillRoundRect(0,0,c.getWidth()-1,c.getHeight()-1,15,15);
+            p.setColor(c.hasFocus() ? BLUE : Color.WHITE.equals(bg) ? FIELD_LINE : fill);p.drawRoundRect(0,0,c.getWidth()-1,c.getHeight()-1,15,15);p.dispose();super.paint(g,c);}
             @Override protected void paintText(Graphics g,AbstractButton b,Rectangle r,String text){if(b.isEnabled())super.paintText(g,b,r,text);else{g.setColor(MUTED);g.drawString(text,r.x,r.y+g.getFontMetrics().getAscent());}}
         });b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));return b;}
     private static void styleToggle(JToggleButton b,final boolean tab){
@@ -4511,7 +4536,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private JPanel comboField(JPanel grid,String text,JComboBox<?> combo,int x,int y,int span){
         JPanel box=vertical();JLabel l=label(text,SMALL,MUTED);box.add(l);box.add(Box.createVerticalStrut(6));
         combo.setAlignmentX(0);
-        combo.setPreferredSize(new Dimension(100,36));combo.setMaximumSize(new Dimension(Integer.MAX_VALUE,36));l.setLabelFor(combo);box.add(combo);
+        combo.setPreferredSize(new Dimension(100,TINGGI_INPUT));combo.setMaximumSize(new Dimension(Integer.MAX_VALUE,TINGGI_INPUT));l.setLabelFor(combo);box.add(combo);
         int h=box.getPreferredSize().height;box.setPreferredSize(new Dimension(100*span,h));box.setMinimumSize(new Dimension(70*span,h));
         GridBagConstraints c=new GridBagConstraints();c.gridx=x;c.gridy=y;c.gridwidth=span;c.weightx=span;c.fill=GridBagConstraints.HORIZONTAL;c.anchor=GridBagConstraints.NORTHWEST;c.insets=new Insets(9,0,4,10);grid.add(box,c);
         return box;
@@ -4520,7 +4545,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         JPanel box=vertical();JLabel l=label(text,SMALL,MUTED);box.add(l);box.add(Box.createVerticalStrut(6));
         int fixedWidth=Math.max(width,l.getPreferredSize().width+18);
         JTextField t=new JTextField(chars);styleInput(t);t.setColumns(chars);t.setName(key);t.getAccessibleContext().setAccessibleName(text);l.setLabelFor(t);fields.put(key,t);
-        InputFrame frame=new InputFrame(t);frame.setAlignmentX(0);frame.add(t,BorderLayout.CENTER);frame.setPreferredSize(new Dimension(fixedWidth,36));frame.setMinimumSize(new Dimension(fixedWidth,36));frame.setMaximumSize(new Dimension(fixedWidth,36));box.add(frame);
+        InputFrame frame=new InputFrame(t);frame.setAlignmentX(0);frame.add(t,BorderLayout.CENTER);frame.setPreferredSize(new Dimension(fixedWidth,TINGGI_INPUT));frame.setMinimumSize(new Dimension(fixedWidth,TINGGI_INPUT));frame.setMaximumSize(new Dimension(fixedWidth,TINGGI_INPUT));box.add(frame);
         int h=box.getPreferredSize().height;box.setPreferredSize(new Dimension(fixedWidth,h));box.setMinimumSize(new Dimension(fixedWidth,h));box.setMaximumSize(new Dimension(fixedWidth,h));
         GridBagConstraints c=new GridBagConstraints();c.gridx=x;c.gridy=y;c.weightx=0;c.fill=GridBagConstraints.NONE;c.anchor=GridBagConstraints.NORTHWEST;c.insets=new Insets(9,0,4,10);grid.add(box,c);
         return box;
@@ -4529,8 +4554,8 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         JPanel box=vertical();JLabel l=label(text,SMALL,MUTED);box.add(l);box.add(Box.createVerticalStrut(6));
         JTextField t=new JTextField(chars);styleInput(t);t.setColumns(chars);t.setName(key);t.getAccessibleContext().setAccessibleName(text);l.setLabelFor(t);fields.put(key,t);
         InputFrame frame=new InputFrame(t);frame.setAlignmentX(0);frame.add(t,BorderLayout.CENTER);
-        JPanel east=new JPanel(new BorderLayout());east.setOpaque(false);action.setPreferredSize(new Dimension(36,34));action.setMinimumSize(new Dimension(36,34));action.setMaximumSize(new Dimension(36,34));east.add(action,BorderLayout.CENTER);frame.add(east,BorderLayout.EAST);
-        frame.setPreferredSize(new Dimension(width,36));frame.setMinimumSize(new Dimension(width,36));frame.setMaximumSize(new Dimension(width,36));box.add(frame);
+        JPanel east=new JPanel(new BorderLayout());east.setOpaque(false);action.setPreferredSize(new Dimension(TINGGI_INPUT,TINGGI_INPUT-2));action.setMinimumSize(new Dimension(TINGGI_INPUT,TINGGI_INPUT-2));action.setMaximumSize(new Dimension(TINGGI_INPUT,TINGGI_INPUT-2));east.add(action,BorderLayout.CENTER);frame.add(east,BorderLayout.EAST);
+        frame.setPreferredSize(new Dimension(width,TINGGI_INPUT));frame.setMinimumSize(new Dimension(width,TINGGI_INPUT));frame.setMaximumSize(new Dimension(width,TINGGI_INPUT));box.add(frame);
         int h=box.getPreferredSize().height;box.setPreferredSize(new Dimension(width,h));box.setMinimumSize(new Dimension(width,h));box.setMaximumSize(new Dimension(width,h));
         GridBagConstraints c=new GridBagConstraints();c.gridx=x;c.gridy=y;c.weightx=0;c.fill=GridBagConstraints.NONE;c.anchor=GridBagConstraints.NORTHWEST;c.insets=new Insets(9,0,4,10);grid.add(box,c);
     }
@@ -4538,8 +4563,8 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         JPanel box=vertical();JLabel l=label(text,SMALL,MUTED);box.add(l);box.add(Box.createVerticalStrut(6));
         JTextField t=new JTextField(6);styleInput(t);t.setName(key);t.getAccessibleContext().setAccessibleName(text);l.setLabelFor(t);fields.put(key,t);
         InputFrame frame=new InputFrame(t);frame.setAlignmentX(0);frame.add(t,BorderLayout.CENTER);
-        JPanel east=new JPanel(new BorderLayout());east.setOpaque(false);action.setPreferredSize(new Dimension(action.getText()==null||action.getText().trim().isEmpty()?36:Math.max(118,action.getPreferredSize().width),34));east.add(action,BorderLayout.CENTER);frame.add(east,BorderLayout.EAST);
-        frame.setPreferredSize(new Dimension(100,36));frame.setMaximumSize(new Dimension(Integer.MAX_VALUE,36));box.add(frame);
+        JPanel east=new JPanel(new BorderLayout());east.setOpaque(false);action.setPreferredSize(new Dimension(action.getText()==null||action.getText().trim().isEmpty()?36:Math.max(118,action.getPreferredSize().width),TINGGI_INPUT-2));east.add(action,BorderLayout.CENTER);frame.add(east,BorderLayout.EAST);
+        frame.setPreferredSize(new Dimension(100,TINGGI_INPUT));frame.setMaximumSize(new Dimension(Integer.MAX_VALUE,TINGGI_INPUT));box.add(frame);
         int fieldHeight=box.getPreferredSize().height;box.setPreferredSize(new Dimension(100*span,fieldHeight));box.setMinimumSize(new Dimension(70*span,fieldHeight));
         GridBagConstraints c=new GridBagConstraints();c.gridx=x;c.gridy=y;c.gridwidth=span;c.weightx=span;c.fill=GridBagConstraints.HORIZONTAL;c.anchor=GridBagConstraints.NORTHWEST;c.insets=new Insets(9,0,4,10);grid.add(box,c);
     }
@@ -4549,13 +4574,13 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         styleInput(t);t.setName(key);t.getAccessibleContext().setAccessibleName(label.getText());label.setLabelFor(t);fields.put(key,t);
         InputFrame frame=new InputFrame(t);frame.setAlignmentX(0);
         JScrollPane multiline = multi ? scroll(t) : null;
-        if(multi){multiline.setOpaque(false);multiline.getViewport().setOpaque(false);frame.add(multiline,BorderLayout.CENTER);frame.setPreferredSize(new Dimension(100,76));}
-        else{frame.add(t,BorderLayout.CENTER);frame.setPreferredSize(new Dimension(100,36));frame.setMaximumSize(new Dimension(Integer.MAX_VALUE,36));}
+        if(multi){multiline.setOpaque(false);multiline.getViewport().setOpaque(false);frame.add(multiline,BorderLayout.CENTER);frame.setPreferredSize(new Dimension(100,86));}
+        else{frame.add(t,BorderLayout.CENTER);frame.setPreferredSize(new Dimension(100,TINGGI_INPUT));frame.setMaximumSize(new Dimension(Integer.MAX_VALUE,TINGGI_INPUT));}
         box.add(frame);
         int fieldHeight=box.getPreferredSize().height;box.setPreferredSize(new Dimension(100*span,fieldHeight));box.setMinimumSize(new Dimension(70*span,fieldHeight));
         GridBagConstraints c=new GridBagConstraints();c.gridx=x;c.gridy=y;c.gridwidth=span;c.weightx=span;c.fill=GridBagConstraints.HORIZONTAL;c.anchor=GridBagConstraints.NORTHWEST;c.insets=new Insets(9,0,4,10);grid.add(box,c);
         if (multi && ("reason".equals(key) || "care".equals(key))) {
-            pasangTinggiTeksKlinis((JTextArea) t, multiline, frame, box, span, fieldHeight - 76, "care".equals(key));
+            pasangTinggiTeksKlinis((JTextArea) t, multiline, frame, box, span, fieldHeight - 86, "care".equals(key));
         }
         return box;
     }
@@ -4569,7 +4594,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
             if (!igd) scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
             else scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
             if (input.getRows() != 1) input.setRows(1);
-            int tinggi = igd ? Math.max(36, input.getPreferredSize().height + 4)
+            int tinggi = igd ? Math.max(TINGGI_INPUT, input.getPreferredSize().height + 4)
                     : tinggiTeksRanap(input);
             if (frame.getPreferredSize().height == tinggi) return;
             frame.setPreferredSize(new Dimension(100, tinggi));
@@ -4592,7 +4617,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     private static int tinggiTeksRanap(JTextArea input) {
         Insets insets = input.getInsets();
         int satuBaris = input.getFontMetrics(input.getFont()).getHeight() + insets.top + insets.bottom;
-        return 36 + Math.max(0, input.getPreferredSize().height - satuBaris);
+        return TINGGI_INPUT + Math.max(0, input.getPreferredSize().height - satuBaris);
     }
 
     private static JTable workflowTable(DefaultTableModel model){
@@ -4602,7 +4627,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
     }
     private static DefaultTableModel model(String[] headers){return new DefaultTableModel(headers,0){@Override public boolean isCellEditable(int r,int c){return false;}};}
     private static JScrollPane scroll(Component c){JScrollPane s=new JScrollPane(c);s.setBorder(BorderFactory.createEmptyBorder());s.getViewport().setBackground(c instanceof JTable?Color.WHITE:BG);s.getVerticalScrollBar().setUnitIncrement(18);s.getVerticalScrollBar().setPreferredSize(new Dimension(9,0));
-        s.getVerticalScrollBar().setUI(new BasicScrollBarUI(){@Override protected void configureScrollBarColors(){thumbColor=new Color(181,199,214);trackColor=BG;}@Override protected JButton createDecreaseButton(int o){JButton b=new JButton();b.setPreferredSize(new Dimension(0,0));return b;}@Override protected JButton createIncreaseButton(int o){JButton b=new JButton();b.setPreferredSize(new Dimension(0,0));return b;}});s.setAlignmentX(0);return s;}
+        gayaGulir(s);s.setAlignmentX(0);return s;}
     private static final class PlaceholderTextField extends JTextField {
         private final String placeholder;
         PlaceholderTextField(String placeholder){this.placeholder=placeholder==null?"":placeholder;}
@@ -4623,6 +4648,40 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         public int getScrollableBlockIncrement(Rectangle r,int o,int d){return Math.max(18,r.height-30);}
         public boolean getScrollableTracksViewportWidth(){return true;}public boolean getScrollableTracksViewportHeight(){return false;}
     }
+    @Override public void paint(Graphics graphics) {
+        Graphics2D g = (Graphics2D)graphics.create();
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+        super.paint(g);
+        g.dispose();
+    }
+
+    static void gayaGulir(JScrollPane pane) {
+        JScrollBar bar = pane.getVerticalScrollBar();
+        bar.setPreferredSize(new Dimension(10, 0));
+        bar.setUI(new BasicScrollBarUI() {
+            @Override protected JButton createDecreaseButton(int orientation) { return tombolKosong(); }
+            @Override protected JButton createIncreaseButton(int orientation) { return tombolKosong(); }
+            private JButton tombolKosong() {
+                JButton b = new JButton();
+                b.setPreferredSize(new Dimension(0, 0));
+                return b;
+            }
+            @Override protected void paintTrack(Graphics g, JComponent c, Rectangle r) {
+                g.setColor(new Color(240,244,248));
+                g.fillRect(r.x, r.y, r.width, r.height);
+            }
+            @Override protected void paintThumb(Graphics graphics, JComponent c, Rectangle r) {
+                if (r.isEmpty() || !c.isEnabled()) return;
+                Graphics2D g = (Graphics2D)graphics.create();
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setColor(new Color(177,195,210));
+                g.fillRoundRect(r.x+2,r.y+2,Math.max(0,r.width-4),Math.max(0,r.height-4),7,7);
+                g.dispose();
+            }
+        });
+    }
+
     private static final class RoundPanel extends JPanel {
         final Color fill,stroke;final int radius;RoundPanel(Color fill,Color stroke,int radius){this.fill=fill;this.stroke=stroke;this.radius=radius;setOpaque(false);}
         @Override protected void paintComponent(Graphics g){Graphics2D p=(Graphics2D)g.create();p.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);p.setColor(fill);p.fillRoundRect(0,0,getWidth()-1,getHeight()-1,radius,radius);p.setColor(stroke);p.drawRoundRect(0,0,getWidth()-1,getHeight()-1,radius,radius);p.dispose();super.paintComponent(g);}
@@ -4635,10 +4694,11 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
             editor.addPropertyChangeListener("enabled",e -> repaint());
         }
         @Override protected void paintComponent(Graphics g){Graphics2D p=(Graphics2D)g.create();p.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-            p.setColor(editor.isEnabled()?Color.WHITE:INPUT_DISABLED);p.fillRoundRect(0,0,getWidth()-1,getHeight()-1,INPUT_ARC,INPUT_ARC);
-            p.setColor(editor.hasFocus()?BLUE:LINE);p.drawRoundRect(0,0,getWidth()-1,getHeight()-1,INPUT_ARC,INPUT_ARC);p.dispose();super.paintComponent(g);
+            p.setColor(editor.isEnabled()&&editor.isEditable()?FIELD:INPUT_DISABLED);p.fillRoundRect(0,0,getWidth()-1,getHeight()-1,INPUT_ARC,INPUT_ARC);
+            p.setColor(editor.hasFocus()?BLUE:FIELD_LINE);
+            p.draw(new java.awt.geom.RoundRectangle2D.Double(0.5,0.5,getWidth()-1.0,getHeight()-1.0,INPUT_ARC,INPUT_ARC));p.dispose();super.paintComponent(g);
         }
-        @Override protected void paintChildren(Graphics g){Graphics2D p=(Graphics2D)g.create();p.clip(new java.awt.geom.RoundRectangle2D.Double(1,1,getWidth()-2,getHeight()-2,10,10));super.paintChildren(p);p.dispose();}
+        @Override protected void paintChildren(Graphics g){Graphics2D p=(Graphics2D)g.create();p.clip(new java.awt.geom.RoundRectangle2D.Double(1,1,getWidth()-2,getHeight()-2,INPUT_ARC-2,INPUT_ARC-2));super.paintChildren(p);p.dispose();}
     }
     private static final class StageNumberIcon implements Icon {
         private final int number;
@@ -4660,8 +4720,7 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
             g.fillOval(x, y, 26, 26);
             g.setColor(Color.WHITE);
             if (selesai) {
-                g.setStroke(new BasicStroke(2, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                g.drawPolyline(new int[]{x + 7, x + 11, x + 19}, new int[]{y + 13, y + 17, y + 9}, 3);
+                new LineIcon("check", Color.WHITE, 19).paintIcon(c, g, x + 4, y + 4);
             } else {
                 g.setFont(STRONG);
                 FontMetrics fm = g.getFontMetrics();
@@ -4673,30 +4732,200 @@ public final class SatuSehatRujukanIGDRanapPanel extends JPanel {
         }
     }
     static final class LineIcon implements Icon {
-        final String kind;final Color color;final int size;LineIcon(String kind,Color color,int size){this.kind=kind;this.color=color;this.size=size;}
-        public int getIconWidth(){return size;}public int getIconHeight(){return size;}
-        public void paintIcon(Component c,Graphics graphics,int x,int y){Graphics2D g=(Graphics2D)graphics.create();g.translate(x,y);g.scale(size/24.0,size/24.0);g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);g.setColor(color);g.setStroke(new BasicStroke(1.6f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
-            if("hospital".equals(kind)){g.drawRoundRect(4,3,16,19,3,3);g.drawLine(9,8,15,8);g.drawLine(12,5,12,11);g.drawRect(10,16,4,6);}
-            else if("user".equals(kind)){g.drawOval(8,3,8,8);g.drawArc(4,13,16,15,0,180);}
-            else if("stetho".equals(kind)){g.drawArc(4,3,10,12,180,180);g.drawLine(4,4,4,9);g.drawLine(14,4,14,9);g.drawLine(9,15,9,17);g.drawArc(9,12,10,9,180,180);g.drawOval(17,8,4,4);g.drawLine(19,12,19,17);}
-            else if("truck".equals(kind)){g.drawRect(2,5,12,12);g.drawPolyline(new int[]{14,18,22,22,14},new int[]{8,8,12,17,17},5);g.drawOval(4,15,5,5);g.drawOval(16,15,5,5);g.drawLine(5,10,11,10);g.drawLine(8,7,8,13);}
-            else if("pulse".equals(kind)){g.drawPolyline(new int[]{2,7,10,13,16,19,22},new int[]{12,12,5,19,10,12,12},7);}
-            else if("pin".equals(kind)){g.drawOval(6,3,12,13);g.drawOval(10,7,4,4);g.drawPolyline(new int[]{7,12,17},new int[]{14,22,14},3);}
-            else if("clipboard".equals(kind)){g.drawRoundRect(5,5,14,16,2,2);g.drawRect(9,3,6,5);g.drawPolyline(new int[]{8,11,16},new int[]{13,16,11},3);}
-            else if("tabs".equals(kind)){g.drawRoundRect(3,4,18,16,3,3);g.drawLine(3,10,21,10);g.drawLine(10,4,10,10);}
-            else if("scroll".equals(kind)){g.drawRoundRect(5,3,14,18,3,3);g.drawLine(8,8,16,8);g.drawLine(8,12,16,12);g.drawLine(8,16,14,16);}
-            else if("check".equals(kind)){g.drawPolyline(new int[]{4,9,20},new int[]{12,17,6},3);}
-            else if("right".equals(kind)){g.drawLine(3,12,21,12);g.drawPolyline(new int[]{15,21,15},new int[]{6,12,18},3);}
-            else if("left".equals(kind)){g.drawLine(3,12,21,12);g.drawPolyline(new int[]{9,3,9},new int[]{6,12,18},3);}
-            else if("send".equals(kind)){g.drawLine(3,4,22,12);g.drawLine(22,12,3,21);g.drawLine(3,21,6,12);g.drawLine(6,12,3,4);g.drawLine(6,12,22,12);}
-            else if("inbox".equals(kind)){g.drawRoundRect(3,5,18,16,3,3);g.drawLine(3,14,8,14);g.drawLine(8,14,10,17);g.drawLine(10,17,14,17);g.drawLine(14,17,16,14);g.drawLine(16,14,21,14);}
-            else if("history".equals(kind)){g.drawArc(3,3,18,18,-40,310);g.drawLine(12,7,12,12);g.drawLine(12,12,16,14);g.drawLine(3,2,3,8);g.drawLine(3,8,8,8);}
-            else if("search".equals(kind)){g.drawOval(3,3,13,13);g.drawLine(15,15,22,22);}
-            else if("reload".equals(kind)){g.drawArc(4,4,16,16,40,290);g.drawLine(20,3,20,9);g.drawLine(20,9,14,9);}
-            else if("copy".equals(kind)){g.drawRoundRect(7,7,13,14,2,2);g.drawLine(4,16,4,3);g.drawLine(4,3,16,3);}
-            else if("print".equals(kind)){g.drawRect(6,3,12,6);g.drawRoundRect(3,9,18,9,2,2);g.drawRect(6,14,12,7);g.drawLine(17,12,18,12);}
-            else if("plus".equals(kind)){g.drawOval(4,4,16,16);g.drawLine(12,8,12,16);g.drawLine(8,12,16,12);}
-            else if("eye".equals(kind)){g.drawOval(7,8,10,8);g.drawArc(2,5,20,14,15,150);g.drawArc(2,5,20,14,195,150);g.fillOval(10,10,4,4);}
-            else{g.drawLine(8,6,2,12);g.drawLine(2,12,8,18);g.drawLine(16,6,22,12);g.drawLine(22,12,16,18);}g.dispose();}
+        private static final double GRID = 24;
+        private static final BasicStroke STROKE = new BasicStroke(1.75f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
+
+        private static final Map<String, Shape> ICONS = Map.ofEntries(
+                Map.entry("hospital", join(box(5.1, 3.3, 13.8, 17.4, 3.2), line(12, 6.7, 12, 12.1),
+                        line(9.3, 9.4, 14.7, 9.4), line(10, 20.7, 10, 16, 14, 16, 14, 20.7))),
+                Map.entry("user", join(circle(12, 8, 3.35), userShoulders())),
+                Map.entry("stetho", join(stethoscope(), circle(18.4, 10.1, 2.45))),
+                Map.entry("truck", ambulance()),
+                Map.entry("pulse", line(3, 12, 7.3, 12, 10, 5.8, 13.5, 18.3, 16.1, 10.3, 18.1, 12, 21, 12)),
+                Map.entry("pin", join(pin(), circle(12, 9.25, 2.25))),
+                Map.entry("clipboard", join(clipboard(), box(9, 3.2, 6, 3.8, 2.05),
+                        line(9, 13.6, 11.15, 15.75, 15.2, 11.6))),
+                Map.entry("tabs", join(box(3.6, 5.2, 16.8, 13.6, 3.1),
+                        line(4, 9.4, 20, 9.4), line(10, 5.3, 10, 9.2))),
+                Map.entry("scroll", join(box(6, 3.5, 12, 17, 3.2), line(9, 8.1, 15, 8.1),
+                        line(9, 12, 15, 12), line(9, 15.9, 13.1, 15.9))),
+                Map.entry("check", line(5.4, 12.1, 9.7, 16.4, 18.6, 7.6)),
+                Map.entry("right", join(line(4.1, 12, 19.4, 12), line(13.1, 5.8, 19.4, 12, 13.1, 18.2))),
+                Map.entry("left", join(line(4.6, 12, 19.9, 12), line(10.9, 5.8, 4.6, 12, 10.9, 18.2))),
+                Map.entry("send", join(line(4.1, 4.8, 20.3, 12, 4.1, 19.2, 6.45, 12, 4.1, 4.8), line(6.45, 12, 20.3, 12))),
+                Map.entry("inbox", join(box(4.1, 5.1, 15.8, 13.8, 3.4),
+                        line(4.4, 12.7, 8.6, 12.7, 10.15, 15.2, 13.85, 15.2, 15.4, 12.7, 19.65, 12.7))),
+                Map.entry("history", join(history(), line(3.5, 4.1, 3.5, 8.4, 7.8, 8.4),
+                        line(12, 7.6, 12, 12.15, 15.1, 13.8))),
+                Map.entry("search", join(circle(10.6, 10.6, 5.8), line(14.9, 14.9, 19.9, 19.9))),
+                Map.entry("reload", join(reload(), line(19.7, 4.75, 19.7, 8.8, 15.65, 8.8))),
+                Map.entry("copy", join(box(8, 8, 11.8, 12.3, 3.2), copyBack())),
+                Map.entry("print", join(printerBody(), line(7.6, 8.8, 7.6, 4.1, 16.4, 4.1, 16.4, 8.8),
+                        box(7.7, 14, 8.6, 6, 1.4), line(16.75, 11.5, 17.75, 11.5))),
+                Map.entry("plus", join(circle(12, 12, 8), line(12, 8.5, 12, 15.5), line(8.5, 12, 15.5, 12))),
+                Map.entry("eye", join(eye(), circle(12, 12, 2.7))),
+                Map.entry("code", join(line(8.6, 7, 3.4, 12, 8.6, 17), line(15.4, 7, 20.6, 12, 15.4, 17))),
+                Map.entry("chevron-up", line(6.3, 14.6, 12, 9, 17.7, 14.6)),
+                Map.entry("chevron-down", line(6.3, 9.4, 12, 15, 17.7, 9.4))
+        );
+
+        private final Shape path;
+        private final Color color;
+        private final int size;
+
+        LineIcon(String kind, Color color, int size) {
+            this.path = ICONS.getOrDefault(kind, ICONS.get("code"));
+            this.color = color;
+            this.size = size;
+        }
+
+        @Override public int getIconWidth() { return size; }
+        @Override public int getIconHeight() { return size; }
+
+        @Override public void paintIcon(Component component, Graphics graphics, int x, int y) {
+            Graphics2D g = (Graphics2D) graphics.create();
+            try {
+                g.translate(x, y);
+                g.scale(size / GRID, size / GRID);
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+                g.setColor(color);
+                g.setStroke(STROKE);
+                g.draw(path);
+            } finally {
+                g.dispose();
+            }
+        }
+
+        private static Shape box(double x, double y, double width, double height, double arc) {
+            return new java.awt.geom.RoundRectangle2D.Double(x, y, width, height, arc, arc);
+        }
+
+        private static Shape circle(double x, double y, double radius) {
+            return new java.awt.geom.Ellipse2D.Double(x - radius, y - radius, radius * 2, radius * 2);
+        }
+
+        private static java.awt.geom.Path2D.Double line(double... xy) {
+            java.awt.geom.Path2D.Double path = new java.awt.geom.Path2D.Double();
+            path.moveTo(xy[0], xy[1]);
+            for (int i = 2; i < xy.length; i += 2) path.lineTo(xy[i], xy[i + 1]);
+            return path;
+        }
+
+        private static Shape join(Shape... shapes) {
+            java.awt.geom.Path2D.Double path = new java.awt.geom.Path2D.Double();
+            for (Shape shape : shapes) path.append(shape, false);
+            return path;
+        }
+
+        private static Shape userShoulders() {
+            java.awt.geom.Path2D.Double path = line(5.15, 20.3, 5.15, 19.25);
+            path.curveTo(5.15, 16.65, 7.45, 14.8, 10, 14.8);
+            path.lineTo(14, 14.8);
+            path.curveTo(16.55, 14.8, 18.85, 16.65, 18.85, 19.25);
+            path.lineTo(18.85, 20.3);
+            return path;
+        }
+
+        private static Shape stethoscope() {
+            java.awt.geom.Path2D.Double path = line(4.2, 4.6, 4.2, 9.15);
+            path.curveTo(4.2, 12.1, 6.2, 14.2, 9.1, 14.2);
+            path.curveTo(12, 14.2, 14, 12.1, 14, 9.15);
+            path.lineTo(14, 4.6);
+            path.moveTo(9.1, 14.2);
+            path.lineTo(9.1, 15.35);
+            path.curveTo(9.1, 18.3, 11, 20.3, 13.75, 20.3);
+            path.curveTo(16.5, 20.3, 18.4, 18.3, 18.4, 15.35);
+            path.lineTo(18.4, 12.55);
+            return path;
+        }
+
+        private static Shape ambulance() {
+            java.awt.geom.Path2D.Double path = line(4.1, 16.3, 3.6, 16.3);
+            path.quadTo(2.9, 16.3, 2.9, 15.6);
+            path.lineTo(2.9, 7.25);
+            path.quadTo(2.9, 6.45, 3.7, 6.45);
+            path.lineTo(13.2, 6.45);
+            path.quadTo(14, 6.45, 14, 7.25);
+            path.lineTo(14, 16.15);
+            path.moveTo(14, 9.05);
+            path.lineTo(17.7, 9.05);
+            path.lineTo(20.65, 12.3);
+            path.lineTo(20.65, 15.5);
+            path.quadTo(20.65, 16.3, 19.85, 16.3);
+            return join(path, line(8.4, 16.3, 15.65, 16.3), circle(6.2, 16.7, 2.05),
+                    circle(17.75, 16.7, 2.05), line(6.6, 10.8, 10.5, 10.8), line(8.55, 8.85, 8.55, 12.75));
+        }
+
+        private static Shape pin() {
+            java.awt.geom.Path2D.Double path = line(12, 21);
+            path.curveTo(10.8, 20.1, 5.2, 14.15, 5.2, 9.5);
+            path.curveTo(5.2, 5.95, 8.15, 3.15, 12, 3.15);
+            path.curveTo(15.85, 3.15, 18.8, 5.95, 18.8, 9.5);
+            path.curveTo(18.8, 14.15, 13.2, 20.1, 12, 21);
+            path.closePath();
+            return path;
+        }
+
+        private static Shape clipboard() {
+            java.awt.geom.Path2D.Double path = line(8.9, 5.25, 7.1, 5.25);
+            path.quadTo(5.1, 5.25, 5.1, 7.25);
+            path.lineTo(5.1, 18.75);
+            path.quadTo(5.1, 20.75, 7.1, 20.75);
+            path.lineTo(16.9, 20.75);
+            path.quadTo(18.9, 20.75, 18.9, 18.75);
+            path.lineTo(18.9, 7.25);
+            path.quadTo(18.9, 5.25, 16.9, 5.25);
+            path.lineTo(15.1, 5.25);
+            return path;
+        }
+
+        private static Shape history() {
+            java.awt.geom.Path2D.Double path = line(4.1, 8);
+            path.curveTo(5.5, 5.2, 8.5, 3.55, 12, 3.55);
+            path.curveTo(16.7, 3.55, 20.45, 7.35, 20.45, 12);
+            path.curveTo(20.45, 16.65, 16.7, 20.45, 12, 20.45);
+            path.curveTo(8.35, 20.45, 5.4, 18.45, 4.05, 15.35);
+            return path;
+        }
+
+        private static Shape reload() {
+            java.awt.geom.Path2D.Double path = line(19, 8.65);
+            path.curveTo(17.6, 5.85, 15.1, 4.3, 12, 4.3);
+            path.curveTo(7.75, 4.3, 4.25, 7.8, 4.25, 12);
+            path.curveTo(4.25, 16.2, 7.75, 19.7, 12, 19.7);
+            path.curveTo(15.35, 19.7, 18.05, 17.7, 19.3, 14.55);
+            return path;
+        }
+
+        private static Shape copyBack() {
+            java.awt.geom.Path2D.Double path = line(4.15, 15.7, 4.15, 5.8);
+            path.quadTo(4.15, 3.7, 6.25, 3.7);
+            path.lineTo(15.4, 3.7);
+            return path;
+        }
+
+        private static Shape printerBody() {
+            java.awt.geom.Path2D.Double path = line(7.7, 17.25, 5.35, 17.25);
+            path.quadTo(3.9, 17.25, 3.9, 15.8);
+            path.lineTo(3.9, 10.2);
+            path.quadTo(3.9, 8.75, 5.35, 8.75);
+            path.lineTo(18.65, 8.75);
+            path.quadTo(20.1, 8.75, 20.1, 10.2);
+            path.lineTo(20.1, 15.8);
+            path.quadTo(20.1, 17.25, 18.65, 17.25);
+            path.lineTo(16.4, 17.25);
+            return path;
+        }
+
+        private static Shape eye() {
+            java.awt.geom.Path2D.Double path = line(3.4, 12);
+            path.curveTo(5.2, 8.6, 8.4, 6.8, 12, 6.8);
+            path.curveTo(15.6, 6.8, 18.8, 8.6, 20.6, 12);
+            path.curveTo(18.8, 15.4, 15.6, 17.2, 12, 17.2);
+            path.curveTo(8.4, 17.2, 5.2, 15.4, 3.4, 12);
+            path.closePath();
+            return path;
+        }
     }
 }

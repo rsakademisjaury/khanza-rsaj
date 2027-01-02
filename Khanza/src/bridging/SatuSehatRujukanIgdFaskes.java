@@ -5,6 +5,8 @@ import bridging.SatuSehatRujukanIGDRanapApi.Candidate;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Container;
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -12,12 +14,15 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.Consumer;
+import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -26,17 +31,19 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.Scrollable;
+import javax.swing.SwingUtilities;
 
 /** Tampilan hasil pencarian. Sumber pilihan tetap model kandidat pada panel rujukan. */
 final class SatuSehatRujukanIgdFaskes extends JPanel {
+    private static final Cursor KLIK = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR);
     private static final Color BIRU = SatuSehatRujukanIgdLayout.BIRU;
-    private static final Color LATAR = new Color(245, 248, 252);
-    private static final Color GARIS = new Color(213, 224, 239);
+    private static final Color LATAR = new Color(246, 248, 251);
+    private static final Color GARIS = new Color(225, 233, 240);
     private static final Color TEKS = new Color(25, 46, 75), PUDAR = new Color(66, 86, 114);
     private static final Color BIRU_MUDA = new Color(226, 238, 255);
     private static final Color HIJAU_MUDA = new Color(224, 245, 235), HIJAU = new Color(20, 98, 70);
     private static final Color JINGGA_MUDA = new Color(255, 238, 218), JINGGA = new Color(130, 65, 15);
-    private static final Font ISI = new Font("Segoe UI", Font.PLAIN, 13);
+    private static final Font ISI = new Font(SatuSehatRujukanIGDRanapPanel.UI_FONT, Font.PLAIN, 14);
     private final JLabel jumlah = label("", Font.BOLD, PUDAR);
     private final Daftar daftar = new Daftar();
     private final JScrollPane scroll = new JScrollPane(daftar);
@@ -58,6 +65,7 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
         daftar.setName("kartu_kandidat_igd");
         daftar.getAccessibleContext().setAccessibleName("Daftar kartu faskes tujuan");
         scroll.setBorder(BorderFactory.createEmptyBorder());
+        SatuSehatRujukanIGDRanapPanel.gayaGulir(scroll);
         scroll.getViewport().setBackground(LATAR);
         scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.getVerticalScrollBar().setUnitIncrement(24);
@@ -144,11 +152,12 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
             setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
             setOpaque(false);
             setAlignmentX(Component.LEFT_ALIGNMENT);
-            setBorder(BorderFactory.createEmptyBorder(12, 16, 12, 16));
+            setBorder(BorderFactory.createEmptyBorder(13, 16, 13, 16));
             setName("kandidat_" + c.orgId);
 
             String nama = c.name.isEmpty() ? c.orgId : c.name;
             JLabel judul = label(nama, Font.BOLD, TEKS);
+            judul.setFont(ISI.deriveFont(Font.BOLD, 15f));
             judul.setToolTipText(nama);
             JPanel atas = panel(new BorderLayout(8, 0));
             atas.add(judul, BorderLayout.CENTER);
@@ -157,7 +166,7 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
             pilih.setName("pilih_faskes_" + c.orgId);
             pilih.getAccessibleContext().setAccessibleDescription(nama);
             gayaPilihan(pilih);
-            pilih.addActionListener(e -> pemilih.accept(c.orgId));
+            pilih.addActionListener(e -> pemilih.accept(id));
             kanan.add(pilih);
             atas.add(kanan, BorderLayout.EAST);
             add(atas);
@@ -205,6 +214,14 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
                     addRincian(id, data);
                 }
             }
+
+            daftarkanKlikKartu(this, new MouseAdapter() {
+                @Override public void mouseClicked(MouseEvent event) {
+                    if (SwingUtilities.isLeftMouseButton(event) && event.getClickCount() == 1 && pilih.isEnabled()) {
+                        pilih.doClick(0);
+                    }
+                }
+            });
         }
 
         private void addRincian(String id, List<List<String>> data) {
@@ -239,8 +256,11 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
 
         void status(Candidate c, boolean dapatPilih) {
             terpilih = c.selected;
-            pilih.setText(terpilih ? "✓ Dipilih" : "Pilih faskes");
+            pilih.setText(terpilih ? "Dipilih" : "Pilih faskes");
+            pilih.setIcon(terpilih ? new SatuSehatRujukanIGDRanapPanel.LineIcon("check", BIRU, 13) : null);
             pilih.setEnabled(dapatPilih && !c.orgId.isEmpty());
+            setCursor(pilih.isEnabled() ? KLIK : Cursor.getDefaultCursor());
+            pilih.setCursor(getCursor());
             pilih.setForeground(terpilih ? BIRU : TEKS);
             pilih.setBackground(terpilih ? BIRU_MUDA : Color.WHITE);
             repaint();
@@ -249,16 +269,28 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
         @Override protected void paintComponent(Graphics graphics) {
             Graphics2D g = (Graphics2D) graphics.create();
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g.setColor(terpilih ? new Color(237, 245, 255) : Color.WHITE);
-            g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 18, 18);
-            g.setColor(terpilih ? BIRU : GARIS);
-            g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 18, 18);
+            g.setColor(terpilih ? new Color(239, 247, 254) : Color.WHITE);
+            g.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 24, 24);
+            g.setColor(terpilih ? new Color(142, 179, 215) : GARIS);
+            g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 24, 24);
             g.dispose();
             super.paintComponent(graphics);
         }
 
         @Override public Dimension getMaximumSize() {
             return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
+        }
+    }
+
+    private static void daftarkanKlikKartu(Component bagian, MouseAdapter klik) {
+        // Hit testing Swing berakhir pada komponen tempat klik terjadi.
+        // Tombol memakai aksi masing-masing, termasuk kontrol rincian tempat tidur.
+        if (bagian instanceof AbstractButton) return;
+        bagian.addMouseListener(klik);
+        if (bagian instanceof Container) {
+            for (Component anak : ((Container) bagian).getComponents()) {
+                daftarkanKlikKartu(anak, klik);
+            }
         }
     }
 
@@ -324,7 +356,8 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
     }
 
     private static void judulRincian(JButton tombol, int jumlah, boolean tampil) {
-        tombol.setText((tampil ? "▴  Tutup" : "▾  Lihat") + " rincian tempat tidur (" + jumlah + " kategori tersedia)");
+        tombol.setText((tampil ? "Tutup" : "Lihat") + " rincian tempat tidur (" + jumlah + " kategori tersedia)");
+        tombol.setIcon(new SatuSehatRujukanIGDRanapPanel.LineIcon(tampil ? "chevron-up" : "chevron-down", BIRU, 14));
     }
 
     private static void gayaPilihan(JButton tombol) {
@@ -332,7 +365,7 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
         tombol.setOpaque(false);
         tombol.setContentAreaFilled(false);
         tombol.setBorder(BorderFactory.createEmptyBorder(6, 12, 6, 12));
-        tombol.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+        tombol.setCursor(KLIK);
         tombol.setUI(new javax.swing.plaf.basic.BasicButtonUI() {
             @Override public void paint(Graphics graphics, javax.swing.JComponent c) {
                 Graphics2D g = (Graphics2D) graphics.create();
@@ -352,7 +385,7 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
         tombol.setForeground(BIRU);
         tombol.setContentAreaFilled(false);
         tombol.setBorder(BorderFactory.createEmptyBorder(5, 1, 5, 4));
-        tombol.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+        tombol.setCursor(KLIK);
     }
 
     private static JPanel panel(java.awt.LayoutManager tata) {
