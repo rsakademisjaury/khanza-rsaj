@@ -181,7 +181,15 @@ final class SatuSehatRujukanIgdFaskes extends JPanel {
             add(alamatBaris);
 
             JPanel metadata = baris(FlowLayout.LEFT);
-            if (!c.strata.isEmpty()) metadata.add(badge(c.strata, new Color(74, 57, 136), new Color(236, 230, 252)));
+            String strata = SatuSehatRujukanIGDRanapApi.kodeStrata(c.strata);
+            if (strata.isEmpty()) {
+                JLabel status = badge("Strata belum tersedia", PUDAR, LATAR);
+                status.setToolTipText("Respons Task kandidat belum memuat kode strata yang dikenali.");
+                metadata.add(status);
+            } else {
+                String labelStrata = strata.substring(0, 1).toUpperCase(Locale.ROOT) + strata.substring(1);
+                metadata.add(badge("Strata " + labelStrata, new Color(74, 57, 136), new Color(236, 230, 252)));
+            }
             if (!c.orgId.isEmpty()) {
                 JLabel sumber = badge("SATUSEHAT", new Color(13, 91, 117), new Color(221, 244, 250));
                 sumber.setToolTipText("Referensi Organization/" + c.orgId);

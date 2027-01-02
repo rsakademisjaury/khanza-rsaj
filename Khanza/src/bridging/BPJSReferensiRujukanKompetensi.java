@@ -4,37 +4,83 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Collections;
 import java.util.Locale;
 import java.util.Map;
 
 final class BPJSReferensiRujukanKompetensi {
     private BPJSReferensiRujukanKompetensi() { }
 
-    static Hasil ambil(SisruteService layanan, String diagnosis,
-            SatuSehatRujukanKompetensiData.Kelompok pilihan, List<String> prosedur) throws Exception {
-        for (String kode : prosedur) {
-            if (!RujukanKompetensiIcd9.memuat(pilihan.nomorWorkbook, kode)) {
-                throw new IllegalArgumentException("Tindakan ICD-9 " + kode
-                        + " tidak tercantum pada kelompok yang dipilih.");
-            }
+    static List<Referensi> kelompok(SisruteService layanan, String diagnosis) throws Exception {
+        Map<String, Referensi> sesuaiDiagnosa = referensi(layanan.getKelompokLayanan(diagnosis),
+                "kelompokLayanan", new String[]{"idKelompokLayanan", "id"},
+                new String[]{"namaKelompokLayanan", "kelompokLayanan", "nama", "name"});
+        Map<String, Referensi> master = Collections.emptyMap();
+        if (sesuaiDiagnosa.values().stream().anyMatch(item -> item.nama.isEmpty())) {
+            master = referensi(layanan.getDaftarKelompokLayanan(), "kelompokLayanan",
+                    new String[]{"idKelompokLayanan", "id"},
+                    new String[]{"namaKelompokLayanan", "kelompokLayanan", "nama", "name"});
         }
-        JsonNode kelompok = layanan.getKelompokLayanan(diagnosis);
-        int id = idKelompok(kelompok, pilihan);
-        JsonNode responseStrata = null;
+        List<Referensi> pilihan = new ArrayList<>();
+        for (Referensi item : sesuaiDiagnosa.values()) {
+            if (!item.kode.matches("[1-9][0-9]{0,8}")) continue;
+            Referensi label = item.nama.isEmpty() ? master.get(item.kode) : item;
+            if (label != null && !label.nama.isEmpty()) pilihan.add(label);
+        }
+        return pilihan;
+    }
+
+    static Map<String, Referensi> prosedur(SisruteService layanan, int kelompok) throws Exception {
+        Map<String, Referensi> pilihan = new LinkedHashMap<>();
+        Map<String, Referensi> data = referensi(layanan.getProsedurKelompokLayanan(kelompok), "prosedur",
+                new String[]{"kode", "kodeProsedur"}, new String[]{"nama", "namaProsedur"});
+        for (Referensi item : data.values()) {
+            if (!item.nama.isEmpty()) pilihan.putIfAbsent(normalisasiProsedur(item.kode), item);
+        }
+        return Collections.unmodifiableMap(pilihan);
+    }
+
+    static String normalisasiProsedur(String kode) {
+        return kode.trim().replace(".", "").toUpperCase(Locale.ROOT);
+    }
+
+    static List<Referensi> subspesialis(SisruteService layanan, int idKelompok,
+            String idStrata, String idSpesialis) throws Exception {
+        List<Referensi> hasil = new ArrayList<>();
+        JsonNode response = layanan.getSubspesialisKompetensi(idKelompok, idStrata, idSpesialis);
+        for (JsonNode item : daftar(data(response), "list", "subspesialis")) {
+            String id = field(item, "idSubspesialis", "id");
+            String nama = field(item, "namaSubspesialis", "nama");
+            String poli = field(item, "kodepolirujuk");
+            if (!id.isEmpty() && !nama.isEmpty() && !poli.isEmpty()) hasil.add(new Referensi(id, nama, poli));
+        }
+        return hasil;
+    }
+
+    private static Map<String, Referensi> referensi(JsonNode response, String jenis, String[] kode, String[] nama) {
+        Map<String, Referensi> hasil = new LinkedHashMap<>();
+        for (JsonNode item : daftar(data(response), "list", jenis)) {
+            String id = field(item, kode);
+            if (!id.isEmpty()) hasil.putIfAbsent(id, new Referensi(id, field(item, nama)));
+        }
+        return hasil;
+    }
+
+    static Hasil ambil(SisruteService layanan, String diagnosis, int id, List<String> prosedur) throws Exception {
         Referensi strata = null;
         for (String kode : prosedur.isEmpty() ? java.util.Collections.singletonList("") : prosedur) {
-            responseStrata = layanan.getStrataLayanan(diagnosis, kode, id);
-            Referensi kandidat = strata(responseStrata);
+            JsonNode responseStrata = layanan.getStrataLayanan(diagnosis, kode, id);
+            Referensi kandidat = strata(layanan, responseStrata);
             if (strata != null && !strata.kode.equals(kandidat.kode)) {
                 throw new IllegalStateException("Tindakan yang dipilih menghasilkan strata berbeda. Tinjau pilihan tindakan.");
             }
             strata = kandidat;
         }
 
-        Hasil hasil = new Hasil(id, strata, kelompok, responseStrata);
+        Hasil hasil = new Hasil(id, strata);
         try {
-            hasil.responseSpesialis = layanan.getSpesialisKompetensi(id, strata.kode);
-            hasil.daftarSpesialis = spesialis(hasil.responseSpesialis);
+            hasil.daftarSpesialis = spesialis(layanan.getSpesialisKompetensi(id, strata.kode));
         } catch (Exception ex) {
             hasil.kendalaSpesialis = ex;
         }
@@ -66,16 +112,12 @@ final class BPJSReferensiRujukanKompetensi {
     static final class Hasil {
         final int idKelompok;
         final Referensi strata;
-        final JsonNode responseKelompok, responseStrata;
-        JsonNode responseSpesialis;
         List<Referensi> daftarSpesialis = java.util.Collections.emptyList();
         Exception kendalaSpesialis;
 
-        Hasil(int idKelompok, Referensi strata, JsonNode responseKelompok, JsonNode responseStrata) {
+        Hasil(int idKelompok, Referensi strata) {
             this.idKelompok = idKelompok;
             this.strata = strata;
-            this.responseKelompok = responseKelompok;
-            this.responseStrata = responseStrata;
         }
     }
 
@@ -91,39 +133,22 @@ final class BPJSReferensiRujukanKompetensi {
         return response.has("response") ? response.path("response") : response;
     }
 
-    static int idKelompok(JsonNode response, SatuSehatRujukanKompetensiData.Kelompok pilihan) {
-        String nama = namaKelompok(pilihan.nama);
-        int id = 0;
-        for (JsonNode baris : daftar(data(response), "kelompokLayanan", "list")) {
-            if (!nama.equals(namaKelompok(field(baris, "namaKelompokLayanan", "kelompokLayanan", "nama", "name")))) {
-                continue;
-            }
-            String nilai = field(baris, "idKelompokLayanan", "id");
-            if (!nilai.matches("[1-9][0-9]{0,8}")) continue;
-            int kandidat = Integer.parseInt(nilai);
-            if (id != 0 && id != kandidat) {
-                throw new IllegalStateException("Referensi BPJS mengembalikan beberapa ID untuk " + pilihan.nama + ".");
-            }
-            id = kandidat;
+    private static Referensi strata(SisruteService layanan, JsonNode response) throws Exception {
+        String[] kode = {"idStrata", "id", "kodeStrata", "kode"};
+        String[] nama = {"namaStrata", "strata", "nama", "name"};
+        Map<String, Referensi> hasil = referensi(response, "strata", kode, nama);
+        if (hasil.size() != 1) {
+            throw new IllegalStateException(hasil.isEmpty()
+                    ? "BPJS belum mengembalikan strata untuk kriteria ini."
+                    : "BPJS mengembalikan beberapa strata untuk kriteria yang dipilih.");
         }
-        if (id == 0) throw new IllegalStateException("ID BPJS belum ditemukan untuk " + pilihan.nama + ".");
-        return id;
-    }
-
-    static Referensi strata(JsonNode response) {
-        Referensi hasil = null;
-        for (JsonNode baris : daftar(data(response), "strata", "list")) {
-            String kode = field(baris, "idStrata", "id", "kodeStrata", "kode");
-            String nama = field(baris, "namaStrata", "strata", "nama", "name");
-            if (kode.isEmpty() || nama.isEmpty()) continue;
-            Referensi kandidat = new Referensi(kode, nama);
-            if (hasil != null && !hasil.kode.equals(kandidat.kode)) {
-                throw new IllegalStateException("BPJS mengembalikan beberapa strata untuk kriteria yang dipilih.");
-            }
-            hasil = kandidat;
+        Referensi strata = hasil.values().iterator().next();
+        if (!strata.nama.isEmpty()) return strata;
+        Referensi label = referensi(layanan.getDaftarStrata(), "strata", kode, nama).get(strata.kode);
+        if (label == null || label.nama.isEmpty()) {
+            throw new IllegalStateException("Nama strata belum tersedia pada referensi BPJS.");
         }
-        if (hasil == null) throw new IllegalStateException("Referensi BPJS belum mengembalikan kode dan nama strata.");
-        return hasil;
+        return label;
     }
 
     static List<Referensi> spesialis(JsonNode response) {
@@ -184,29 +209,23 @@ final class BPJSReferensiRujukanKompetensi {
         return java.util.Collections.singletonList(data);
     }
 
-    private static String namaKelompok(String nama) {
-        return Normalizer.normalize(nama, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT)
-                .replaceFirst("^kelompok\\s+layanan\\s+", "")
-                .replace(" dan ", " ").replace(" and ", " ")
-                .replace("pernafasan", "pernapasan")
-                .replace("hepatobiliar", "hepatobilier")
-                .replace("rekontruksi", "rekonstruksi")
-                .replace("rhematologi", "rheumatologi")
-                .replace("syaraf", "saraf")
-                .replace("neurosain", "neuroscience")
-                .replace("endocrine", "endokrin")
-                .replace("nutrition", "nutrisi")
-                .replace("metabolic", "metabolik")
-                .replaceAll("[^a-z0-9]", "");
-    }
-
     static final class Referensi {
         final String kode;
         final String nama;
+        final String kodePoli;
 
         Referensi(String kode, String nama) {
+            this(kode, nama, "");
+        }
+
+        Referensi(String kode, String nama, String kodePoli) {
             this.kode = kode;
             this.nama = nama;
+            this.kodePoli = kodePoli;
+        }
+
+        int idKelompok() {
+            return Integer.parseInt(kode);
         }
 
         @Override public String toString() {
@@ -214,3 +233,4 @@ final class BPJSReferensiRujukanKompetensi {
         }
     }
 }
+

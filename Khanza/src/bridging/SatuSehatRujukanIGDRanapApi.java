@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TimeZone;
 import java.util.UUID;
@@ -412,6 +413,7 @@ public final class SatuSehatRujukanIGDRanapApi {
             if (exts.isArray()) {
                 for (JsonNode ext : exts) {
                     if ("bed-availability".equals(ext.path("url").asText())) rooms.add(ext);
+                    else if (ekstensiStrata(ext)) bacaStrata(ext, c);
                     else parseProviderAttribute(ext, c, rooms);
                 }
             }
@@ -427,7 +429,7 @@ public final class SatuSehatRujukanIGDRanapApi {
             String url = e.path("url").asText();
             if ("distance".equals(url)) c.distance = quantity(e.path("valueQuantity"));
             else if ("estimated-time".equals(url)) c.eta = quantity(e.path("valueQuantity"));
-            else if ("strata".equals(url)) c.strata = e.path("valueCode").asText();
+            else if (ekstensiStrata(e)) bacaStrata(e, c);
             else if ("bpjs-code".equals(url)) c.bpjsCode = e.path("valueCode").asText();
             else if ("kemkes-code".equals(url)) c.kemkesCode = e.path("valueCode").asText();
             else if ("jadwal".equals(url) && e.path("valueString").isTextual()) {
@@ -435,6 +437,34 @@ public final class SatuSehatRujukanIGDRanapApi {
             } else if ("bed-availability".equals(url)) {
                 rooms.add(e);
             }
+        }
+    }
+
+    private static boolean ekstensiStrata(JsonNode extension) {
+        String url = extension.path("url").asText();
+        return "strata".equals(url) || url.endsWith("/strata");
+    }
+
+    private static void bacaStrata(JsonNode extension, Candidate kandidat) {
+        // valueCode adalah tipe resmi. Bentuk kompatibel tetap dibatasi ke empat kode strata resmi.
+        if (!kandidat.strata.isEmpty()) return;
+        String kode = kodeStrata(extension.path("valueCode").asText());
+        if (kode.isEmpty()) kode = kodeStrata(extension.path("valueCoding").path("code").asText());
+        if (kode.isEmpty()) kode = kodeStrata(extension.path("valueString").asText());
+        kandidat.strata = kode;
+    }
+
+    static String kodeStrata(String nilai) {
+        if (nilai == null) return "";
+        String kode = nilai.trim().toLowerCase(Locale.ROOT);
+        switch (kode) {
+            case "dasar":
+            case "madya":
+            case "utama":
+            case "paripurna":
+                return kode;
+            default:
+                return "";
         }
     }
 
@@ -1339,7 +1369,7 @@ public final class SatuSehatRujukanIGDRanapApi {
             c.orgId = n.path("orgId").asText();
             c.name = n.path("name").asText();
             c.bpjsCode = n.path("bpjsCode").asText();
-            c.strata = n.path("strata").asText();
+            c.strata = kodeStrata(n.path("strata").asText());
             c.distance = n.path("distance").asText();
             c.eta = n.path("eta").asText();
             c.bed = n.path("bed").asText();

@@ -49,6 +49,9 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Date;
 import java.util.List;
 import javax.swing.BorderFactory;
@@ -144,11 +147,19 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
     private final widget.TextBox kodeTindakanRujuk = new widget.TextBox();
     private BPJSRujukanSaranDiagnosa saranTindakanRujuk;
     private String kodeTindakanTerkonfirmasi = "";
-    private volatile int kelompokSaranTindakan;
+    private volatile Map<String, BPJSReferensiRujukanKompetensi.Referensi> prosedurKompetensi = Collections.emptyMap();
+    private boolean prosedurDariBpjs;
+    private boolean memuatProsedur;
+    private int versiProsedur;
+    private int versiKelompok;
+    private int versiSubspesialis;
+    private String kodeStrataKompetensi = "";
+    private boolean memuatPilihanSpesialis;
     private final widget.Button kosongkanTindakanRujuk = new widget.Button();
     private JPanel barisTindakanRujuk;
     private final widget.ComboBox kelompokLayanan = new widget.ComboBox();
     private final widget.ComboBox spesialisKompetensi = new widget.ComboBox();
+    private final widget.ComboBox subspesialisKompetensi = new widget.ComboBox();
     private final widget.TextBox strataLayanan = new widget.TextBox();
     private final widget.Button cekStrataLayanan = new widget.Button();
     private final javax.swing.Timer jadwalCekStrata = new javax.swing.Timer(350, e -> {
@@ -548,7 +559,11 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
         nmPoliRujuk = nama;
         tampilkanPoliRujuk();
         if (berubah) {
-            pilihSpesialisUntukPoli();
+            BPJSReferensiRujukanKompetensi.Referensi subspesialis =
+                    (BPJSReferensiRujukanKompetensi.Referensi) subspesialisKompetensi.getSelectedItem();
+            if (subspesialis == null || !subspesialis.kodePoli.equalsIgnoreCase(kode)) {
+                pilihSpesialisUntukPoli();
+            }
             clearFaskesResultsAfterCriteriaChange();
         }
         updateReferralActionState();
@@ -1588,8 +1603,18 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
         kelompokLayanan.addActionListener(e -> {
             if (memuatKelompok || restoringReferralSnapshot) return;
             kosongkanKriteriaRujukan();
-            isiAwalKodeTindakanRujuk();
+            tampilkanKodeTindakanRujuk("");
+            muatProsedurKompetensi(false);
             resetStrataLayanan();
+        });
+        spesialisKompetensi.addActionListener(e -> {
+            if (!memuatPilihanSpesialis && !restoringReferralSnapshot) muatSubspesialis();
+        });
+        subspesialisKompetensi.addActionListener(e -> {
+            if (memuatPilihanSpesialis || restoringReferralSnapshot) return;
+            BPJSReferensiRujukanKompetensi.Referensi pilihan =
+                    (BPJSReferensiRujukanKompetensi.Referensi) subspesialisKompetensi.getSelectedItem();
+            if (pilihan != null) terapkanPoliRujuk(pilihan.kodePoli, pilihan.nama);
         });
         cbProvinsi.addActionListener(e -> {
             if (!restoringReferralSnapshot) clearFaskesResultsAfterCriteriaChange();
@@ -1601,8 +1626,18 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
         cekStrataLayanan.setText("Cek Strata");
         cekStrataLayanan.addActionListener(e -> {
             if (!commitCriteriaCellEditing()) return;
-            resetStrataLayanan();
-            doCekStrataLayanan(true);
+            if (kelompokLayanan.getItemCount() == 0) {
+                isiKelompokLayanan(0);
+            } else if (nomorKelompokLayanan() > 0 && prosedurKompetensi.isEmpty() && !memuatProsedur) {
+                muatProsedurKompetensi(true);
+                if (pendekatanTerpilih() != PendekatanRujukan.TINDAKAN) {
+                    resetStrataLayanan();
+                    doCekStrataLayanan(true);
+                }
+            } else {
+                resetStrataLayanan();
+                doCekStrataLayanan(true);
+            }
         });
         jadwalKriteria.setRepeats(false);
         btnCariFaskes.addActionListener(e -> doCariFaskes());
@@ -1808,7 +1843,7 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
             updateReferralActionState();
             jadwalkanCekStrata();
         }, "Kode ICD-9", "Nama Tindakan", "tindakan ICD-9", 240,
-                kata -> cariSaranTindakan(kelompokSaranTindakan, kata), true);
+                kata -> cariSaranTindakan(prosedurKompetensi, kata), true);
         kosongkanTindakanRujuk.setText("Kosongkan");
         JPanel panelTindakan = new JPanel(new BorderLayout(4, 0));
         panelTindakan.setOpaque(false);
@@ -1833,6 +1868,8 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
                 createSingleFormRow(new JLabel("Strata Layanan"), panelStrata),
                 createSingleFormRow(new JLabel("Spesialis RBKP"),
                         denganPlaceholder(spesialisKompetensi, "Pilih spesialis RBKP")),
+                createSingleFormRow(new JLabel("Subspesialis RBKP"),
+                        denganPlaceholder(subspesialisKompetensi, "Pilih subspesialis RBKP")),
                 createPickerFormRow(lblPoli, tKdPoliRujuk,
                         denganPlaceholder(tNmPoliRujuk, "Ketik kode atau nama poli"), btnPilihPoli),
                 createDualFormRow(lblJnsPelayanan, cbJnsPelayanan,
@@ -2402,6 +2439,7 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
         styleModernFormInput(kodeTindakanRujuk, white, line);
         styleModernFormInput(kelompokLayanan, white, line);
         styleModernFormInput(spesialisKompetensi, white, line);
+        styleModernFormInput(subspesialisKompetensi, white, line);
         styleModernFormInput(strataLayanan, readOnly, line);
         cekStrataLayanan.setFont(new Font("Segoe UI Semibold", Font.PLAIN, 11));
         styleModernFormInput(cbProvinsi, white, line);
@@ -3191,9 +3229,11 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
             if (!java.util.Objects.equals(rawat, noRawat)) return;
             String url = detail.path("url").asText();
             String sumber = "BPJS/SISRUTE - " + url.substring(url.lastIndexOf('/') + 1);
-            if (url.contains("/Referensi/kelompoklayanan/")) sumber = "BPJS - Referensi Kelompok Layanan";
-            else if (url.contains("/Referensi/strata/")) sumber = "BPJS - Referensi Strata Layanan";
+            if (url.contains("/Referensi/kelompoklayanan")) sumber = "BPJS - Referensi Kelompok Layanan";
+            else if (url.contains("/Referensi/strata")) sumber = "BPJS - Referensi Strata Layanan";
+            else if (url.contains("/Referensi/prosedur/")) sumber = "BPJS - Referensi Prosedur";
             else if (url.contains("/Referensi/spesialis/")) sumber = "BPJS - Referensi Spesialis";
+            else if (url.contains("/Referensi/subspesialis/")) sumber = "BPJS - Referensi Subspesialis";
             try {
                 storeApiResponse(sumber, mapper.writerWithDefaultPrettyPrinter().writeValueAsString(detail),
                         !"SUKSES".equals(detail.path("status").asText()), detail.path("waktuResponseWITA").asText());
@@ -4258,7 +4298,7 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
     private void setupJawabanKriteriaEditor() {
         try {
             if (tblKriteria != null && tblKriteria.getColumnModel().getColumnCount() > 3) {
-                tblKriteria.getColumnModel().getColumn(3).setCellEditor(new KriteriaJawabanCellEditor(tblKriteria, this::nomorKelompokLayanan));
+                tblKriteria.getColumnModel().getColumn(3).setCellEditor(new KriteriaJawabanCellEditor(tblKriteria, () -> prosedurKompetensi));
                 tblKriteria.getColumnModel().getColumn(3).setCellRenderer(new KriteriaJawabanRenderer());
                 tblKriteria.putClientProperty("terminateEditOnFocusLost", Boolean.TRUE);
                 tblKriteria.setRowHeight(24);
@@ -4326,29 +4366,21 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
 
     private void tampilkanKodeTindakanRujuk(String kode) {
         kodeTindakanTerkonfirmasi = safe(kode);
-        String tampilan = formatTindakanRujuk(nomorKelompokLayanan(), kodeTindakanTerkonfirmasi);
+        String tampilan = formatTindakanRujuk(prosedurKompetensi, kodeTindakanTerkonfirmasi);
         saranTindakanRujuk.tampilkanPilihan(tampilan);
         kodeTindakanRujuk.setCaretPosition(0);
         kodeTindakanRujuk.setToolTipText(tampilan.isEmpty()
                 ? "Ketik kode ICD-9 atau nama tindakan, lalu pilih dari daftar." : tampilan);
     }
 
-    static String formatTindakanRujuk(int kelompok, String kode) {
-        if (kelompok <= 0 || kode.isEmpty()) return kode;
-        java.util.Map<String, String> nama = new java.util.HashMap<>();
-        try {
-            for (java.util.Map.Entry<String, String> item : RujukanKompetensiIcd9.cari(kelompok, "")) {
-                nama.put(item.getKey(), item.getValue());
-            }
-        } catch (java.io.IOException ex) {
-            // Data lama harus tetap dapat ditampilkan ketika katalog belum tersedia.
-            return kode;
-        }
-
+    private static String formatTindakanRujuk(Map<String, BPJSReferensiRujukanKompetensi.Referensi> katalog,
+            String kode) {
+        if (kode.isEmpty() || katalog.isEmpty()) return kode;
         List<String> tampilan = new ArrayList<>();
         for (String item : kode.split("\\s*,\\s*")) {
-            String deskripsi = nama.get(item);
-            tampilan.add(deskripsi == null || deskripsi.isBlank() ? item : item + " — " + deskripsi);
+            BPJSReferensiRujukanKompetensi.Referensi tindakan =
+                    katalog.get(BPJSReferensiRujukanKompetensi.normalisasiProsedur(item));
+            tampilan.add(tindakan == null ? item : tindakan.kode + " — " + tindakan.nama);
         }
         return String.join("; ", tampilan);
     }
@@ -4367,32 +4399,35 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
         return java.util.Arrays.asList(kode.split("\\s*,\\s*"));
     }
 
-    static List<String[]> cariSaranTindakan(int kelompok, String input) throws java.io.IOException {
+    private static List<String[]> cariSaranTindakan(
+            Map<String, BPJSReferensiRujukanKompetensi.Referensi> katalog, String input) {
         String kata = input.substring(Math.max(input.lastIndexOf(','), input.lastIndexOf(';')) + 1).trim();
         List<String[]> hasil = new ArrayList<>();
-        if (kelompok <= 0 || kata.length() < 2) return hasil;
-
-        if (kata.matches("[0-9.]+")) {
-            String digit = kata.replace(".", "");
-            if (digit.length() < 2) return hasil;
-            for (java.util.Map.Entry<String, String> item : RujukanKompetensiIcd9.cari(kelompok, "")) {
-                String kode = item.getKey().replace(".", "");
-                if (kode.equals(digit)) hasil.add(0, new String[]{item.getKey(), item.getValue()});
-                else if (kode.startsWith(digit)) hasil.add(new String[]{item.getKey(), item.getValue()});
-            }
-        } else {
-            for (java.util.Map.Entry<String, String> item : RujukanKompetensiIcd9.cari(kelompok, kata)) {
-                hasil.add(new String[]{item.getKey(), item.getValue()});
+        if (kata.length() < 2) return hasil;
+        String kode = BPJSReferensiRujukanKompetensi.normalisasiProsedur(kata);
+        if (kode.length() >= 2 && katalog.containsKey(kode)) {
+            BPJSReferensiRujukanKompetensi.Referensi cocok = katalog.get(kode);
+            hasil.add(new String[]{cocok.kode, cocok.nama});
+        }
+        String nama = kata.toLowerCase(Locale.ROOT);
+        for (Map.Entry<String, BPJSReferensiRujukanKompetensi.Referensi> item : katalog.entrySet()) {
+            if (hasil.size() == 40) break;
+            if (kode.equals(item.getKey())) continue;
+            BPJSReferensiRujukanKompetensi.Referensi prosedur = item.getValue();
+            if (item.getKey().startsWith(kode) || prosedur.nama.toLowerCase(Locale.ROOT).contains(nama)) {
+                hasil.add(new String[]{prosedur.kode, prosedur.nama});
             }
         }
-        return hasil.size() <= 40 ? hasil : new ArrayList<>(hasil.subList(0, 40));
+        return hasil;
     }
 
     private boolean pendekatanSiap() {
         PendekatanRujukan pilihan = pendekatanTerpilih();
         return pilihan != PendekatanRujukan.PILIH
                 && (pilihan != PendekatanRujukan.TINDAKAN || (saranTindakanRujuk != null
-                && !saranTindakanRujuk.sedangDiketik() && !kodeTindakanTerpilih().isEmpty()));
+                && prosedurDariBpjs && !saranTindakanRujuk.sedangDiketik() && !kodeTindakanTerpilih().isEmpty()
+                && kodeTindakanTerpilih().stream().allMatch(kode ->
+                    prosedurKompetensi.containsKey(BPJSReferensiRujukanKompetensi.normalisasiProsedur(kode)))));
     }
 
     private boolean terapkanJawabanPendekatan() {
@@ -4453,37 +4488,124 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
         return ditemukan == 1;
     }
 
-    private SatuSehatRujukanKompetensiData.Kelompok pilihanKelompokLayanan() {
-        return (SatuSehatRujukanKompetensiData.Kelompok) kelompokLayanan.getSelectedItem();
+    private BPJSReferensiRujukanKompetensi.Referensi pilihanKelompokLayanan() {
+        return (BPJSReferensiRujukanKompetensi.Referensi) kelompokLayanan.getSelectedItem();
     }
 
     private int nomorKelompokLayanan() {
-        SatuSehatRujukanKompetensiData.Kelompok pilihan = pilihanKelompokLayanan();
-        return pilihan == null ? 0 : pilihan.nomorWorkbook;
+        BPJSReferensiRujukanKompetensi.Referensi pilihan = pilihanKelompokLayanan();
+        return pilihan == null ? 0 : pilihan.idKelompok();
     }
 
     private void isiKelompokLayanan(int tersimpan) {
+        int versi = ++versiKelompok;
+        ++versiProsedur;
+        memuatProsedur = false;
+        prosedurDariBpjs = false;
+        prosedurKompetensi = Collections.emptyMap();
+        pasangKelompokLayanan(Collections.emptyList(), 0);
+        if (tersimpan == 0) tampilkanKodeTindakanRujuk("");
+        resetStrataLayanan();
+        if (!diagnosaRujukDipilih()) return;
+
+        String diagnosis = kdPenyakitRujuk;
+        String rawat = noRawat;
+        memuatKelompok = true;
+        kelompokLayanan.setToolTipText("Mengambil kelompok layanan dari BPJS…");
+        updateReferralActionState();
+        new SwingWorker<List<BPJSReferensiRujukanKompetensi.Referensi>, Void>() {
+            @Override protected List<BPJSReferensiRujukanKompetensi.Referensi> doInBackground() throws Exception {
+                return BPJSReferensiRujukanKompetensi.kelompok(
+                        new SisruteService(detail -> catatTransaksiRujukan(rawat, detail)), diagnosis);
+            }
+
+            @Override protected void done() {
+                if (versi != versiKelompok || !rawat.equals(noRawat) || rujukanTerkunci()) return;
+                try {
+                    List<BPJSReferensiRujukanKompetensi.Referensi> daftar = get();
+                    pasangKelompokLayanan(daftar, tersimpan);
+                    kelompokLayanan.setToolTipText(daftar.isEmpty()
+                            ? "BPJS belum mengembalikan kelompok untuk diagnosis ini."
+                            : "Kelompok layanan sesuai diagnosis dari BPJS.");
+                    if (daftar.isEmpty()) setStatus(kelompokLayanan.getToolTipText(), true);
+                    else if (tersimpan > 0 && nomorKelompokLayanan() == 0) {
+                        setStatus("Kelompok yang tersimpan tidak ada pada referensi BPJS untuk diagnosis ini. Pilih ulang.", true);
+                    }
+                    muatProsedurKompetensi(tersimpan > 0);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                } catch (java.util.concurrent.ExecutionException ex) {
+                    kelompokLayanan.setToolTipText("Kelompok layanan BPJS gagal dimuat. Klik Cek Strata untuk mencoba lagi.");
+                    setStatus("Kelompok layanan BPJS: " + safe(ex.getCause().getMessage()), true);
+                } finally {
+                    memuatKelompok = false;
+                    updateReferralActionState();
+                    jadwalkanCekStrata();
+                }
+            }
+        }.execute();
+    }
+
+    private void pasangKelompokLayanan(List<BPJSReferensiRujukanKompetensi.Referensi> daftar, int tersimpan) {
         memuatKelompok = true;
         try {
-            SatuSehatRujukanKompetensiData.Kelompok[] pilihan =
-                    SatuSehatRujukanKompetensiData.pilihan(kdPenyakitRujuk);
-            int prioritas = tersimpan > 0 ? tersimpan
-                    : SatuSehatRujukanDiagnosisMapping.kelompokPrioritas(kdPenyakitRujuk, nmPenyakitRujuk);
-            kelompokLayanan.setModel(new DefaultComboBoxModel<>(pilihan));
-            kelompokLayanan.setSelectedIndex(pilihan.length == 1 ? 0 : -1);
-            for (SatuSehatRujukanKompetensiData.Kelompok kelompok : pilihan) {
-                if (kelompok.nomorWorkbook == prioritas) kelompokLayanan.setSelectedItem(kelompok);
+            kelompokLayanan.setModel(new DefaultComboBoxModel<>(
+                    daftar.toArray(new BPJSReferensiRujukanKompetensi.Referensi[0])));
+            kelompokLayanan.setSelectedIndex(tersimpan == 0 && daftar.size() == 1 ? 0 : -1);
+            for (BPJSReferensiRujukanKompetensi.Referensi kelompok : daftar) {
+                if (kelompok.idKelompok() == tersimpan) {
+                    kelompokLayanan.setSelectedItem(kelompok);
+                    break;
+                }
             }
-            kelompokLayanan.setToolTipText(pilihan.length == 0
-                    ? "Diagnosis belum tercantum pada referensi kompetensi."
-                    : "Kelompok Layanan sesuai diagnosis rujukan.");
         } finally {
             memuatKelompok = false;
         }
-        if (!restoringReferralSnapshot) {
-            isiAwalKodeTindakanRujuk();
-            resetStrataLayanan();
-        }
+    }
+
+    private void muatProsedurKompetensi(boolean pertahankanTindakan) {
+        int versi = ++versiProsedur;
+        int kelompok = nomorKelompokLayanan();
+        String rawat = noRawat;
+        prosedurKompetensi = Collections.emptyMap();
+        prosedurDariBpjs = false;
+        memuatProsedur = kelompok > 0;
+        updateReferralActionState();
+        if (!memuatProsedur) return;
+        kodeTindakanRujuk.setToolTipText("Mengambil prosedur kelompok layanan dari BPJS…");
+        new SwingWorker<Map<String, BPJSReferensiRujukanKompetensi.Referensi>, Void>() {
+            @Override protected Map<String, BPJSReferensiRujukanKompetensi.Referensi> doInBackground() throws Exception {
+                return BPJSReferensiRujukanKompetensi.prosedur(
+                        new SisruteService(detail -> catatTransaksiRujukan(rawat, detail)), kelompok);
+            }
+
+            @Override protected void done() {
+                if (versi != versiProsedur || !rawat.equals(noRawat) || rujukanTerkunci()) return;
+                try {
+                    prosedurKompetensi = get();
+                    prosedurDariBpjs = true;
+                    if (pertahankanTindakan && !kodeTindakanTerkonfirmasi.isEmpty()) {
+                        tampilkanKodeTindakanRujuk(kodeTindakanTerkonfirmasi);
+                    } else {
+                        isiAwalKodeTindakanRujuk();
+                    }
+                    if (prosedurKompetensi.isEmpty()) kodeTindakanRujuk.setToolTipText(
+                            "BPJS belum mengembalikan prosedur untuk kelompok ini.");
+                    terapkanJawabanPendekatan();
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                } catch (java.util.concurrent.ExecutionException ex) {
+                    kodeTindakanRujuk.setToolTipText("Prosedur BPJS gagal dimuat. Klik Cek Strata untuk mencoba lagi.");
+                    if (pendekatanTerpilih() == PendekatanRujukan.TINDAKAN) {
+                        setStatus("Prosedur BPJS: " + safe(ex.getCause().getMessage()), true);
+                    }
+                } finally {
+                    memuatProsedur = false;
+                    updateReferralActionState();
+                    jadwalkanCekStrata();
+                }
+            }
+        }.execute();
     }
 
     private String kodeKabupatenRujukan(String kodeProvinsi) {
@@ -4496,7 +4618,9 @@ public final class BPJSRujukanSatuSehat extends javax.swing.JDialog {
         cekStrataLayanan.setToolTipText("Cek strata dan spesialis dari referensi BPJS.");
         idKelompokLayanan = 0;
         strataLayanan.setText("");
+        kodeStrataKompetensi = "";
         spesialisKompetensi.removeAllItems();
+        kosongkanSubspesialis();
         spesialisKompetensi.setToolTipText("Pilih pendekatan, diagnosis, dan kelompok layanan untuk memuat spesialis.");
         clearFaskesResultsAfterCriteriaChange();
         updateReferralActionState();
@@ -4586,7 +4710,8 @@ private static class KriteriaJawabanCellEditor extends javax.swing.AbstractCellE
     private int editingRow, editingCol;
     private boolean loadingEditorValue;
 
-    KriteriaJawabanCellEditor(JTable table, java.util.function.IntSupplier nomorKelompok) {
+    KriteriaJawabanCellEditor(JTable table,
+            java.util.function.Supplier<Map<String, BPJSReferensiRujukanKompetensi.Referensi>> katalog) {
         this.ownerTable = table;
 
         // Combo boolean hanya selebar teks terpanjang, yaitu "TIDAK".
@@ -4660,7 +4785,7 @@ private static class KriteriaJawabanCellEditor extends javax.swing.AbstractCellE
         pnlIcd9.add(btnCariIcd9, BorderLayout.EAST);
         
         btnCariIcd9.addActionListener(e -> {
-            showIcd9SearchPopup(txtIcd9, nomorKelompok.getAsInt(), this::applyIcd9Selection);
+            showIcd9SearchPopup(txtIcd9, kata -> daftarIcd9(katalog.get(), kata), this::applyIcd9Selection);
         });
     }
 
@@ -5849,9 +5974,9 @@ private String escapeHtml(String s) {
             try (ResultSet result = statement.executeQuery()) {
                 while (result.next()) {
                     String kode = safe(result.getString("kode"));
-                    if (RujukanKompetensiIcd9.memuat(nomorKelompokLayanan(), kode)) {
-                        kodeTindakan.add(kode);
-                    }
+                    BPJSReferensiRujukanKompetensi.Referensi tindakan =
+                            prosedurKompetensi.get(BPJSReferensiRujukanKompetensi.normalisasiProsedur(kode));
+                    if (tindakan != null) kodeTindakan.add(tindakan.kode);
                 }
             }
         } catch (Exception e) {
@@ -5989,7 +6114,7 @@ private String escapeHtml(String s) {
         int versi = versiReferensiKompetensi;
         String rawat = noRawat;
         String diagnosis = kdPenyakitRujuk;
-        SatuSehatRujukanKompetensiData.Kelompok kelompok = pilihanKelompokLayanan();
+        int kelompok = nomorKelompokLayanan();
         List<String> kodeProsedur = kodeTindakanTerpilih();
 
         memuatStrata = true;
@@ -6010,9 +6135,16 @@ private String escapeHtml(String s) {
                     BPJSReferensiRujukanKompetensi.Hasil hasil = get();
                     idKelompokLayanan = hasil.idKelompok;
                     strataLayanan.setText(hasil.strata.nama);
-                    spesialisKompetensi.setModel(new DefaultComboBoxModel<>(
-                            hasil.daftarSpesialis.toArray(new BPJSReferensiRujukanKompetensi.Referensi[0])));
-                    pilihSpesialisUntukPoli();
+                    kodeStrataKompetensi = hasil.strata.kode;
+                    memuatPilihanSpesialis = true;
+                    try {
+                        spesialisKompetensi.setModel(new DefaultComboBoxModel<>(
+                                hasil.daftarSpesialis.toArray(new BPJSReferensiRujukanKompetensi.Referensi[0])));
+                        pilihSpesialisUntukPoli();
+                    } finally {
+                        memuatPilihanSpesialis = false;
+                    }
+                    muatSubspesialis();
                     cekStrataLayanan.setToolTipText("Perbarui referensi strata dan spesialis BPJS.");
                     if (hasil.kendalaSpesialis != null) {
                         laporkanKendalaKompetensi("Referensi spesialis RBKP", hasil.kendalaSpesialis, manual);
@@ -6040,10 +6172,80 @@ private String escapeHtml(String s) {
         for (int i = 0; i < spesialisKompetensi.getItemCount(); i++) {
             daftar.add((BPJSReferensiRujukanKompetensi.Referensi) spesialisKompetensi.getItemAt(i));
         }
-        spesialisKompetensi.setSelectedItem(BPJSReferensiRujukanKompetensi.pilihanSpesialis(
-                daftar, kdPoliRujuk, nmPoliRujuk));
+        BPJSReferensiRujukanKompetensi.Referensi spesialis =
+                BPJSReferensiRujukanKompetensi.pilihanSpesialis(daftar, kdPoliRujuk, nmPoliRujuk);
+        if (spesialis != null || memuatPilihanSpesialis) spesialisKompetensi.setSelectedItem(spesialis);
+        pilihSubspesialisSesuaiPoli();
         spesialisKompetensi.setToolTipText(daftar.isEmpty() ? null
                 : "Spesialis BPJS sesuai kelompok dan strata. Cari Faskes memakai Poli Rujuk.");
+    }
+
+    private void kosongkanSubspesialis() {
+        versiSubspesialis++;
+        subspesialisKompetensi.removeAllItems();
+        subspesialisKompetensi.setToolTipText("Pilih spesialis RBKP untuk memuat subspesialis.");
+    }
+
+    private void pilihSubspesialisSesuaiPoli() {
+        boolean sebelumnya = memuatPilihanSpesialis;
+        memuatPilihanSpesialis = true;
+        try {
+            subspesialisKompetensi.setSelectedIndex(-1);
+            for (int i = 0; i < subspesialisKompetensi.getItemCount(); i++) {
+                BPJSReferensiRujukanKompetensi.Referensi kandidat =
+                        (BPJSReferensiRujukanKompetensi.Referensi) subspesialisKompetensi.getItemAt(i);
+                if (kandidat.kodePoli.equalsIgnoreCase(kdPoliRujuk)) {
+                    subspesialisKompetensi.setSelectedIndex(i);
+                    break;
+                }
+            }
+        } finally {
+            memuatPilihanSpesialis = sebelumnya;
+        }
+    }
+
+    private void muatSubspesialis() {
+        kosongkanSubspesialis();
+        int versi = versiSubspesialis;
+        int kelompok = idKelompokLayanan;
+        String strata = kodeStrataKompetensi;
+        BPJSReferensiRujukanKompetensi.Referensi spesialis =
+                (BPJSReferensiRujukanKompetensi.Referensi) spesialisKompetensi.getSelectedItem();
+        if (spesialis == null || kelompok <= 0 || strata.isEmpty() || rujukanTerkunci()) return;
+
+        String rawat = noRawat;
+        subspesialisKompetensi.setToolTipText("Mengambil subspesialis dari BPJS…");
+        updateReferralActionState();
+        new SwingWorker<List<BPJSReferensiRujukanKompetensi.Referensi>, Void>() {
+            @Override protected List<BPJSReferensiRujukanKompetensi.Referensi> doInBackground() throws Exception {
+                return BPJSReferensiRujukanKompetensi.subspesialis(
+                        new SisruteService(detail -> catatTransaksiRujukan(rawat, detail)),
+                        kelompok, strata, spesialis.kode);
+            }
+
+            @Override protected void done() {
+                if (versi != versiSubspesialis || !rawat.equals(noRawat) || rujukanTerkunci()) return;
+                memuatPilihanSpesialis = true;
+                try {
+                    List<BPJSReferensiRujukanKompetensi.Referensi> daftar = get();
+                    subspesialisKompetensi.setModel(new DefaultComboBoxModel<>(
+                            daftar.toArray(new BPJSReferensiRujukanKompetensi.Referensi[0])));
+                    pilihSubspesialisSesuaiPoli();
+                    subspesialisKompetensi.setToolTipText(daftar.isEmpty()
+                            ? "BPJS belum mengembalikan subspesialis untuk pilihan ini."
+                            : "Subspesialis dari BPJS. Pilihan ini mengisi Poli Rujuk.");
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                } catch (java.util.concurrent.ExecutionException ex) {
+                    String pesan = "Subspesialis BPJS: " + safe(ex.getCause().getMessage());
+                    subspesialisKompetensi.setToolTipText(pesan);
+                    setStatus(pesan, true);
+                } finally {
+                    memuatPilihanSpesialis = false;
+                    updateReferralActionState();
+                }
+            }
+        }.execute();
     }
 
     private void laporkanKendalaKompetensi(String label, Exception ex, boolean manual) {
@@ -6149,7 +6351,7 @@ private String escapeHtml(String s) {
                         f.path("kdppk").asText(),
                         f.path("nmppk").asText(),
                         f.path("kelas").asText(),
-                        f.path("strataSatuSehat").asText(),                        
+                        BPJSReferensiRujukanKompetensi.field(f, "strataSatuSehat"),                        
                         f.path("nmkc").asText(),
                         f.path("distance").asText(),
                         f.path("kapasitas").asText(),
@@ -6208,16 +6410,12 @@ private String escapeHtml(String s) {
             String jwb = String.valueOf(modelKriteria.getValueAt(i, 3)).trim();
 
             if (isKriteriaTindakanMedis(text) && !jwb.isEmpty()) {
-                try {
-                    for (String kode : jwb.split("[,;]", -1)) {
-                        if (!RujukanKompetensiIcd9.memuat(nomorKelompokLayanan(), kode.trim())) {
-                            setStatus("Tindakan ICD-9 " + kode.trim() + " tidak tercantum pada kelompok yang dipilih.", true);
-                            return null;
-                        }
+                for (String kode : jwb.split("[,;]", -1)) {
+                    if (!prosedurKompetensi.containsKey(BPJSReferensiRujukanKompetensi.normalisasiProsedur(kode))) {
+                        setStatus("Tindakan ICD-9 " + kode.trim()
+                                + " belum terverifikasi untuk kelompok yang dipilih di BPJS.", true);
+                        return null;
                     }
-                } catch (java.io.IOException ex) {
-                    setStatus(ex.getMessage(), true);
-                    return null;
                 }
             }
 
@@ -7071,6 +7269,8 @@ private String escapeHtml(String s) {
         root.put("nmPenyakitRujuk", nmPenyakitRujuk);
         root.put("kdPoliRujuk", kdPoliRujuk);
         root.put("nmPoliRujuk", nmPoliRujuk);
+        BPJSReferensiRujukanKompetensi.Referensi kelompok = pilihanKelompokLayanan();
+        root.put("namaKelompokLayanan", kelompok == null ? "" : kelompok.nama);
         root.put("kelompokWorkbook", nomorKelompokLayanan());
         root.put("pendekatanRujukan", pendekatanTerpilih().name());
         root.put("kodeTindakanRujuk", kodeTindakanTerkonfirmasi);
@@ -7184,7 +7384,7 @@ private String escapeHtml(String s) {
         if (!bukaSnapshotRujukan(rawat, nomor)) return false;
         nomorRujukanDiubah = nomor.trim();
         kosongkanKriteriaRujukan();
-        resetStrataLayanan();
+        isiKelompokLayanan(nomorKelompokLayanan());
         setTitle("Ubah Rujukan " + nomorRujukanDiubah);
         setStatus("Perbarui data, tunggu kriteria otomatis, lalu jalankan Cari Faskes sebelum menyimpan.", false);
         updateReferralActionState();
@@ -7350,7 +7550,21 @@ private String escapeHtml(String s) {
 
         tampilkanDiagnosaRujuk();
         tampilkanPoliRujuk();
-        isiKelompokLayanan(root.path("kelompokWorkbook").asInt(0));
+        ++versiKelompok;
+        ++versiProsedur;
+        memuatProsedur = false;
+        prosedurKompetensi = Collections.emptyMap();
+        prosedurDariBpjs = false;
+        kodeStrataKompetensi = "";
+        kosongkanSubspesialis();
+        int kelompokTersimpan = root.path("idKelompokLayanan").asInt(0);
+        if (kelompokTersimpan <= 0) kelompokTersimpan = root.path("kelompokWorkbook").asInt(0);
+        String labelLama = SatuSehatRujukanKompetensiData.display(root.path("kelompokWorkbook").asInt(0));
+        String labelTersimpan = snapshotText(root, "namaKelompokLayanan",
+                labelLama.isEmpty() ? "Kelompok #" + kelompokTersimpan : labelLama);
+        pasangKelompokLayanan(kelompokTersimpan <= 0 ? Collections.emptyList() : Collections.singletonList(
+                new BPJSReferensiRujukanKompetensi.Referensi(Integer.toString(kelompokTersimpan), labelTersimpan)),
+                kelompokTersimpan);
         kosongkanPendekatanRujukan();
         String namaPendekatan = snapshotText(root, "pendekatanRujukan", "");
         for (PendekatanRujukan pendekatan : PendekatanRujukan.values()) {
@@ -7767,8 +7981,8 @@ private String escapeHtml(String s) {
         boolean tindakan = pendekatanTerpilih() == PendekatanRujukan.TINDAKAN;
         pendekatanRujukan.setEnabled(bisaEdit);
         if (barisTindakanRujuk != null) barisTindakanRujuk.setVisible(tindakan);
-        kelompokSaranTindakan = nomorKelompokLayanan();
-        boolean tindakanBisaDiisi = bisaProses && adaKelompok && tindakan;
+        boolean tindakanBisaDiisi = bisaProses && adaKelompok && tindakan && prosedurDariBpjs
+                && !prosedurKompetensi.isEmpty();
         kodeTindakanRujuk.setEditable(tindakanBisaDiisi);
         kosongkanTindakanRujuk.setEnabled(tindakanBisaDiisi && !kodeTindakanRujuk.getText().isEmpty());
         if (tNmDiagnosaRujuk != null) tNmDiagnosaRujuk.setEditable(bisaEdit);
@@ -7786,7 +8000,10 @@ private String escapeHtml(String s) {
                 && (criteriaReady || (!criteriaAvailable && pendekatanSiap())) && siapKompetensi;
         kelompokLayanan.setEnabled(bisaProses && kelompokLayanan.getItemCount() > 0);
         spesialisKompetensi.setEnabled(bisaProses && spesialisKompetensi.getItemCount() > 0);
-        cekStrataLayanan.setEnabled(!memuatStrata && bisaCekStrata());
+        subspesialisKompetensi.setEnabled(bisaProses && subspesialisKompetensi.getItemCount() > 0);
+        boolean bisaMuatReferensi = bisaProses && !memuatKelompok
+                && (kelompokLayanan.getItemCount() == 0 || (adaKelompok && prosedurKompetensi.isEmpty() && !memuatProsedur));
+        cekStrataLayanan.setEnabled(bisaMuatReferensi || (!memuatStrata && bisaCekStrata()));
         if (tblKriteria != null) tblKriteria.setEnabled(bisaEdit);
         if (btnPilihDiagnosa != null) btnPilihDiagnosa.setEnabled(bisaEdit);
         jadwalkanKriteria();
@@ -10253,7 +10470,12 @@ private String escapeHtml(String s) {
     
 static void showIcd9SearchPopup(java.awt.Component anchor, int nomorKelompok,
         java.util.function.Consumer<String> onSelected) {
-    List<Icd9Item> initialItems = fetchIcd9Kompetensi(nomorKelompok, "");
+    showIcd9SearchPopup(anchor, kata -> fetchIcd9Kompetensi(nomorKelompok, kata), onSelected);
+}
+
+private static void showIcd9SearchPopup(java.awt.Component anchor,
+        java.util.function.Function<String, List<Icd9Item>> cari, java.util.function.Consumer<String> onSelected) {
+    List<Icd9Item> initialItems = cari.apply("");
     if (initialItems.isEmpty()) {
         showModernToast(anchor,
                 "Tidak ada tindakan ICD-9 pada kelompok yang dipilih.",
@@ -10428,7 +10650,7 @@ static void showIcd9SearchPopup(java.awt.Component anchor, int nomorKelompok,
     javax.swing.Timer searchTimer = new javax.swing.Timer(300, e -> {
         String keyword = searchField.getText().trim();
         List<Icd9Item> results = keyword.isEmpty()
-                ? initialItems : fetchIcd9Kompetensi(nomorKelompok, keyword);
+                ? initialItems : cari.apply(keyword);
         showItems.accept(results);
     });
     searchTimer.setRepeats(false);
@@ -10948,6 +11170,22 @@ private static class Icd9Item {
   
        
 
+private static List<Icd9Item> daftarIcd9(Map<String, BPJSReferensiRujukanKompetensi.Referensi> katalog,
+        String kata) {
+    List<Icd9Item> hasil = new ArrayList<>();
+    String kode = BPJSReferensiRujukanKompetensi.normalisasiProsedur(kata);
+    String nama = kata.toLowerCase(Locale.ROOT);
+    for (Map.Entry<String, BPJSReferensiRujukanKompetensi.Referensi> item : katalog.entrySet()) {
+        BPJSReferensiRujukanKompetensi.Referensi tindakan = item.getValue();
+        if (!item.getKey().startsWith(kode) && !tindakan.nama.toLowerCase(Locale.ROOT).contains(nama)) continue;
+        Icd9Item baris = new Icd9Item();
+        baris.setCode(tindakan.kode);
+        baris.setName(tindakan.nama);
+        hasil.add(baris);
+    }
+    return hasil;
+}
+
 private static List<Icd9Item> fetchIcd9Kompetensi(int nomorKelompok, String keyword) {
     List<Icd9Item> hasil = new ArrayList<>();
     try {
@@ -11083,3 +11321,4 @@ private static List<Icd9Item> fetchIcd9List(String keyword) {
     // End of variables declaration//GEN-END:variables
 
 }
+

@@ -920,8 +920,10 @@ public final class BPJSRujukanKeluarSatuSehat extends javax.swing.JDialog {
                 if (!rs.next()) return;
                 JsonNode snapshot = mapper.readTree(safe(rs.getString("form_json")));
                 if (snapshot == null || !snapshot.isObject()) return;
-                isiDetailUi(kelompokUi, SatuSehatRujukanKompetensiData.display(
-                        snapshot.path("kelompokWorkbook").asInt(0)));
+                String kelompok = snapshot.path("namaKelompokLayanan").asText();
+                isiDetailUi(kelompokUi, kelompok.isEmpty()
+                        ? SatuSehatRujukanKompetensiData.display(snapshot.path("kelompokWorkbook").asInt(0))
+                        : kelompok);
                 isiDetailUi(strataUi, snapshot.path("strataLayanan").asText());
                 String spesialis = snapshot.path("namaSpesialisKompetensi").asText();
                 isiDetailUi(spesialisUi, spesialis.isEmpty()

@@ -208,6 +208,18 @@ public class SisruteService {
         }
     }
 
+    JsonNode getDaftarStrata() throws Exception {
+        return getReferensi("/Referensi/strata");
+    }
+
+    JsonNode getDaftarKelompokLayanan() throws Exception {
+        return getReferensi("/Referensi/kelompoklayanan");
+    }
+
+    JsonNode getProsedurKelompokLayanan(int idKelompok) throws Exception {
+        return getReferensi("/Referensi/prosedur/kelompoklayanan/" + idKelompok);
+    }
+
     JsonNode getKelompokLayanan(String diagnosis) throws Exception {
         return getReferensi("/Referensi/kelompoklayanan/diagnosa/" + segmenReferensi(diagnosis));
     }
@@ -221,6 +233,11 @@ public class SisruteService {
     JsonNode getSpesialisKompetensi(int idKelompok, String strata) throws Exception {
         return getReferensi("/Referensi/spesialis/kelompoklayanan/" + idKelompok
                 + "/strata/" + segmenReferensi(strata));
+    }
+
+    JsonNode getSubspesialisKompetensi(int idKelompok, String strata, String spesialis) throws Exception {
+        return getReferensi("/Referensi/subspesialis/kelompoklayanan/" + idKelompok
+                + "/strata/" + segmenReferensi(strata) + "/spesialis/" + segmenReferensi(spesialis));
     }
 
     private String segmenReferensi(String nilai) {
@@ -1043,8 +1060,7 @@ public class SisruteService {
                 "  {\"linkId\":\"3215\",\"text\":\"Tindakan Medis\",   \"answer\":[{\"valueString\":\"01.24\"}]}," +
                 "  {\"linkId\":\"3214\",\"text\":\"Upaya Diagnosis\",  \"answer\":[{\"valueBoolean\":false}]}" +
                 "]";
-            int idKelompok = BPJSReferensiRujukanKompetensi.idKelompok(
-                    svc.getKelompokLayanan("I10"), SatuSehatRujukanKompetensiData.pilihan("I10")[0]);
+            int idKelompok = BPJSReferensiRujukanKompetensi.kelompok(svc, "I10").get(0).idKelompok();
             JsonNode r2 = svc.getFaskesRujukan(
                     "100010951", "I10", idKelompok, "INT",
                     "2026-03-01",
@@ -1110,3 +1126,4 @@ public class SisruteService {
         }
     }
 }
+
