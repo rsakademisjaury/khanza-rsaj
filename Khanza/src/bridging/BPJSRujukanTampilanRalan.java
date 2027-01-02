@@ -196,10 +196,14 @@ final class BPJSRujukanTampilanRalan {
     }
 
     static JPanel lipat(String title, JComponent body) {
-        JToggleButton toggle = new JToggleButton(title, false);
+        return lipat(title, body, false);
+    }
+
+    static JPanel lipat(String title, JComponent body, boolean terbuka) {
+        JToggleButton toggle = new JToggleButton(title, terbuka);
         gayaTombol(toggle, Ikon.TURUN, false, true, 31);
         toggle.setHorizontalAlignment(SwingConstants.LEFT);
-        body.setVisible(false);
+        body.setVisible(terbuka);
         toggle.addActionListener(e -> body.setVisible(toggle.isSelected()));
         JPanel p = bening(new BorderLayout(0, 8));
         p.setBorder(BorderFactory.createCompoundBorder(

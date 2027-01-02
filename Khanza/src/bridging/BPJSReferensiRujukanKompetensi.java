@@ -68,6 +68,18 @@ final class BPJSReferensiRujukanKompetensi {
     }
 
     static Hasil ambil(SisruteService layanan, String diagnosis, int id, List<String> prosedur) throws Exception {
+        Referensi strata = strataUntukRalan(layanan, diagnosis, id, prosedur);
+        Hasil hasil = new Hasil(id, strata);
+        try {
+            hasil.daftarSpesialis = spesialis(layanan.getSpesialisKompetensi(id, strata.kode));
+        } catch (Exception ex) {
+            hasil.kendalaSpesialis = ex;
+        }
+        return hasil;
+    }
+
+    static Referensi strataUntukRalan(SisruteService layanan, String diagnosis, int id,
+            List<String> prosedur) throws Exception {
         Referensi strata = null;
         for (String kode : prosedur.isEmpty() ? java.util.Collections.singletonList("") : prosedur) {
             JsonNode responseStrata = layanan.getStrataLayanan(diagnosis, kode, id);
@@ -78,13 +90,21 @@ final class BPJSReferensiRujukanKompetensi {
             strata = kandidat;
         }
 
-        Hasil hasil = new Hasil(id, strata);
-        try {
-            hasil.daftarSpesialis = spesialis(layanan.getSpesialisKompetensi(id, strata.kode));
-        } catch (Exception ex) {
-            hasil.kendalaSpesialis = ex;
+        return strata;
+    }
+
+    static List<Referensi> spesialisTujuan(SisruteService layanan) throws Exception {
+        JsonNode daftar = data(layanan.getSpesialisTujuanRalan());
+        if (!daftar.isArray()) throw new IllegalStateException("Daftar Spesialis Tujuan BPJS tidak valid.");
+        Map<String, Referensi> unik = new java.util.LinkedHashMap<>();
+        for (JsonNode item : daftar) {
+            String kode = field(item, "kodeSpesialis");
+            String nama = field(item, "namaSpesialis");
+            if (!kode.isEmpty() && !nama.isEmpty())
+                unik.putIfAbsent(kode.toUpperCase(Locale.ROOT), new Referensi(kode, nama));
         }
-        return hasil;
+        if (unik.isEmpty()) throw new IllegalStateException("BPJS belum mengembalikan Spesialis Tujuan.");
+        return new java.util.ArrayList<>(unik.values());
     }
 
     static Referensi pilihanSpesialis(List<Referensi> daftar, String kodePoli, String namaPoli) {

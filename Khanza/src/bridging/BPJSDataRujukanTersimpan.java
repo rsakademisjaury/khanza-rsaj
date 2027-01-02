@@ -108,6 +108,15 @@ final class BPJSDataRujukanTersimpan {
 
     static void batalLokal(Connection database, String nomor, String operator, String alasan, String ip)
             throws SQLException {
+        batalLokal(database, nomor, operator, alasan, ip, false);
+    }
+
+    static void hapusLokalRalan(Connection database, String nomor) throws SQLException {
+        batalLokal(database, nomor, "", null, "", true);
+    }
+
+    private static void batalLokal(Connection database, String nomor, String operator, String alasan, String ip,
+            boolean hapusRujukRalan) throws SQLException {
         database.setAutoCommit(false);
         try {
             if (alasan != null) {
@@ -128,6 +137,7 @@ final class BPJSDataRujukanTersimpan {
             ubah(database, "delete from bridging_kriteria_rujukan_satusehat where no_rujukan=?", nomor);
             ubah(database, "delete from bridging_rujukan_satusehat where no_rujukan=?", nomor);
             ubah(database, "delete from bridging_rujukan_satusehat_form where no_rujukan_bpjs=?", nomor);
+            if (hapusRujukRalan) ubah(database, "delete from rujuk where no_rujuk=?", nomor);
             ubah(database, "delete from bridging_rujukan_bpjs where no_rujukan=?", nomor);
             database.commit();
         } catch (SQLException ex) {

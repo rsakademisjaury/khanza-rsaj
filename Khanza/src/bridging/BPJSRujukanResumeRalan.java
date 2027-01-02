@@ -17,8 +17,11 @@ final class BPJSRujukanResumeRalan {
     }
 
     enum Lampiran {
-        RUJUKAN_BELUM_TERBIT, BELUM_TERVERIFIKASI, TIDAK_DITEMUKAN, REFERENSI_DITEMUKAN
+        TUJUAN_BELUM_DIPILIH, RUJUKAN_BELUM_TERBIT, RUJUKAN_DIBATALKAN,
+        TUJUAN_BERBEDA, BELUM_TERVERIFIKASI, TIDAK_DITEMUKAN, REFERENSI_DITEMUKAN
     }
+
+    private static final String NOMOR_RUJUKAN = "http://sys-ids.kemkes.go.id/referral-number-satusehat";
 
     static final class Hasil {
         final Sinkron sinkron;
@@ -31,49 +34,96 @@ final class BPJSRujukanResumeRalan {
     }
 
     static Hasil periksa(Get get, String pasien, String encounterReference,
-            String serviceRequestReference, String tujuan, boolean rujukanTerbit) {
+            String serviceRequestReference, String nomorNasional, String tujuan, boolean rujukanTerbit) {
         String encounter = id(encounterReference, "Encounter");
-        Lampiran lampiran = rujukanTerbit ? Lampiran.BELUM_TERVERIFIKASI : Lampiran.RUJUKAN_BELUM_TERBIT;
+        String tujuanId = id(tujuan, "Organization");
+        Lampiran lampiran = tujuanId.isEmpty() ? Lampiran.TUJUAN_BELUM_DIPILIH
+                : rujukanTerbit ? Lampiran.BELUM_TERVERIFIKASI : Lampiran.RUJUKAN_BELUM_TERBIT;
         if (!idFhir(pasien) || encounter.isEmpty()) {
             return new Hasil(Sinkron.IDENTITAS_BELUM_SIAP, lampiran);
         }
 
         Set<String> resume = new LinkedHashSet<>();
-        boolean hasilLengkap;
+        boolean hasilLengkap = false;
         try {
             JsonNode bundle = get.baca("/Composition?subject=" + pasien + "&encounter=" + encounter);
-            if (!(jenis(bundle, "Bundle") && "searchset".equals(bundle.path("type").asText()))) {
-                return new Hasil(Sinkron.BELUM_TERVERIFIKASI, lampiran);
-            }
-            hasilLengkap = hasilPencarianLengkap(bundle);
-            for (JsonNode item : bundle.path("entry")) {
-                JsonNode resource = item.path("resource");
-                if (jenis(resource, "Composition") && cocok(resource.path("subject"), "Patient", pasien)
-                        && cocok(resource.path("encounter"), "Encounter", encounter)
-                        && resumeFinal(resource) && idFhir(resource.path("id").asText())) {
-                    resume.add(resource.path("id").asText());
+            if (jenis(bundle, "Bundle") && "searchset".equals(bundle.path("type").asText())) {
+                hasilLengkap = hasilPencarianLengkap(bundle);
+                for (JsonNode item : bundle.path("entry")) {
+                    JsonNode resource = item.path("resource");
+                    if (resumeSesuai(resource, pasien, encounter)) resume.add(resource.path("id").asText());
                 }
             }
         } catch (Exception ex) {
-            return new Hasil(Sinkron.BELUM_TERVERIFIKASI, lampiran);
+            // Pemeriksaan lampiran masih dapat berhasil lewat rujukan terkait.
         }
 
-        Sinkron sinkron = resume.isEmpty()
-                ? (hasilLengkap ? Sinkron.TIDAK_DITEMUKAN : Sinkron.BELUM_TERVERIFIKASI)
-                : Sinkron.TERVERIFIKASI;
-        String requestId = id(serviceRequestReference, "ServiceRequest");
-        String tujuanId = id(tujuan, "Organization");
-        if (rujukanTerbit && !requestId.isEmpty() && !tujuanId.isEmpty() && !resume.isEmpty()) {
+        if (rujukanTerbit && !tujuanId.isEmpty()) {
             try {
-                lampiran = cekLampiran(get, requestId, pasien, encounter, tujuanId, resume);
-                if (!hasilLengkap && lampiran == Lampiran.TIDAK_DITEMUKAN) {
-                    lampiran = Lampiran.BELUM_TERVERIFIKASI;
-                }
+                JsonNode request = cariRujukan(get, serviceRequestReference, nomorNasional, pasien, encounter);
+                if (request != null) lampiran = cekLampiran(get, request, pasien, encounter, tujuanId, resume);
             } catch (Exception ex) {
                 lampiran = Lampiran.BELUM_TERVERIFIKASI;
             }
         }
+        Sinkron sinkron = resume.isEmpty()
+                ? (hasilLengkap ? Sinkron.TIDAK_DITEMUKAN : Sinkron.BELUM_TERVERIFIKASI)
+                : Sinkron.TERVERIFIKASI;
         return new Hasil(sinkron, lampiran);
+    }
+
+    static JsonNode cariRujukan(Get get, String referensi, String nasional, String pasien, String encounterRef)
+            throws Exception {
+        String encounter = id(encounterRef, "Encounter");
+        if (!idFhir(pasien) || encounter.isEmpty()) return null;
+        String requestId = id(referensi, "ServiceRequest");
+        if (!requestId.isEmpty()) {
+            try {
+                JsonNode request = get.baca("/ServiceRequest/" + requestId);
+                if (request != null && requestId.equals(request.path("id").asText())
+                        && rujukanSesuai(request, pasien, encounter)
+                        && (nasional.isBlank() || nomorSesuai(request, nasional))) {
+                    return request;
+                }
+            } catch (Exception ex) {
+                if (nasional.isBlank()) throw ex;
+            }
+        }
+        if (nasional.isBlank()) return null;
+        String identifier = java.net.URLEncoder.encode(NOMOR_RUJUKAN + "|" + nasional,
+                java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+        JsonNode bundle = get.baca("/ServiceRequest?identifier=" + identifier);
+        if (!jenis(bundle, "Bundle") || !"searchset".equals(bundle.path("type").asText())
+                || !hasilPencarianLengkap(bundle)) return null;
+        JsonNode hasil = null;
+        for (JsonNode item : bundle.path("entry")) {
+            JsonNode request = item.path("resource");
+            if (rujukanSesuai(request, pasien, encounter) && nomorSesuai(request, nasional)) {
+                if (hasil != null && !hasil.path("id").asText().equals(request.path("id").asText())) return null;
+                hasil = request;
+            }
+        }
+        return hasil;
+    }
+
+    private static boolean rujukanSesuai(JsonNode request, String pasien, String encounter) {
+        return jenis(request, "ServiceRequest") && cocok(request.path("subject"), "Patient", pasien)
+                && cocok(request.path("encounter"), "Encounter", encounter);
+    }
+
+    private static boolean nomorSesuai(JsonNode request, String nasional) {
+        for (JsonNode identifier : request.path("identifier")) {
+            String system = identifier.path("system").asText();
+            if (NOMOR_RUJUKAN.equals(system.replaceFirst("^https://", "http://"))
+                    && nasional.equals(identifier.path("value").asText())) return true;
+        }
+        return false;
+    }
+
+    private static boolean resumeSesuai(JsonNode resource, String pasien, String encounter) {
+        return jenis(resource, "Composition") && cocok(resource.path("subject"), "Patient", pasien)
+                && cocok(resource.path("encounter"), "Encounter", encounter)
+                && resumeFinal(resource) && idFhir(resource.path("id").asText());
     }
 
     private static boolean hasilPencarianLengkap(JsonNode bundle) {
@@ -97,44 +147,88 @@ final class BPJSRujukanResumeRalan {
         return false;
     }
 
-    private static Lampiran cekLampiran(Get get, String requestId, String pasien, String encounter,
+    private static Lampiran cekLampiran(Get get, JsonNode request, String pasien, String encounter,
             String tujuan, Set<String> resume) throws Exception {
-        JsonNode request = get.baca("/ServiceRequest/" + requestId);
-        if (!jenis(request, "ServiceRequest") || !requestId.equals(request.path("id").asText())
-                || !cocok(request.path("subject"), "Patient", pasien)
-                || !cocok(request.path("encounter"), "Encounter", encounter)) return Lampiran.BELUM_TERVERIFIKASI;
+        String status = request.path("status").asText();
+        if (dibatalkan(status)) return Lampiran.RUJUKAN_DIBATALKAN;
         boolean penerimaSesuai = false;
         for (JsonNode performer : request.path("performer")) {
             if (cocok(performer, "Organization", tujuan)) penerimaSesuai = true;
         }
-        if (!penerimaSesuai) return Lampiran.BELUM_TERVERIFIKASI;
-        if (adaReferensi(request, resume)) return Lampiran.REFERENSI_DITEMUKAN;
-        boolean tautanTidakTerbaca = false;
+        if (!penerimaSesuai) return Lampiran.TUJUAN_BERBEDA;
+        Lampiran bukti = periksaReferensi(get, request, pasien, encounter, resume);
+        if (bukti == Lampiran.REFERENSI_DITEMUKAN) return bukti;
         for (JsonNode reference : request.path("basedOn")) {
             String ref = reference.path("reference").asText();
             if (!ref.startsWith("CarePlan/")) continue;
             String planId = id(ref, "CarePlan");
             if (planId.isEmpty()) {
-                tautanTidakTerbaca = true;
+                bukti = Lampiran.BELUM_TERVERIFIKASI;
                 continue;
             }
             JsonNode plan = get.baca("/CarePlan/" + planId);
             if (!jenis(plan, "CarePlan") || !planId.equals(plan.path("id").asText())
-                    || !cocok(plan.path("subject"), "Patient", pasien)) {
-                tautanTidakTerbaca = true;
+                    || !cocok(plan.path("subject"), "Patient", pasien)
+                    || (plan.has("encounter") && !cocok(plan.path("encounter"), "Encounter", encounter))) {
+                bukti = Lampiran.BELUM_TERVERIFIKASI;
                 continue;
             }
-            if (adaReferensi(plan, resume)) return Lampiran.REFERENSI_DITEMUKAN;
+            if (dibatalkan(plan.path("status").asText())) continue;
+            Lampiran lampiranCarePlan = periksaReferensi(get, plan, pasien, encounter, resume);
+            if (lampiranCarePlan == Lampiran.REFERENSI_DITEMUKAN) return lampiranCarePlan;
+            if (lampiranCarePlan == Lampiran.BELUM_TERVERIFIKASI) bukti = lampiranCarePlan;
         }
-        return tautanTidakTerbaca ? Lampiran.BELUM_TERVERIFIKASI : Lampiran.TIDAK_DITEMUKAN;
+        return bukti;
     }
 
-    private static boolean adaReferensi(JsonNode resource, Set<String> resume) {
+    private static Lampiran periksaReferensi(Get get, JsonNode resource, String pasien, String encounter,
+            Set<String> resume) {
+        Lampiran hasil = Lampiran.TIDAK_DITEMUKAN;
         for (JsonNode ref : resource.path("supportingInfo")) {
-            String reference = ref.path("reference").asText();
-            if (reference.startsWith("Composition/") && resume.contains(id(reference, "Composition"))) return true;
+            String referensi = ref.path("reference").asText();
+            String composition = idBertipe(referensi, "Composition");
+            String document = idBertipe(referensi, "DocumentReference");
+            try {
+                if (!composition.isEmpty()) {
+                    if (resume.contains(composition)) return Lampiran.REFERENSI_DITEMUKAN;
+                    JsonNode data = get.baca("/Composition/" + composition);
+                    if (resumeSesuai(data, pasien, encounter) && composition.equals(data.path("id").asText())) {
+                        resume.add(composition);
+                        return Lampiran.REFERENSI_DITEMUKAN;
+                    }
+                } else if (!document.isEmpty()) {
+                    JsonNode data = get.baca("/DocumentReference/" + document);
+                    if (dokumenSesuai(data, document, pasien, encounter)) return Lampiran.REFERENSI_DITEMUKAN;
+                }
+            } catch (Exception ex) {
+                hasil = Lampiran.BELUM_TERVERIFIKASI;
+            }
+        }
+        return hasil;
+    }
+
+    private static boolean dokumenSesuai(JsonNode data, String id, String pasien, String encounter) {
+        if (!jenis(data, "DocumentReference") || !id.equals(data.path("id").asText())
+                || !"current".equals(data.path("status").asText())
+                || !cocok(data.path("subject"), "Patient", pasien)) return false;
+        boolean encounterSesuai = false;
+        for (JsonNode referensi : data.path("context").path("encounter")) {
+            if (cocok(referensi, "Encounter", encounter)) encounterSesuai = true;
+        }
+        if (!encounterSesuai) return false;
+        for (JsonNode isi : data.path("content")) {
+            JsonNode lampiran = isi.path("attachment");
+            if (!lampiran.path("url").asText().isBlank() || !lampiran.path("data").asText().isBlank()) return true;
         }
         return false;
+    }
+
+    static boolean dibatalkan(String status) {
+        return "revoked".equals(status) || "entered-in-error".equals(status) || "cancelled".equals(status);
+    }
+
+    private static String idBertipe(String referensi, String tipe) {
+        return referensi.startsWith(tipe + "/") ? id(referensi, tipe) : "";
     }
 
     private static boolean jenis(JsonNode resource, String type) {

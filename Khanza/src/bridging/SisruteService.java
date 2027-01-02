@@ -230,6 +230,10 @@ public class SisruteService {
         return getReferensi("/Referensi/strata/" + dasar + "/kelompoklayanan/" + idKelompok);
     }
 
+    JsonNode getSpesialisTujuanRalan() throws Exception {
+        return getReferensi("/Rujukan/GetSpesialistik");
+    }
+
     JsonNode getSpesialisKompetensi(int idKelompok, String strata) throws Exception {
         return getReferensi("/Referensi/spesialis/kelompoklayanan/" + idKelompok
                 + "/strata/" + segmenReferensi(strata));

@@ -23,13 +23,16 @@ final class BPJSRujukanTahapRalan {
     private final IntConsumer onChange;
     private boolean[] selesai = new boolean[4];
 
-    BPJSRujukanTahapRalan(JComponent[][] tahap, IntConsumer onChange) {
+    BPJSRujukanTahapRalan(JComponent[][] tahap, IntConsumer onChange, Runnable lanjutRujukan) {
         this.onChange = onChange;
         layout = new SatuSehatRujukanIgdLayout(this::tampil, this::perbaruiNavigasi);
         for (int i = PASIEN; i <= REVIEW; i++) layout.isi(i, tahap[i]);
         lanjut.setHorizontalTextPosition(SwingConstants.LEFT);
         kembali.addActionListener(e -> tampil(aktif() - 1));
-        lanjut.addActionListener(e -> tampil(aktif() + 1));
+        lanjut.addActionListener(e -> {
+            if (aktif() == KLINIS) lanjutRujukan.run();
+            else tampil(aktif() + 1);
+        });
         tampil(PASIEN);
     }
 
