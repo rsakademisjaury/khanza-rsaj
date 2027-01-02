@@ -330,21 +330,7 @@ final class BPJSRujukanSaranDiagnosa {
     }
 
     private static List<String[]> cariDiagnosaRawatJalan(String kata) throws Exception {
-        SQLException kendalaMaster = null;
-        try {
-            List<String[]> lokal = cariMaster(kata);
-            if (!lokal.isEmpty()) return lokal;
-        } catch (SQLException ex) {
-            kendalaMaster = ex;
-        }
-
-        // Form referensi diagnosis menggunakan katalog VClaim yang sama.
-        try {
-            return cariReferensiVClaim(kata, "diagnosa", "diagnosis");
-        } catch (Exception ex) {
-            if (kendalaMaster != null) ex.addSuppressed(kendalaMaster);
-            throw ex;
-        }
+        return cariReferensiVClaim(kata, "diagnosa", "diagnosis");
     }
 
     private static List<String[]> cariPoli(String kata) throws Exception {

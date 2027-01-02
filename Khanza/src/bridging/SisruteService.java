@@ -419,6 +419,8 @@ public class SisruteService {
         if (!isBlank(nomorUbah)) {
             satuSehat.put("kodeFaskesPerujukBPJS", safe(r.kodeFaskesPerujukBPJS));
             satuSehat.put("kodeFaskesRujukanBPJS", safe(r.ppkDirujuk));
+        } else if (r.idKelompokLayanan > 0 && "2".equals(r.jnsPelayanan)) {
+            satuSehat.put("IdKelompokLayanan", r.idKelompokLayanan);
         }
         satuSehat.put("idKriteriaRujukan", safe(r.idKriteriaRujukan));
         satuSehat.put("idFaskesRujukan", safe(r.idFaskesRujukan));
@@ -468,6 +470,7 @@ public class SisruteService {
         public String kdDokterSatuSehat;
         public String encounterReference;
         public String patientInstruction;
+        public int idKelompokLayanan;
         public String idKriteriaRujukan;
         public String idFaskesRujukan;
         public String kriteriaJsonItem;      // JSON array string
